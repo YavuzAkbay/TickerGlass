@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historicalFxFromSeries } from './fxHistory';
+import { barDay, historicalFxFromSeries } from './fxHistory';
 import { computeLedger } from './ledger';
 import { buy, mk, sell } from './testUtil';
 import { valuate } from './valuate';
@@ -25,6 +25,31 @@ describe('historicalFxFromSeries', () => {
     expect(hist('EUR', at('2024-01-02'))).toBeUndefined();
     expect(hist('GBP', at('2024-01-05'))).toBeUndefined();
     expect(hist('EUR', 'nope')).toBeUndefined();
+  });
+});
+
+describe('bar day bucketing', () => {
+  const sec = (iso: string) => Date.parse(iso) / 1000;
+  it('puts a bar stamped at London midnight in summer (23:00 UTC the day before) on its session day', () => {
+    expect(barDay(sec('2024-06-04T23:00:00Z'))).toBe(barDay(sec('2024-06-05T00:00:00Z')));
+    expect(barDay(sec('2024-06-05T23:00:00Z'))).toBe(barDay(sec('2024-06-06T00:00:00Z')));
+  });
+  it('keeps UTC-midnight, Tokyo and US-session stamps on their own day', () => {
+    const d = barDay(sec('2024-01-05T00:00:00Z'));
+    expect(barDay(sec('2024-01-05T09:00:00Z'))).toBe(d); // LSE open
+    expect(barDay(sec('2024-01-05T14:30:00Z'))).toBe(d); // NYSE open (winter)
+    expect(barDay(sec('2024-07-05T13:30:00Z'))).toBe(barDay(sec('2024-07-05T00:00:00Z')));
+  });
+  it('a summer London-midnight FX bar serves a transaction on its own session day', () => {
+    const hist = historicalFxFromSeries({
+      GBP: [
+        { t: sec('2024-06-04T23:00:00Z'), c: 1.27 }, // session of 2024-06-05
+        { t: sec('2024-06-05T23:00:00Z'), c: 1.28 }, // session of 2024-06-06
+      ],
+    });
+    expect(hist('GBP', '2024-06-05T10:00:00Z')).toBe(1.27);
+    expect(hist('GBP', '2024-06-06T10:00:00Z')).toBe(1.28);
+    expect(hist('GBP', '2024-06-04T10:00:00Z')).toBeUndefined();
   });
 });
 

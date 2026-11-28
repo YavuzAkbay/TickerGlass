@@ -1,7 +1,15 @@
 import { historicalFxFromSeries } from '@tickerglass/portfolio';
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_DAILY_BARS } from './barsPlan';
-import { cachedCloses, loadFxHistory, planFxHistory } from './fxHistory';
+import {
+  cachedCloses,
+  CLOSES_TTL_MS,
+  fxPlanKey,
+  loadFxHistory,
+  pickFxLookup,
+  planFxHistory,
+  refreshNow,
+} from './fxHistory';
 import { moneyDigits, tone } from './fmt';
 
 const NOW = Date.parse('2026-01-02T00:00:00Z');
@@ -61,7 +69,70 @@ describe('loadFxHistory', () => {
   });
 });
 
+describe('fxPlanKey / pickFxLookup', () => {
+  const plan = (rows: ReturnType<typeof row>[], now = NOW) => planFxHistory(rows, 'USD', now);
+  const eur = [row('2025-12-02T00:00:00Z', 'EUR')];
+
+  it('is the same for plans with equal content, whatever the identity of the rows', () => {
+    const a = plan(eur);
+    const b = plan([...eur, row('2025-12-20T00:00:00Z', 'EUR')]);
+    expect(a).not.toBe(b);
+    expect(fxPlanKey(a)).toBe(fxPlanKey(b));
+    expect(fxPlanKey(null)).toBe('');
+    // Another pair or depth is another plan.
+    expect(fxPlanKey(plan([...eur, row('2025-12-20T00:00:00Z', 'GBP')]))).not.toBe(fxPlanKey(a));
+    expect(fxPlanKey(plan([row('2025-06-02T00:00:00Z', 'EUR')]))).not.toBe(fxPlanKey(a));
+  });
+
+  it('serves the loaded lookup for the same plan', () => {
+    const p = plan(eur)!;
+    expect(pickFxLookup(p, { key: fxPlanKey(p), ccys: ['EUR'], lookup: 'L' })).toBe('L');
+  });
+
+  it('keeps the previous lookup while a new plan that it covers is loading', () => {
+    const old = plan(eur, NOW)!;
+    const loaded = { key: fxPlanKey(old), ccys: ['EUR'], lookup: 'L' };
+    // A day later the depth (limit) differs: key changed, lookup stays instead of flickering.
+    const next = plan(eur, NOW + 86_400_000)!;
+    expect(fxPlanKey(next)).not.toBe(loaded.key);
+    expect(pickFxLookup(next, loaded)).toBe('L');
+  });
+
+  it('drops it when a needed currency is not covered, or there is no plan', () => {
+    const old = plan(eur)!;
+    const loaded = { key: fxPlanKey(old), ccys: ['EUR'], lookup: 'L' };
+    const both = plan([...eur, row('2025-12-03T00:00:00Z', 'GBP')])!;
+    expect(pickFxLookup(both, loaded)).toBeUndefined();
+    expect(pickFxLookup(null, loaded)).toBeUndefined();
+    expect(pickFxLookup(old, null)).toBeUndefined();
+  });
+});
+
+describe('refreshNow', () => {
+  it('moves forward only to a later UTC day', () => {
+    const t = Date.parse('2026-01-02T10:00:00Z');
+    expect(refreshNow(t, t + 3_600_000)).toBe(t);
+    expect(refreshNow(t, Date.parse('2026-01-03T00:00:01Z'))).toBe(
+      Date.parse('2026-01-03T00:00:01Z'),
+    );
+    expect(refreshNow(t, t - 86_400_000 * 2)).toBe(t);
+  });
+});
+
 describe('cachedCloses', () => {
+  it('refetches after the TTL, as the current day bar is still forming', async () => {
+    let now = NOW;
+    const inner = vi.fn(async () => [{ t: 1, c: 1 }]);
+    const cached = cachedCloses(inner, () => now);
+    await cached('EURUSD=X', 100);
+    now += CLOSES_TTL_MS - 1;
+    await cached('EURUSD=X', 100);
+    expect(inner).toHaveBeenCalledTimes(1);
+    now += 1;
+    await cached('EURUSD=X', 100);
+    expect(inner).toHaveBeenCalledTimes(2);
+  });
+
   it('shares one request per symbol for the same or a smaller limit, per UTC day', async () => {
     let now = NOW;
     const inner = vi.fn(async () => [{ t: 1, c: 1 }]);

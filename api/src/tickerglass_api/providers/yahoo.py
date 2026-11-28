@@ -18,6 +18,7 @@ from yfinance.exceptions import YFRateLimitError
 from ..metrics import upstream
 from .base import (
     BAR_COLUMNS,
+    FILINGS_UNAVAILABLE,
     FUNDAMENTALS_INFO_KEYS,
     SCREEN_FIELD_KEYS,
     SCREEN_TEXT_KEYS,
@@ -466,7 +467,7 @@ class YahooProvider:
         return out[:limit]
 
     def fundamentals(self, symbol: str) -> dict[str, Any]:
-        def fetch() -> tuple[dict[str, Any], list[pd.DataFrame], list[dict[str, Any]]]:
+        def fetch() -> tuple[dict[str, Any], list[pd.DataFrame], list[dict[str, Any]] | None]:
             t = yf.Ticker(symbol)
             info: dict[str, Any] = t.info or {}
             frames = [
@@ -479,17 +480,20 @@ class YahooProvider:
             ]
             return info, frames, self._filings(t)
 
-        info, (income, balance, cashflow, q_income, q_balance, q_cashflow), filings = self._call(
+        info, (income, balance, cashflow, q_income, q_balance, q_cashflow), listed = self._call(
             fetch, cost=_FUNDAMENTALS_REQUESTS
         )
+        filings = listed or []
+        # Fiscal year ends, to tell the 10-K's quarter from the 10-Q's.
+        year_ends = _period_ends(income, balance, cashflow)
         statements = {
             "income": _statement(income, filings, quarterly=False),
             "balance": _statement(balance, filings, quarterly=False),
             "cashflow": _statement(cashflow, filings, quarterly=False),
             "quarterly": {
-                "income": _statement(q_income, filings, quarterly=True),
-                "balance": _statement(q_balance, filings, quarterly=True),
-                "cashflow": _statement(q_cashflow, filings, quarterly=True),
+                "income": _statement(q_income, filings, quarterly=True, year_ends=year_ends),
+                "balance": _statement(q_balance, filings, quarterly=True, year_ends=year_ends),
+                "cashflow": _statement(q_cashflow, filings, quarterly=True, year_ends=year_ends),
             },
         }
         quarterly = statements["quarterly"]
@@ -501,23 +505,34 @@ class YahooProvider:
         ]
         if not info.get("quoteType") and not any(s["periods"] for s in all_statements):
             raise SymbolNotFound(symbol)
-        return {
+        out: dict[str, Any] = {
             "info": {
                 k: _clean(info.get(k)) for k in FUNDAMENTALS_INFO_KEYS if info.get(k) is not None
             },
             "financials": statements,
         }
+        if listed is None:
+            # Only a transient failure: lets the cache keep this answer briefly.
+            out[FILINGS_UNAVAILABLE] = True
+        return out
 
     @staticmethod
-    def _filings(ticker: Any) -> list[dict[str, Any]]:
-        """The symbol's SEC filings (one extra request, charged here), or none: the filing
-        dates only refine when a statement became public, so any failure but a rate limit is
-        swallowed and the clients fall back to a fixed filing lag."""
+    def _filings(ticker: Any) -> list[dict[str, Any]] | None:
+        """The symbol's SEC filings (one extra request, charged here). The filing dates only
+        refine when a statement became public (clients fall back to a fixed filing lag), so
+        this never fails the fetch: no filings are `[]`, and a rate limit or network failure,
+        which is likely to pass, is `None` (and counted like any other upstream outcome)."""
         try:
             charge_upstream(1)
             filings = ticker.get_sec_filings()
         except YFRateLimitError:
-            raise
+            upstream.record("yahoo", "rate_limited")
+            log.warning("Yahoo rate limited fetching SEC filings; filing dates left out")
+            return None
+        except _NETWORK_ERRORS as exc:
+            upstream.record("yahoo", "unavailable")
+            log.info("SEC filings unreachable: %s", exc)
+            return None
         except Exception as exc:
             log.info("SEC filings unavailable: %s", exc)
             return []
@@ -745,8 +760,17 @@ def _earnings(df: pd.DataFrame | None) -> list[dict[str, Any]]:
     return out
 
 
+def _period_ends(*frames: pd.DataFrame | None) -> list[date]:
+    """The distinct period end dates over the columns of `frames`."""
+    return sorted({pd.Timestamp(c).date() for df in frames if df is not None for c in df.columns})
+
+
 def _statement(
-    df: pd.DataFrame | None, filings: list[dict[str, Any]] | None = None, *, quarterly: bool = False
+    df: pd.DataFrame | None,
+    filings: list[dict[str, Any]] | None = None,
+    *,
+    quarterly: bool = False,
+    year_ends: list[date] | None = None,
 ) -> dict[str, Any]:
     """`{"periods": [ISO period ends], "rows": {...}}`, plus `"availableAt"` (the ISO filing
     date of each period's 10-K / 10-Q, null where none matched) when any is known."""
@@ -755,7 +779,7 @@ def _statement(
     periods = [pd.Timestamp(c).date().isoformat() for c in df.columns]
     rows = {str(name): [_num(v) for v in df.loc[name].tolist()] for name in df.index}
     out: dict[str, Any] = {"periods": periods, "rows": rows}
-    filed = _filing_dates(periods, filings or [], quarterly=quarterly)
+    filed = _filing_dates(periods, filings or [], quarterly=quarterly, year_ends=year_ends)
     if any(filed):
         out["availableAt"] = filed
     return out
@@ -781,20 +805,36 @@ def _filing_date(filing: dict[str, Any]) -> date | None:
     return None
 
 
+#: How far a quarter end may be from an annual period end and still be that fiscal year's end.
+_YEAR_END_TOLERANCE_DAYS = 10
+
+
 def _filing_dates(
-    periods: list[str], filings: list[dict[str, Any]], *, quarterly: bool
+    periods: list[str],
+    filings: list[dict[str, Any]],
+    *,
+    quarterly: bool,
+    year_ends: list[date] | None = None,
 ) -> list[str | None]:
     """The ISO date each period's report was filed, in `periods` order (null: unknown).
 
     A period matches the earliest still unclaimed 10-K / 10-Q (annual: 10-K only) filed on or
     after its end, within `_FILING_WINDOW_DAYS` and before the next period ends; a period
     whose report Yahoo does not list stays null so clients apply a fixed lag instead.
+
+    With `year_ends` (the annual statements' period ends), quarterly periods are told apart:
+    a fiscal year's last quarter takes only an annual form and the others only a 10-Q, so a
+    late 10-K of the fourth quarter is never taken for the next quarter's report.
     """
     forms = _QUARTERLY_FORMS if quarterly else _ANNUAL_FORMS
-    dates = sorted(
-        d for f in filings if f.get("type") in forms and (d := _filing_date(f)) is not None
+    filed = sorted(
+        (d, f["type"] in _ANNUAL_FORMS)
+        for f in filings
+        if f.get("type") in forms and (d := _filing_date(f)) is not None
     )
     ends = [date.fromisoformat(p) for p in periods]
+    tolerance = timedelta(days=_YEAR_END_TOLERANCE_DAYS)
+    typed = quarterly and bool(year_ends)
     order = sorted(range(len(ends)), key=lambda k: ends[k])
     out: list[str | None] = [None] * len(periods)
     window = timedelta(days=_FILING_WINDOW_DAYS[quarterly])
@@ -803,12 +843,17 @@ def _filing_dates(
         limit = ends[k] + window
         if pos + 1 < len(order):
             limit = min(limit, ends[order[pos + 1]])
-        for j in range(used, len(dates)):
-            if dates[j] < ends[k]:
+        annual_period = typed and any(abs(ends[k] - y) <= tolerance for y in year_ends or [])
+        for j in range(used, len(filed)):
+            day, annual_form = filed[j]
+            if day < ends[k]:
                 continue
-            if dates[j] <= limit:
-                out[k] = dates[j].isoformat()
-                used = j + 1
+            if day > limit:
+                break
+            if typed and annual_form != annual_period:
+                continue
+            out[k] = day.isoformat()
+            used = j + 1
             break
     return out
 

@@ -6,8 +6,9 @@ from typing import Any
 import pandas as pd
 import pytest
 import yfinance as yf
+from yfinance.exceptions import YFRateLimitError
 
-from tickerglass_api.providers.base import SymbolNotFound
+from tickerglass_api.providers.base import FILINGS_UNAVAILABLE, SymbolNotFound
 from tickerglass_api.providers.yahoo import YahooProvider, _filing_dates
 
 
@@ -142,3 +143,65 @@ def test_fundamentals_without_filings_omit_availability(
     assert "availableAt" not in fin["income"]
     assert fin["income"]["rows"]["Total Revenue"] == [100.0, 90.0]
     assert "availableAt" not in fin["quarterly"]["income"]
+
+
+def test_late_annual_report_is_not_taken_for_the_next_quarter() -> None:
+    # FY ends 2024-12-31. The 10-K came late (2025-04-20, 110 days), after Q1 ended on
+    # 2025-03-31 and 20 days before its own 10-Q (2025-05-09, missing from this list).
+    filings = [_filing("10-K", "2025-04-20")]
+    periods = ["2025-03-31", "2024-12-31", "2024-09-30"]
+    year_ends = [date(2024, 12, 31), date(2023, 12, 31)]
+    got = _filing_dates(periods, filings, quarterly=True, year_ends=year_ends)
+    assert got == [None, None, None]  # Q4 rejects it as late; Q1 must not take it
+    # Without year ends nothing tells the quarters apart (the old behaviour).
+    assert _filing_dates(periods, filings, quarterly=True)[0] == "2025-04-20"
+
+
+def test_quarterly_forms_are_matched_by_kind_of_period() -> None:
+    year_ends = [date(2024, 9, 30)]
+    # The 10-K of the year ended 2024-09-30 is Q4's; the 10-Q before it belongs to Q3.
+    filings = [_filing("10-Q", "2024-08-02"), _filing("10-K", "2024-11-01")]
+    periods = ["2024-09-30", "2024-06-30"]
+    assert _filing_dates(periods, filings, quarterly=True, year_ends=year_ends) == [
+        "2024-11-01",
+        "2024-08-02",
+    ]
+    # A year-end quarter never takes a 10-Q, even when its own 10-K is not listed.
+    only_q = [_filing("10-Q", "2024-11-09")]
+    assert _filing_dates(["2024-09-30"], only_q, quarterly=True, year_ends=year_ends) == [None]
+
+
+def test_fundamentals_use_annual_period_ends_for_quarterly_filings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class LateTenK(StubTicker):
+        quarterly_income_stmt = _frame(
+            {"Total Revenue": [31.0, 30.0]}, ["2025-03-31", "2024-12-31"]
+        )
+
+        def get_sec_filings(self) -> list[dict[str, Any]]:
+            return [_filing("10-K", "2025-04-20")]
+
+    monkeypatch.setattr(yf, "Ticker", LateTenK)
+    fin = YahooProvider(min_interval=0, retries=1).fundamentals("AAPL")["financials"]
+    assert "availableAt" not in fin["quarterly"]["income"]
+
+
+def test_filings_rate_limit_does_not_fail_the_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = {"n": 0}
+
+    class Limited(StubTicker):
+        def get_sec_filings(self) -> list[dict[str, Any]]:
+            calls["n"] += 1
+            raise YFRateLimitError()
+
+    monkeypatch.setattr(yf, "Ticker", Limited)
+    out = YahooProvider(min_interval=0, retries=1).fundamentals("AAPL")
+    assert calls["n"] == 1  # the fetch was not retried
+    assert out["financials"]["income"]["rows"]["Total Revenue"] == [100.0, 90.0]
+    assert "availableAt" not in out["financials"]["income"]
+    assert out[FILINGS_UNAVAILABLE] is True
+
+
+def test_filings_without_failure_carry_no_marker(provider: YahooProvider) -> None:
+    assert FILINGS_UNAVAILABLE not in provider.fundamentals("AAPL")

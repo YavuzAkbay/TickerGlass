@@ -10,7 +10,14 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Portfolio, Transaction } from '../api/portfolio';
 import { useLiveQuotes } from '../quotes/hooks';
 import { fetchDailyCloses } from './dailyFeed';
-import { loadFxHistory, planFxHistory } from './fxHistory';
+import {
+  fxPlanKey,
+  loadFxHistory,
+  pickFxLookup,
+  planFxHistory,
+  refreshNow,
+  type FxLoaded,
+} from './fxHistory';
 import { foreignCurrencies, fxSymbol, toTxs } from './model';
 import { toLedgerUnit } from './subunit';
 
@@ -31,21 +38,42 @@ export function useFxHistory(
   rows: readonly Transaction[],
 ): HistoricalFx | undefined {
   const base = portfolio?.baseCurrency ?? 'USD';
-  const [now] = useState(() => Date.now());
-  const plan = useMemo(() => planFxHistory(rows, base, now), [rows, base, now]);
-  // The answer is tagged with the plan it belongs to; any other plan means "not loaded yet".
-  const [loaded, setLoaded] = useState<{ plan: typeof plan; lookup: HistoricalFx } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  // Plans depend on the day (depth of the history); re-check on focus and on a slow timer.
+  useEffect(() => {
+    const check = () => setNow((prev) => refreshNow(prev, Date.now()));
+    const timer = window.setInterval(check, 10 * 60_000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
+  const fresh = useMemo(() => planFxHistory(rows, base, now), [rows, base, now]);
+  // Keyed by content: a transactions refresh yields a new `rows` but usually the same plan.
+  const key = fxPlanKey(fresh);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the content identity of `fresh`
+  const plan = useMemo(() => fresh, [key]);
+  const [loaded, setLoaded] = useState<FxLoaded<HistoricalFx> | null>(null);
   useEffect(() => {
     if (!plan) return;
     const ac = new AbortController();
     loadFxHistory(plan, fetchDailyCloses, ac.signal)
-      .then(({ series }) => setLoaded({ plan, lookup: historicalFxFromSeries(series) }))
+      .then(({ series }) =>
+        setLoaded({
+          key: fxPlanKey(plan),
+          ccys: plan.fx.map((f) => f.ccy),
+          lookup: historicalFxFromSeries(series),
+        }),
+      )
       .catch(() => {
-        /* aborted, or every pair failed: stay on today's rate */
+        /* aborted, or every pair failed: keep what we have (else today's rate) */
       });
     return () => ac.abort();
   }, [plan]);
-  return plan && loaded?.plan === plan ? loaded.lookup : undefined;
+  return pickFxLookup(plan, loaded);
 }
 
 /**

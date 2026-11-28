@@ -542,6 +542,10 @@ class Fundamentals(TypedDict, total=False):
     financials: dict[str, Any]
 
 
+#: Key set (True) on a fundamentals answer whose optional filing dates failed to load for a
+#: transient reason (a rate limit): complete otherwise, but worth refetching soon.
+FILINGS_UNAVAILABLE = "filingsUnavailable"
+
 # Keys of `Fundamentals["info"]`.
 FUNDAMENTALS_INFO_KEYS = (
     "longName",

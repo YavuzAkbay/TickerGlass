@@ -123,6 +123,39 @@ describe('fundamentalsReport', () => {
     expect(r.valuationHistory.peRange.min).toBeCloseTo(100 / 11, 2);
   });
 
+  it('skips a period that is not public yet instead of pricing it at the last close', async () => {
+    const eps = [1, 1.1, 1.2, 1.3, 2, 2.5, 3, 3.5];
+    const day = (iso: string, plus: number) =>
+      new Date(Date.parse(iso) + plus * DAY * 1000).toISOString().slice(0, 10);
+    response.value = {
+      info: { marketCap: 1_000_000_000 },
+      financials: {
+        quarterly: {
+          income: {
+            periods: ends,
+            availableAt: ends.map((d) => day(d, 20)),
+            rows: {
+              'Total Revenue': ends.map(() => 100e6),
+              'Net Income': eps.map((v) => v * 10e6),
+              'Diluted EPS': eps,
+              'Diluted Average Shares': ends.map(() => 10e6),
+            },
+          },
+        },
+      },
+    };
+    // Bars end 10 days after the last period end: its figures (filed day +20) are not public yet.
+    const closes: Array<[string, number]> = ends.flatMap((d): Array<[string, number]> => [
+      [d, 50],
+      [day(d, 21), 100],
+    ]);
+    closes.splice(-1, 1, [day(ends[7]!, 10), 100]);
+    const r = (await fundamentalsReport(chartWith(closes))) as Report;
+    // Only TTM EPS 4.6 .. 8.8 remain (the last, 11, would be 100 / 11 at the last close).
+    expect(r.valuationHistory.peRange.min).toBeCloseTo(100 / 8.8, 2);
+    expect(r.valuationHistory.peRange.periods).toBe(4);
+  });
+
   it('reports a symbol without statements', async () => {
     response.value = { info: { trailingPE: 12 }, financials: {} };
     const r = (await fundamentalsReport(chartWith([['2026-01-02', 10]]))) as Report;

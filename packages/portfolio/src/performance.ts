@@ -1,3 +1,4 @@
+import { barDay } from './fxHistory';
 import { cashEffect } from './ledger';
 import type { CostMethod, DailyClose, Tx } from './types';
 
@@ -64,7 +65,7 @@ class Series {
   constructor(bars: DailyClose[] | undefined) {
     const sorted = (bars ?? [])
       .filter((b) => Number.isFinite(b.t) && Number.isFinite(b.c))
-      .map((b) => ({ day: Math.floor(b.t / DAY_S), c: b.c }))
+      .map((b) => ({ day: barDay(b.t), c: b.c }))
       .sort((a, b) => a.day - b.day);
     for (const b of sorted) {
       if (this.days.length && this.days[this.days.length - 1] === b.day) {

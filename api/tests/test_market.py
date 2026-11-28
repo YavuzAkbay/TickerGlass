@@ -15,6 +15,7 @@ from tickerglass_api.app import create_app
 from tickerglass_api.live import Poller, market_poller
 from tickerglass_api.providers.base import (
     BAR_COLUMNS,
+    FILINGS_UNAVAILABLE,
     PartialQuotes,
     ProviderError,
     QuoteList,
@@ -252,6 +253,36 @@ def test_fundamentals(client: TestClient) -> None:
     assert quarterly["income"]["periods"] == ["2025-06-30", "2025-09-30"]
     assert quarterly["income"]["rows"]["Revenue"] == [1.0, 2.0]
     assert res.headers["cache-control"].endswith("max-age=600")
+
+
+def test_fundamentals_without_filing_dates_are_cached_briefly() -> None:
+    class Partial(FakeProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fundamentals_calls = 0
+            self.partial = True
+
+        def fundamentals(self, symbol: str) -> dict[str, Any]:
+            self.fundamentals_calls += 1
+            out = super().fundamentals(symbol)
+            return {**out, FILINGS_UNAVAILABLE: True} if self.partial else out
+
+    fake = Partial()
+    clock = Clock()
+    s = Settings(fundamentals_ttl_s=6 * 3600, fundamentals_partial_ttl_s=300)
+    market = MarketService(fake, settings=s, clock=clock)
+    market.fundamentals("AAPL")
+    clock.now += 299
+    market.fundamentals("AAPL")
+    assert fake.fundamentals_calls == 1
+    clock.now += 2
+    fake.partial = False
+    assert FILINGS_UNAVAILABLE not in market.fundamentals("AAPL")
+    assert fake.fundamentals_calls == 2
+    # A complete answer keeps the full TTL.
+    clock.now += 3600
+    market.fundamentals("AAPL")
+    assert fake.fundamentals_calls == 2
 
 
 def test_fundamentals_404(client: TestClient) -> None:

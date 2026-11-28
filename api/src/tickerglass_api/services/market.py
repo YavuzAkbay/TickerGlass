@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from ..providers.base import MarketDataProvider, PartialQuotes, QuoteList
+from ..providers.base import FILINGS_UNAVAILABLE, MarketDataProvider, PartialQuotes, QuoteList
 from ..settings import Settings
 from .bars import SessionLookup
 from .cache import BatchResult, SmartCache
@@ -137,7 +137,11 @@ class MarketService:
         )
         self._events: SmartCache[str, Row] = cache("events", s.events_ttl_s)
         self._news: SmartCache[str, _News] = cache("news", s.news_ttl_s)
-        self._fundamentals: SmartCache[str, Row] = cache("fundamentals", s.fundamentals_ttl_s)
+        self._fundamentals_ttl = s.fundamentals_ttl_s
+        self._fundamentals_partial_ttl = s.fundamentals_partial_ttl_s
+        self._fundamentals: SmartCache[str, Row] = cache(
+            "fundamentals", s.fundamentals_ttl_s, self._fundamentals_ttl_for
+        )
 
     def clear_caches(self) -> int:
         """Drop every in-memory entry (quotes, extended hours, events, news,
@@ -157,6 +161,12 @@ class MarketService:
         wanted = list(dict.fromkeys(s.upper() for s in symbols))
         found = self._quotes.get_many(wanted, self._load_quotes, max_age=max_age, stale_ok=stale_ok)
         return [found[sym] for sym in wanted if sym in found]
+
+    def _fundamentals_ttl_for(self, row: Row) -> float:
+        """Full TTL, or a short one for an answer whose filing dates could not be loaded."""
+        if row.get(FILINGS_UNAVAILABLE):
+            return min(self._fundamentals_ttl, self._fundamentals_partial_ttl)
+        return self._fundamentals_ttl
 
     def _quote_ttl_for(self, row: Row) -> float:
         """Freshness of a quote by its session: closed markets barely change."""

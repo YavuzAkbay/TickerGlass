@@ -116,6 +116,28 @@ describe('performance: FX, gaps, benchmark, drawdown', () => {
     expect(r.missing.fx).toEqual([]);
   });
 
+  it('buckets FX bars stamped at London midnight in summer (23:00 UTC the day before) on their session day', () => {
+    const at = (t: string) => Date.parse(t) / 1000;
+    const txs = [buy('2024-06-05T10:00:00Z', 'UK', 10, 100, 0, { currency: 'GBP' })];
+    const r = performance(txs, {
+      closes: {
+        UK: [
+          { t: at('2024-06-05T00:00:00Z'), c: 100 },
+          { t: at('2024-06-06T00:00:00Z'), c: 100 },
+        ],
+      },
+      fx: {
+        GBP: [
+          { t: at('2024-06-04T23:00:00Z'), c: 1.2 }, // session of 06-05
+          { t: at('2024-06-05T23:00:00Z'), c: 1.5 }, // session of 06-06
+        ],
+      },
+      base: 'USD',
+    });
+    expect(r.points.map((p) => p.value)).toEqual([1200, 1500]);
+    expect(r.missing.fx).toEqual([]);
+  });
+
   it('reports a currency without FX data and skips its value', () => {
     const txs = [buy(iso(2), 'UK', 10, 100, 0, { currency: 'GBP' })];
     const r = performance(txs, { closes: { UK: series(2, [100, 100]) }, fx: {}, base: 'USD' });

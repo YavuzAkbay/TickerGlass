@@ -65,10 +65,13 @@ const growth = (now: number, before: number): number =>
 const ratio = (a: number, b: number): number =>
   Number.isFinite(a) && Number.isFinite(b) && b !== 0 ? a / b : NaN;
 
-/** Close of the last bar at or before `t` in the chart's bars (NaN before they start). */
+/**
+ * Close of the last bar at or before `t` in the chart's bars. NaN before they start, and after
+ * they end (more than a day past the last bar): a period not yet public has no price to pair with.
+ */
 function closeAt(chart: PriceHistory, t: number): number {
   const s = chart.rawStore;
-  if (!s.length || s.time[0]! > t) return NaN;
+  if (!s.length || s.time[0]! > t || s.time[s.length - 1]! + 86_400 < t) return NaN;
   let lo = 0;
   let hi = s.length - 1;
   while (lo < hi) {

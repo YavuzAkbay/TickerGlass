@@ -9,6 +9,19 @@ export type HistoricalFx = (ccy: string, time: string) => number | undefined;
 const DAY_MS = 86_400_000;
 const DAY_S = 86_400;
 
+/**
+ * Offset applied to a daily bar's timestamp before taking its UTC day. Yahoo stamps a bar at the
+ * session's local start, which for London FX is 23:00 UTC of the previous day in summer (Sydney
+ * 23:00, Auckland 21:00): flooring would land one day early. Six hours moves those onto the
+ * session's day, while US sessions (13:30-14:30 UTC) and Tokyo/London (00:00-08:00) keep theirs.
+ */
+const BAR_DAY_SHIFT_S = 6 * 3600;
+
+/** UTC day number (days since the epoch) of a daily bar stamped `t` (unix seconds). */
+export function barDay(t: number): number {
+  return Math.floor((t + BAR_DAY_SHIFT_S) / DAY_S);
+}
+
 interface Daily {
   days: number[];
   vals: number[];
@@ -17,7 +30,7 @@ interface Daily {
 function prepare(bars: DailyClose[] | undefined): Daily {
   const sorted = (bars ?? [])
     .filter((b) => Number.isFinite(b.t) && Number.isFinite(b.c) && b.c > 0)
-    .map((b) => ({ day: Math.floor(b.t / DAY_S), c: b.c }))
+    .map((b) => ({ day: barDay(b.t), c: b.c }))
     .sort((a, b) => a.day - b.day);
   const out: Daily = { days: [], vals: [] };
   for (const b of sorted) {
