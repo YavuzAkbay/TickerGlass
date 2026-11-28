@@ -431,14 +431,16 @@ def snapshot(
 ) -> SnapshotResponse:
     """Stored values of every non-meta field for up to 200 symbols (database only). Symbols the
     screener does not track are left out of `rows`."""
-    parsed = list(dict.fromkeys(s.strip().upper() for s in symbols.split(",") if s.strip()))
+    # Like the other bulk symbol lists: invalid symbols are skipped, the rest still answers.
+    parsed = list(
+        dict.fromkeys(
+            u for s in symbols.split(",") if uv.SYMBOL_RE.fullmatch(u := s.strip().upper())
+        )
+    )
     if not parsed:
         raise HTTPException(422, "symbols must not be empty")
     if len(parsed) > MAX_SNAPSHOT_SYMBOLS:
         raise HTTPException(422, f"at most {MAX_SNAPSHOT_SYMBOLS} symbols")
-    bad = next((s for s in parsed if not uv.SYMBOL_RE.fullmatch(s)), None)
-    if bad is not None:
-        raise HTTPException(422, f"invalid symbol: {bad!r}")
     as_of, rows = snapshot_values(session, parsed, settings=settings, now=datetime.now(UTC))
     set_no_cache(response)
     return SnapshotResponse(as_of=as_of, rows=rows)

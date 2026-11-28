@@ -836,6 +836,9 @@ def test_snapshot_endpoint(client: TestClient, provider: ScreenProvider) -> None
     assert client.get("/api/screener/snapshot", params={"symbols": longest}).status_code == 200
     for bad in ("", " , ", "AAA;DROP", "A B"):
         assert client.get("/api/screener/snapshot", params={"symbols": bad}).status_code == 422
+    # Like the other bulk lists, invalid symbols are skipped and the rest still answers.
+    mixed = client.get("/api/screener/snapshot", params={"symbols": "AAA;DROP,AAA,A B"})
+    assert mixed.status_code == 200 and list(mixed.json()["rows"]) == ["AAA"]
     assert client.get("/api/screener/snapshot").status_code == 422
 
 
