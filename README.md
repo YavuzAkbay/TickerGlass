@@ -111,6 +111,10 @@ TickerGlass gives you those features as free, open-source software that you run 
 <td width="50%"><img src="docs/images/heatmap.webp" alt="Market heatmap grouped by sector"><br><sub><b>Heatmap</b>: size tiles by market cap, color them by change, group them by sector, and click a tile to open its chart.</sub></td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/ai-chart.webp" alt="Ask AI panel explaining support and resistance levels it drew on an AAPL chart"><br><sub><b>Ask AI</b>: a local or cloud model reads the chart, marks support and resistance on it, and explains why.</sub></td>
+<td width="50%"><img src="docs/images/ai-fundamentals.webp" alt="Ask AI panel summarizing Apple's growth, margins and valuation"><br><sub><b>AI fundamentals</b>: ask about growth, margins and valuation, and get an answer based on the company's reported financials.</sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/images/multi-chart.webp" alt="Four synced charts in a 2x2 layout"><br><sub><b>Multi-chart layouts</b>: up to 16 charts in one layout, with synced interval, crosshair and time.</sub></td>
 <td width="50%"><img src="docs/images/strategy-tester.webp" alt="Strategy tester report with equity curve and trade markers"><br><sub><b>Strategy tester</b>: build rules without code and get net profit, drawdown, Sharpe and Sortino ratios, and a list of trades.</sub></td>
 </tr>
