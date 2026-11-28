@@ -10,6 +10,49 @@ export interface OpenLot {
   unitCost: number;
 }
 
+/** One slice of cost basis: what a (part of a) buy contributed, dated by its buy transaction. */
+export interface CostLayer {
+  time: string;
+  quantity: number;
+  /** Cost of this quantity, buy fee included, in the position's currency. */
+  cost: number;
+}
+
+/**
+ * One sell as it hit the ledger (display cost method): the net proceeds and the cost layers they
+ * consumed. A clamped (oversell) sell records only the held part. The ledger has no FX rates; a
+ * base-currency pass converts proceeds at `time` and each layer at its own `time`.
+ */
+export interface Realization {
+  txId: string;
+  symbol: string;
+  currency: string;
+  time: string;
+  quantity: number;
+  /** Proceeds net of the sell fee, position currency. */
+  proceeds: number;
+  slices: CostLayer[];
+}
+
+/** A dividend, interest or account fee, kept with its date and currency for later conversion. */
+export interface LedgerFlow {
+  txId: string;
+  time: string;
+  kind: 'dividend' | 'interest' | 'fee';
+  /** The symbol it is attributed to (dividends always, fees when tagged), else null. */
+  symbol: string | null;
+  /** Payment currency. */
+  currency: string;
+  /** Net of withholding for dividends and interest; the fee amount for fees. */
+  amount: number;
+  withholding: number;
+  /**
+   * True when `symbol` has a position in another currency than `currency` (the amount is then also
+   * in `Position.foreignDividends` / `foreignFees`, not in `dividends` / `fees`).
+   */
+  crossCurrency: boolean;
+}
+
 export interface ForeignDividend {
   /** Net of withholding, in the payment currency. */
   net: number;
@@ -39,11 +82,16 @@ export interface Position {
   fees: number;
   /**
    * `fee` transactions tagged with this symbol but paid in a currency other than `currency`, by
-   * payment currency. Not included in `fees`: the ledger has no FX rates. No valuation row shows
-   * position fees yet, so nothing converts them.
+   * payment currency. Not included in `fees`: the ledger has no FX rates, so valuation
+   * converts them (`ValuationRow.fees`, at each fee's own date given a historical lookup).
    */
   foreignFees: Record<string, number>;
   openLots: OpenLot[];
+  /**
+   * The open cost basis split by buy date (sums to `costBasis`). FIFO: one layer per open lot.
+   * Average: every buy still contributing, scaled by what was sold since.
+   */
+  costLayers: CostLayer[];
 }
 
 export interface ClosedLot {
@@ -94,6 +142,10 @@ export interface Ledger {
   /** All symbols ever traded, in order of first appearance (closed ones have quantity 0). */
   positions: Position[];
   closedLots: ClosedLot[];
+  /** Every applied sell with its cost layers (display cost method), in processing order. */
+  realizations: Realization[];
+  /** Dividends, interest and account fees in processing order. */
+  flows: LedgerFlow[];
   cash: Record<string, number>;
   totals: Record<string, LedgerTotals>;
   issues: LedgerIssue[];
@@ -139,6 +191,8 @@ interface PosState {
   symbol: string;
   currency: string;
   lots: Lot[];
+  /** Average method only: buys scaled down proportionally by every sell. */
+  layers: CostLayer[];
   pooledQty: number;
   pooledCost: number;
   pooledTxId: string;
@@ -168,6 +222,8 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
   const method = opts.costMethod;
   const issues: LedgerIssue[] = [];
   const closedLots: ClosedLot[] = [];
+  const realizations: Realization[] = [];
+  const flows: LedgerFlow[] = [];
   const cash: Record<string, number> = {};
   const totals: Record<string, LedgerTotals> = {};
   const states = new Map<string, PosState>();
@@ -209,6 +265,7 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
       symbol,
       currency: tx.currency,
       lots: [],
+      layers: [],
       pooledQty: 0,
       pooledCost: 0,
       pooledTxId: tx.id,
@@ -261,6 +318,7 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
         }
         s.pooledQty += q;
         s.pooledCost += q * p + fee;
+        if (method === 'average') s.layers.push({ time: tx.time, quantity: q, cost: q * p + fee });
         s.fees += fee;
         t.commissions += fee;
         break;
@@ -296,9 +354,15 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
         // FIFO matching always runs (closedLots feed R-multiples).
         let remaining = sold;
         let fifoPnl = 0;
+        const fifoSlices: CostLayer[] = [];
         for (const lot of s.lots) {
           if (remaining <= EPS) break;
           const take = Math.min(lot.quantity, remaining);
+          fifoSlices.push({
+            time: lot.time,
+            quantity: take,
+            cost: take * (lot.price + lot.feePerShare),
+          });
           const pnl = (p - lot.price) * take - lot.feePerShare * take - sellFee * (take / sold);
           closedLots.push({
             symbol: s.symbol,
@@ -319,9 +383,22 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
         }
         s.lots = s.lots.filter((l) => l.quantity > EPS);
         let realized = fifoPnl;
+        let slices = fifoSlices;
         if (method === 'average') {
           const avg = s.pooledQty > EPS ? s.pooledCost / s.pooledQty : 0;
           realized = (p - avg) * sold - sellFee;
+          // Every earlier buy gives up the same fraction of its quantity and cost.
+          const frac = s.pooledQty > EPS ? Math.min(1, sold / s.pooledQty) : 1;
+          slices = s.layers.map((l) => ({
+            time: l.time,
+            quantity: l.quantity * frac,
+            cost: l.cost * frac,
+          }));
+          for (const l of s.layers) {
+            l.quantity *= 1 - frac;
+            l.cost *= 1 - frac;
+          }
+          s.layers = s.layers.filter((l) => l.quantity > EPS);
           s.pooledCost -= avg * sold;
           s.pooledQty -= sold;
         } else {
@@ -330,7 +407,17 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
         if (s.lots.length === 0) {
           s.pooledQty = 0;
           s.pooledCost = 0;
+          s.layers = [];
         }
+        realizations.push({
+          txId: tx.id,
+          symbol: s.symbol,
+          currency: s.currency,
+          time: tx.time,
+          quantity: sold,
+          proceeds: p * sold - sellFee,
+          slices,
+        });
         s.realized += realized;
         s.fees += fee;
         t.realized += realized;
@@ -351,6 +438,16 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
         // A dividend in another currency than the position's is not a clash: it is kept per
         // currency for valuation to convert.
         const s = states.get(tx.symbol as string);
+        flows.push({
+          txId: tx.id,
+          time: tx.time,
+          kind: 'dividend',
+          symbol: tx.symbol,
+          currency: ccy,
+          amount: a - fee,
+          withholding: fee,
+          crossCurrency: !!s && s.currency !== ccy,
+        });
         if (s && s.currency === ccy) {
           s.dividends += a - fee;
           s.withholding += fee;
@@ -380,6 +477,7 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
           lot.splitFactor *= r;
         }
         s.pooledQty *= r;
+        for (const l of s.layers) l.quantity *= r;
         break;
       }
       case 'fee': {
@@ -390,6 +488,17 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
         }
         cash[ccy] = (cash[ccy] ?? 0) + cashEffect(tx);
         t.fees += a;
+        const feeState = tx.symbol ? states.get(tx.symbol) : undefined;
+        flows.push({
+          txId: tx.id,
+          time: tx.time,
+          kind: 'fee',
+          symbol: tx.symbol,
+          currency: ccy,
+          amount: a,
+          withholding: 0,
+          crossCurrency: !!feeState && feeState.currency !== ccy,
+        });
         if (tx.symbol) {
           // Like a dividend, a fee in another currency than the position's is attributed per
           // currency, not flagged.
@@ -408,6 +517,16 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
         cash[ccy] = (cash[ccy] ?? 0) + cashEffect(tx);
         t.interest += a - fee;
         t.withholding += fee;
+        flows.push({
+          txId: tx.id,
+          time: tx.time,
+          kind: 'interest',
+          symbol: null,
+          currency: ccy,
+          amount: a - fee,
+          withholding: fee,
+          crossCurrency: false,
+        });
         break;
       }
       case 'cashIn':
@@ -432,6 +551,7 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
     let quantity: number;
     let costBasis: number;
     let openLots: OpenLot[];
+    let costLayers: CostLayer[];
     if (method === 'average') {
       quantity = s.pooledQty > EPS ? s.pooledQty : 0;
       costBasis = quantity > 0 ? s.pooledCost : 0;
@@ -440,6 +560,7 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
         quantity > 0
           ? [{ txId: s.pooledTxId, time: s.pooledTime, quantity, price: avg, unitCost: avg }]
           : [];
+      costLayers = quantity > 0 ? s.layers.map((l) => ({ ...l })) : [];
     } else {
       openLots = s.lots.map((l) => ({
         txId: l.txId,
@@ -450,6 +571,11 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
       }));
       quantity = openLots.reduce((n, l) => n + l.quantity, 0);
       costBasis = openLots.reduce((n, l) => n + l.quantity * l.unitCost, 0);
+      costLayers = openLots.map((l) => ({
+        time: l.time,
+        quantity: l.quantity,
+        cost: l.quantity * l.unitCost,
+      }));
     }
     positions.push({
       symbol: s.symbol,
@@ -464,8 +590,9 @@ export function computeLedger(txs: Tx[], opts: { costMethod: CostMethod }): Ledg
       fees: s.fees,
       foreignFees: s.foreignFees,
       openLots,
+      costLayers,
     });
   }
 
-  return { costMethod: method, positions, closedLots, cash, totals, issues };
+  return { costMethod: method, positions, closedLots, realizations, flows, cash, totals, issues };
 }

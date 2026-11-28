@@ -2,7 +2,7 @@ import { performance, type PerformanceResult } from '@tickerglass/portfolio';
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
 import type { Portfolio, Transaction } from '../api/portfolio';
 import { errorMessage } from '../api/client';
-import { feed } from '../chart/feed';
+import { fetchDailyCloses } from './dailyFeed';
 import { fmtMoney, fmtDay, fmtPct, tone } from './fmt';
 import { useLiveQuotes } from '../quotes/hooks';
 import { toTxs, tradedSymbols } from './model';
@@ -12,18 +12,10 @@ import {
   planBars,
   type BarsPlan,
   symbolCurrencies,
-  toDailyCloses,
   type PerformanceData,
 } from './barsPlan';
 import { RANGES, sliceRange, type RangePoint } from './range';
 import { usePortfolio } from './store';
-
-const DAY = { unit: 'day', count: 1 } as const;
-
-async function fetchCloses(symbol: string, limit: number) {
-  const res = await feed.getBars({ symbol, interval: DAY, limit });
-  return toDailyCloses(res.bars);
-}
 
 type Load =
   | { state: 'idle' }
@@ -45,7 +37,7 @@ function usePerformanceData(portfolio: Portfolio, transactions: readonly Transac
   useEffect(() => {
     if (!plan) return;
     const ac = new AbortController();
-    loadPerformanceData(plan, fetchCloses, ac.signal)
+    loadPerformanceData(plan, fetchDailyCloses, ac.signal)
       .then((data) => setOutcome({ plan, load: { state: 'ready', data } }))
       .catch((e: unknown) => {
         if (!ac.signal.aborted)
@@ -224,13 +216,14 @@ export function PerformanceTab({ portfolio, transactions }: Props) {
             <span>{cur ? fmtDay(cur.t) : ''}</span>
             <span>
               <i className="pf-key" />
-              Portfolio <b className={`rs-num ${tone(cur?.portfolio)}`}>{fmtPct(cur?.portfolio)}</b>
+              Portfolio{' '}
+              <b className={`rs-num ${tone(cur?.portfolio, 2)}`}>{fmtPct(cur?.portfolio)}</b>
             </span>
             {sliced.benchmarkReturn !== undefined ? (
               <span>
                 <i className="pf-key bench" />
                 {portfolio.benchmark}{' '}
-                <b className={`rs-num ${tone(cur?.benchmark)}`}>{fmtPct(cur?.benchmark)}</b>
+                <b className={`rs-num ${tone(cur?.benchmark, 2)}`}>{fmtPct(cur?.benchmark)}</b>
               </span>
             ) : null}
           </div>
@@ -241,19 +234,19 @@ export function PerformanceTab({ portfolio, transactions }: Props) {
             <Stat
               label="Return (time-weighted)"
               value={fmtPct(sliced.twr)}
-              cls={tone(sliced.twr)}
+              cls={tone(sliced.twr, 2)}
             />
             {sliced.benchmarkReturn !== undefined ? (
               <>
                 <Stat
                   label={`Benchmark ${portfolio.benchmark}`}
                   value={fmtPct(sliced.benchmarkReturn)}
-                  cls={tone(sliced.benchmarkReturn)}
+                  cls={tone(sliced.benchmarkReturn, 2)}
                 />
                 <Stat
                   label="Versus benchmark"
                   value={fmtPct(sliced.twr - sliced.benchmarkReturn)}
-                  cls={tone(sliced.twr - sliced.benchmarkReturn)}
+                  cls={tone(sliced.twr - sliced.benchmarkReturn, 2)}
                 />
               </>
             ) : null}

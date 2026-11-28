@@ -6,14 +6,19 @@ export * from './types';
 export { computeLedger, cashEffect } from './ledger';
 export type {
   ClosedLot,
+  CostLayer,
   ForeignDividend,
   Ledger,
+  LedgerFlow,
   LedgerIssue,
   LedgerIssueCode,
   LedgerTotals,
   OpenLot,
   Position,
+  Realization,
 } from './ledger';
+export { historicalFxFromSeries } from './fxHistory';
+export type { HistoricalFx } from './fxHistory';
 export { valuate } from './valuate';
 export type { CashRow, FxLookup, Valuation, ValuationRow, ValuationTotals } from './valuate';
 export { performance } from './performance';

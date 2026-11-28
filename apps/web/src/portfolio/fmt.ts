@@ -26,6 +26,10 @@ function moneyFormat(currency: string): Intl.NumberFormat | null {
   return nf;
 }
 
+/** Fraction digits `fmtMoney` prints for `currency` (2 for USD, 0 for JPY); the precision to pass to `tone`. */
+export const moneyDigits = (currency: string): number =>
+  moneyFormat(currency)?.resolvedOptions().maximumFractionDigits ?? 2;
+
 /** `$1,234.50`; an unknown currency code falls back to `1,234.50 XYZ`. */
 export function fmtMoney(v: number | null | undefined, currency: string): string {
   if (!isNum(v)) return DASH;

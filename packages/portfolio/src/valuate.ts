@@ -1,3 +1,4 @@
+import type { HistoricalFx } from './fxHistory';
 import type { Ledger } from './ledger';
 
 /** Base-currency units per 1 unit of `ccy`, or undefined when unknown. Not called for the base itself. */
@@ -17,14 +18,26 @@ export interface ValuationRow {
   unrealizedPct: number | null;
   dayChange: number | null;
   dayChangePct: number | null;
-  /** Realized P&L and net dividends for this symbol, own currency (other currencies converted). */
+  /**
+   * Realized P&L, net dividends and fees for this symbol, own currency (other payment currencies
+   * converted at their transaction date when a historical lookup is given, else at today's rate).
+   */
   realized: number;
   dividends: number;
+  fees: number;
   fxRate: number | null;
   /** Base-currency values; null when the price or the FX rate is missing. */
   marketValueBase: number | null;
+  /** Each buy converted at its own date's rate when a historical lookup is given. */
   costBasisBase: number | null;
+  /** marketValueBase - costBasisBase (price effect + FX effect). */
   unrealizedBase: number | null;
+  /** Part of `unrealizedBase` from price moves: (marketValue - costBasis) at today's rate. */
+  unrealizedPriceBase: number | null;
+  /** Part of `unrealizedBase` from FX moves: costBasis at today's rate - costBasisBase. */
+  unrealizedFxBase: number | null;
+  /** Some buy had no historical rate and was converted at today's rate (its FX effect is 0). */
+  fxHistoryMissing: boolean;
   dayChangeBase: number | null;
   /** marketValueBase / totals.marketValue (0..1); null when the row is excluded from totals. */
   weight: number | null;
@@ -46,6 +59,8 @@ export interface ValuationTotals {
   costBasis: number;
   unrealized: number;
   unrealizedPct: number | null;
+  /** Part of `unrealized` caused by FX moves since the buys (0 without a historical lookup). */
+  unrealizedFx: number;
   dayChange: number;
   dayChangePct: number | null;
   realized: number;
@@ -71,6 +86,11 @@ export interface Valuation {
   missingPrices: string[];
   /** Currencies without an FX rate (excluded from totals). */
   missingFx: string[];
+  /**
+   * Currencies where a historical rate was needed but unknown, so today's rate was used for that
+   * transaction (empty without a historical lookup).
+   */
+  missingHistoricalFx: string[];
 }
 
 const ok = (n: number | undefined | null): n is number =>
@@ -82,8 +102,15 @@ export function valuate(
   fx: FxLookup,
   base: string,
   prevClose?: Record<string, number | undefined>,
+  /**
+   * Optional: convert each transaction at the rate of its own date (cost basis, realized P&L,
+   * dividends, interest, fees) instead of today's. Without it everything uses `fx`. Prices, cash
+   * and the market value always use today's rate.
+   */
+  historical?: HistoricalFx,
 ): Valuation {
   const missingFx = new Set<string>();
+  const missingHistorical = new Set<string>();
   const missingPrices: string[] = [];
   const rateCache = new Map<string, number | null>();
   const rateOf = (ccy: string): number | null => {
@@ -98,12 +125,33 @@ export function valuate(
     return r;
   };
 
-  /** Net dividends in the position's currency, foreign-currency payments converted via the base. */
-  const dividendsOf = (pos: Ledger['positions'][number], posRate: number | null): number => {
-    let sum = pos.dividends;
-    for (const [ccy, f] of Object.entries(pos.foreignDividends)) {
-      const r = rateOf(ccy);
-      if (r !== null && posRate !== null) sum += (f.net * r) / posRate;
+  /** Rate of `ccy` at `time`: historical when available, else today's (flagged when a lookup was given). */
+  const resolveAt = (ccy: string, time: string): { rate: number | null; fallback: boolean } => {
+    if (ccy === base) return { rate: 1, fallback: false };
+    if (historical) {
+      const h = historical(ccy, time);
+      if (ok(h) && h > 0) return { rate: h, fallback: false };
+    }
+    const r = rateOf(ccy);
+    const fallback = historical !== undefined && r !== null;
+    if (fallback) missingHistorical.add(ccy);
+    return { rate: r, fallback };
+  };
+  const rateAt = (ccy: string, time: string): number | null => resolveAt(ccy, time).rate;
+
+  /** Own-currency amount of a payment made in another currency, converted via the base at its date. */
+  const crossAmount = (amount: number, ccy: string, own: string, time: string): number | null => {
+    const from = rateAt(ccy, time);
+    const to = rateAt(own, time);
+    return from === null || to === null ? null : (amount * from) / to;
+  };
+
+  const sumCross = (pos: Ledger['positions'][number], kind: 'dividend' | 'fee'): number => {
+    let sum = 0;
+    for (const f of ledger.flows) {
+      if (f.kind !== kind || !f.crossCurrency || f.symbol !== pos.symbol) continue;
+      const v = crossAmount(f.amount, f.currency, pos.currency, f.time);
+      if (v !== null) sum += v;
     }
     return sum;
   };
@@ -118,6 +166,24 @@ export function valuate(
     const marketValue = last === null ? null : last * pos.quantity;
     const unrealized = marketValue === null ? null : marketValue - pos.costBasis;
     const dayChange = last !== null && ok(prev) ? (last - prev) * pos.quantity : null;
+    let costBase: number | null = null;
+    let historyMissing = false;
+    if (rate !== null) {
+      costBase = 0;
+      for (const l of pos.costLayers) {
+        const { rate: r, fallback } = resolveAt(pos.currency, l.time);
+        if (fallback) historyMissing = true;
+        costBase += l.cost * (r ?? rate);
+      }
+    }
+    const marketValueBase = marketValue !== null && rate !== null ? marketValue * rate : null;
+    const costBasisBase = marketValue !== null && costBase !== null ? costBase : null;
+    const unrealizedBase =
+      marketValueBase !== null && costBasisBase !== null ? marketValueBase - costBasisBase : null;
+    const unrealizedFxBase =
+      unrealizedBase !== null && rate !== null && costBasisBase !== null
+        ? pos.costBasis * rate - costBasisBase
+        : null;
     const prevValue = ok(prev) ? prev * pos.quantity : 0;
     if (last === null) missingPrices.push(pos.symbol);
     rows.push({
@@ -134,11 +200,18 @@ export function valuate(
       dayChange,
       dayChangePct: dayChange !== null && prevValue > 0 ? (dayChange / prevValue) * 100 : null,
       realized: pos.realized,
-      dividends: dividendsOf(pos, rate),
+      dividends: pos.dividends + sumCross(pos, 'dividend'),
+      fees: pos.fees + sumCross(pos, 'fee'),
       fxRate: rate,
-      marketValueBase: marketValue !== null && rate !== null ? marketValue * rate : null,
-      costBasisBase: rate !== null && marketValue !== null ? pos.costBasis * rate : null,
-      unrealizedBase: unrealized !== null && rate !== null ? unrealized * rate : null,
+      marketValueBase,
+      costBasisBase,
+      unrealizedBase,
+      unrealizedPriceBase:
+        unrealizedBase !== null && unrealizedFxBase !== null
+          ? unrealizedBase - unrealizedFxBase
+          : null,
+      unrealizedFxBase,
+      fxHistoryMissing: historyMissing,
       dayChangeBase: dayChange !== null && rate !== null ? dayChange * rate : null,
       weight: null,
       priceMissing: last === null,
@@ -149,6 +222,7 @@ export function valuate(
   let marketValue = 0;
   let costBasis = 0;
   let unrealized = 0;
+  let unrealizedFx = 0;
   let dayChange = 0;
   let dayPrev = 0;
   for (const r of rows) {
@@ -157,6 +231,7 @@ export function valuate(
     marketValue += r.marketValueBase;
     costBasis += r.costBasisBase;
     unrealized += r.unrealizedBase;
+    unrealizedFx += r.unrealizedFxBase ?? 0;
     if (r.dayChangeBase !== null && r.last !== null && r.fxRate !== null) {
       dayChange += r.dayChangeBase;
       dayPrev += (r.marketValue ?? 0) * r.fxRate - r.dayChangeBase;
@@ -182,14 +257,28 @@ export function valuate(
   let interest = 0;
   let fees = 0;
   let withholding = 0;
-  for (const [ccy, t] of Object.entries(ledger.totals)) {
-    const rate = rateOf(ccy);
+  for (const re of ledger.realizations) {
+    const sellRate = rateAt(re.currency, re.time);
+    if (sellRate === null) continue;
+    let pnl = re.proceeds * sellRate;
+    let complete = true;
+    for (const sl of re.slices) {
+      const r = rateAt(re.currency, sl.time);
+      if (r === null) {
+        complete = false;
+        break;
+      }
+      pnl -= sl.cost * r;
+    }
+    if (complete) realized += pnl;
+  }
+  for (const f of ledger.flows) {
+    const rate = rateAt(f.currency, f.time);
     if (rate === null) continue;
-    realized += t.realized * rate;
-    dividends += t.dividends * rate;
-    interest += t.interest * rate;
-    fees += t.fees * rate;
-    withholding += t.withholding * rate;
+    if (f.kind === 'dividend') dividends += f.amount * rate;
+    else if (f.kind === 'interest') interest += f.amount * rate;
+    else fees += f.amount * rate;
+    withholding += f.withholding * rate;
   }
 
   return {
@@ -201,6 +290,7 @@ export function valuate(
       costBasis,
       unrealized,
       unrealizedPct: costBasis > 0 ? (unrealized / costBasis) * 100 : null,
+      unrealizedFx,
       dayChange,
       dayChangePct: dayPrev > 0 ? (dayChange / dayPrev) * 100 : null,
       realized,
@@ -214,5 +304,6 @@ export function valuate(
     },
     missingPrices,
     missingFx: [...missingFx].sort(),
+    missingHistoricalFx: [...missingHistorical].sort(),
   };
 }

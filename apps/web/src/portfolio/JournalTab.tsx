@@ -115,7 +115,7 @@ export function JournalTab({ portfolio, transactions, ledger }: Props) {
                 <button type="button" className="pf-entry" onClick={() => setSelected(e.id)}>
                   <span className="pf-entry-head">
                     <b>{e.symbol ?? 'No symbol'}</b>
-                    <span className={`pf-r ${tone(r)}`}>{fmtR(r)}</span>
+                    <span className={`pf-r ${tone(r, 2)}`}>{fmtR(r)}</span>
                   </span>
                   <span className="pf-muted">
                     {[e.setup, fmtDate(e.createdAt)].filter(Boolean).join(' · ')}

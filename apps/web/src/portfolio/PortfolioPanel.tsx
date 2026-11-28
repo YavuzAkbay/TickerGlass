@@ -20,7 +20,7 @@ import {
   usePortfolio,
   type PortfolioTab,
 } from './store';
-import { useLedger, useValuation } from './useValuation';
+import { useFxHistory, useLedger, useValuation } from './useValuation';
 import '../backtest/backtest.css';
 import './portfolio.css';
 
@@ -57,7 +57,8 @@ export function PortfolioPanel() {
   }, [pendingTrade, tab]);
 
   const ledger = useLedger(portfolio, transactions);
-  const valuation = useValuation(portfolio, ledger);
+  const historicalFx = useFxHistory(portfolio, transactions);
+  const valuation = useValuation(portfolio, ledger, historicalFx);
 
   const remove = async () => {
     if (!portfolio) return;
