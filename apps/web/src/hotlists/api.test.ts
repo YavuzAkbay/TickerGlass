@@ -34,6 +34,13 @@ afterEach(() => {
 });
 
 describe('getHotlist', () => {
+  it('a 200 with an HTML body is an unreachable-API ApiError (status 0), not a SyntaxError', async () => {
+    respond = () => new Response('<html>portal</html>', { status: 200 });
+    const err = await getHotlist('gainers', 'stocks').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(0);
+  });
+
   it('revalidates with the stored ETag (304 -> the cached body)', async () => {
     respond = (c) =>
       headerOf(c, 'If-None-Match') === '"h1"'

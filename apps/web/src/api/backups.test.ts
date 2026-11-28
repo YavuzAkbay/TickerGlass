@@ -258,6 +258,13 @@ describe('requests', () => {
     expect((seen[0]?.body as FormData).get('passphrase')).toBe('pw');
   });
 
+  it('a 200 upload answer with a non-JSON body is an ApiError with status 0', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>portal</html>', { status: 200 })));
+    const err = await uploadRestore(new File(['x'], 'a.db'), '').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(0);
+  });
+
   it('a 401 on the upload or a download reaches the shared unauthorized handler', async () => {
     const handler = vi.fn();
     const off = onUnauthorized(handler);

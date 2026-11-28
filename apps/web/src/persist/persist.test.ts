@@ -2110,13 +2110,21 @@ describe('pickJsonFile', () => {
       }),
     };
     let attached = false;
+    const winListeners = new Map<string, Listener>();
     vi.stubGlobal('document', {
       createElement: () => input,
       body: { appendChild: () => void (attached = true) },
     });
-    return { input, listeners, isAttached: () => attached };
+    vi.stubGlobal('window', {
+      addEventListener: (ev: string, fn: Listener) => void winListeners.set(ev, fn),
+      removeEventListener: (ev: string) => void winListeners.delete(ev),
+    });
+    return { input, listeners, winListeners, isAttached: () => attached };
   }
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('resolves null when the dialog is cancelled and removes the input', async () => {
     const dom = fakeDom();
@@ -2134,6 +2142,42 @@ describe('pickJsonFile', () => {
     await dom.listeners.get('change')!();
     await expect(p).resolves.toEqual({ name: 'a.json', data: { x: 1 } });
     expect(dom.isAttached()).toBe(false);
+  });
+
+  it('without a cancel event, a window focus with no file resolves null and cleans up', async () => {
+    vi.useFakeTimers();
+    const dom = fakeDom();
+    const p = pickJsonFile();
+    expect(dom.winListeners.has('focus')).toBe(true);
+    dom.winListeners.get('focus')!();
+    expect(dom.isAttached()).toBe(true); // still waiting for a possible `change`
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(p).resolves.toBeNull();
+    expect(dom.isAttached()).toBe(false);
+    expect(dom.winListeners.has('focus')).toBe(false);
+  });
+
+  it('a change that follows the focus wins over the focus fallback', async () => {
+    vi.useFakeTimers();
+    const dom = fakeDom();
+    const p = pickJsonFile();
+    dom.winListeners.get('focus')!();
+    dom.input.files = [{ name: 'a.json', text: async () => '{"x":1}' }];
+    await dom.listeners.get('change')!();
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(p).resolves.toEqual({ name: 'a.json', data: { x: 1 } });
+  });
+
+  it('cancel then a late focus timer resolves once and removes the input once', async () => {
+    vi.useFakeTimers();
+    const dom = fakeDom();
+    const p = pickJsonFile();
+    dom.winListeners.get('focus')!();
+    dom.listeners.get('cancel')!();
+    dom.listeners.get('cancel')!();
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(p).resolves.toBeNull();
+    expect(dom.input.remove).toHaveBeenCalledTimes(1);
   });
 });
 

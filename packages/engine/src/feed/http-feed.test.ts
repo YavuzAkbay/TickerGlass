@@ -647,4 +647,65 @@ describe('HttpDataFeed delayed ticks', () => {
     expect(bars.at(-1)).toMatchObject({ time: t0, close: 2 });
     feed.dispose();
   });
+
+  describe('recovery from a bogus timestamp inside the future slack', () => {
+    // 10:00 NY on Thu 2024-03-07 (EST). +5 h is still < 6 h of slack and still in the session
+    // (15:00 NY), so a daily bar's bucket is the same for the bogus and the real ticks.
+    const NOW = '2024-03-07T15:00:00Z';
+    const BOGUS = '2024-03-07T20:00:00Z';
+    const dayBar: Bar = {
+      time: z('2024-03-07T05:00:00Z'), // NY midnight
+      open: 10,
+      high: 10,
+      low: 10,
+      close: 10,
+      volume: 0,
+    };
+    function setup() {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.parse(NOW));
+      const feed = makeFeed();
+      const bars: Bar[] = [];
+      feed.subscribe({ symbol: 'AAPL', interval: parseInterval('1D'), ...NY }, dayBar, (b) =>
+        bars.push(b),
+      );
+      const ws = FakeWebSocket.last();
+      ws.open();
+      return { feed, bars, ws };
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('accepts a real tick more than 15 min older than the bogus one and restarts ordering', () => {
+      const { feed, bars, ws } = setup();
+      ws.receive(tick('AAPL', BOGUS, 99)); // within the slack: applied, lastTickMs jumps ahead
+      expect(bars.at(-1)).toMatchObject({ time: dayBar.time, close: 99, high: 99 });
+      ws.receive(tick('AAPL', NOW, 11)); // 5 h older: the bogus stamp is abandoned
+      expect(bars.at(-1)).toMatchObject({ close: 11 });
+      // Ordering restarted from the real tick: a newer one wins, a slightly older one is delayed.
+      ws.receive(tick('AAPL', '2024-03-07T15:05:00Z', 12));
+      expect(bars.at(-1)).toMatchObject({ close: 12 });
+      ws.receive(tick('AAPL', '2024-03-07T15:01:00Z', 13));
+      expect(bars.at(-1)).toMatchObject({ close: 12, high: 99 });
+      feed.dispose();
+    });
+
+    it('treats a tick less than 15 min older as delayed: close kept, high/low widened', () => {
+      const { feed, bars, ws } = setup();
+      ws.receive(tick('AAPL', '2024-03-07T15:00:00Z', 11));
+      expect(bars.at(-1)).toMatchObject({ close: 11, high: 11, low: 10 });
+      ws.receive(tick('AAPL', '2024-03-07T14:50:00Z', 20)); // 10 min older
+      expect(bars.at(-1)).toMatchObject({ close: 11, high: 20, low: 10 });
+      ws.receive(tick('AAPL', '2024-03-07T14:55:00Z', 5)); // 5 min older
+      expect(bars.at(-1)).toMatchObject({ close: 11, high: 20, low: 5 });
+      // Exactly 15 min older is still inside the window.
+      ws.receive(tick('AAPL', '2024-03-07T14:45:00Z', 30));
+      expect(bars.at(-1)).toMatchObject({ close: 11, high: 30 });
+      // A tick just past the window (15 min + 1 s) is not delayed: it becomes the close.
+      ws.receive(tick('AAPL', '2024-03-07T14:44:59Z', 7));
+      expect(bars.at(-1)).toMatchObject({ close: 7 });
+      feed.dispose();
+    });
+  });
 });

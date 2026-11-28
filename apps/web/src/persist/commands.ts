@@ -117,7 +117,14 @@ export async function exportLayout(): Promise<void> {
   });
 }
 
-/** Pick a JSON file; resolves to its parsed content (null when cancelled or unreadable). */
+/** Wait after the window regains focus so a `change` (fired just after) wins over the fallback. */
+const PICKER_FOCUS_GRACE_MS = 400;
+
+/**
+ * Pick a JSON file; resolves to its parsed content (null when cancelled or unreadable).
+ * Browsers without the input `cancel` event are covered by a window `focus` fallback: when the
+ * dialog closes the window regains focus, and if no `change` followed, the pick was cancelled.
+ */
 export function pickJsonFile(): Promise<{ name: string; data: unknown } | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
@@ -126,21 +133,43 @@ export function pickJsonFile(): Promise<{ name: string; data: unknown } | null> 
     input.hidden = true;
     // Attached while the dialog is open (some browsers skip events of detached inputs).
     document.body.appendChild(input);
-    input.addEventListener('cancel', () => {
+    let focusTimer: ReturnType<typeof setTimeout> | undefined;
+    let cleaned = false;
+    let settled = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearTimeout(focusTimer);
+      window.removeEventListener('focus', onFocus);
       input.remove();
-      resolve(null);
-    });
+    };
+    const finish = (value: { name: string; data: unknown } | null) => {
+      cleanup();
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const onFocus = () => {
+      clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => {
+        if (!input.files?.length) finish(null);
+      }, PICKER_FOCUS_GRACE_MS);
+    };
+    input.addEventListener('cancel', () => finish(null));
     input.addEventListener('change', async () => {
+      if (settled) return;
       const file = input.files?.[0];
-      input.remove();
-      if (!file) return resolve(null);
+      // A file was chosen: the focus fallback must not cancel while it is being read.
+      cleanup();
+      if (!file) return finish(null);
       try {
-        resolve({ name: file.name, data: JSON.parse(await file.text()) });
+        finish({ name: file.name, data: JSON.parse(await file.text()) });
       } catch {
         toast(`"${file.name}" is not a valid JSON file`, 'error');
-        resolve(null);
+        finish(null);
       }
     });
+    window.addEventListener('focus', onFocus);
     input.click();
   });
 }

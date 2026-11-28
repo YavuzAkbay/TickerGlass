@@ -1,4 +1,4 @@
-import { ApiError, requestJson, type RequestOptions } from '../api/client';
+import { ApiError, parseOkJson, requestJson, type RequestOptions } from '../api/client';
 import { hotlistPath, type HotlistKind, type HotlistResponse } from './kinds';
 
 interface EtagEntry {
@@ -44,7 +44,7 @@ export async function getHotlist(
   if (res.status === 304 && hit) return hit.data;
   if (!res.ok || res.status === 304)
     return requestJson<HotlistResponse>('GET', path, undefined, opts);
-  const data = (await res.json()) as HotlistResponse;
+  const data = await parseOkJson<HotlistResponse>(res);
   const etag = res.headers.get('ETag');
   if (etag) {
     cache.delete(path);

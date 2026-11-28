@@ -53,4 +53,12 @@ describe('checkForUpdate', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('down'))));
     expect((await checkForUpdate('0.1.0')).error).toBe('network');
   });
+
+  it('a 200 with an HTML body is an unknown error, not a throw', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<html>portal</html>', { status: 200 })),
+    );
+    expect((await checkForUpdate('0.1.0')).error).toBe('unknown');
+  });
 });

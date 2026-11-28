@@ -1,6 +1,6 @@
 /** Scheduled backups (admin; docs/design/scheduled-backups.md, "API"). Parsing is defensive. */
 
-import { ApiError, notifyUnauthorized, requestJson } from './client';
+import { ApiError, notifyUnauthorized, parseOkJson, requestJson } from './client';
 
 export type RunStatus = 'running' | 'ok' | 'partial' | 'failed';
 
@@ -313,7 +313,7 @@ export async function uploadRestore(
     throw new ApiError('Network error: API unreachable', 0);
   }
   if (!res.ok) throw await responseError(res);
-  return parsePending(obj(await res.json()).pending);
+  return parsePending(obj(await parseOkJson<unknown>(res)).pending);
 }
 
 /** Cancel a staged restore (deletes the staged files); false when nothing was staged. */
