@@ -181,12 +181,26 @@ export class StubFeed implements DataFeed {
       hasMore: out.length < all.length,
     };
   }
-  subscribe(req: SubscribeRequest, _last: Bar | null, onBar: BarListener): Unsubscribe {
+  subscribe(
+    req: SubscribeRequest,
+    _last: Bar | null,
+    onBar: BarListener,
+    onResync?: () => void,
+  ): Unsubscribe {
     const key = `${req.symbol}|${req.interval.count}`;
     const set = this.subs.get(key) ?? new Set();
     set.add(onBar);
     this.subs.set(key, set);
-    return () => void set.delete(onBar);
+    if (onResync) this.resyncs.set(onBar, onResync);
+    return () => {
+      set.delete(onBar);
+      this.resyncs.delete(onBar);
+    };
+  }
+  private resyncs = new Map<BarListener, () => void>();
+  /** The live socket reconnected after an outage: every subscriber is told to backfill. */
+  resync(): void {
+    for (const f of [...this.resyncs.values()]) f();
   }
   get subscriptions(): number {
     let n = 0;

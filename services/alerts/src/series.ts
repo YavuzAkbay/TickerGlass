@@ -62,6 +62,10 @@ const MAX_FAILURES = 5;
 /** Bars a poll fetches at least / at most (more when the series has been without data for longer). */
 const POLL_BARS = 3;
 const POLL_MAX_BARS = 100;
+/** A live reconnect backfills each series after a per-series delay in [0, this): no thundering herd. */
+const RESYNC_SPREAD_MS = 5000;
+/** Gap spans longer than this (days) are never "explained" by the session. */
+const GAP_SESSION_MAX_DAYS = 14;
 /** Past `scriptTickMs`, how long a series waits for the values of its script instances. */
 const SCRIPT_MARGIN_MS = 2000;
 
@@ -234,6 +238,8 @@ export class Series {
   private retryAt = 0;
   private nextPollAt = 0;
   private polling = false;
+  /** Clock ms at which the backfill requested by a live reconnect is due (null = none pending). */
+  private resyncAt: number | null = null;
   /** Clock ms of the last bars received (load, poll or live): sizes the next poll. */
   private lastDataAt = 0;
   private historyExhausted = false;
@@ -648,6 +654,7 @@ export class Series {
   }
 
   private subscribeLive(): void {
+    const gen = this.gen;
     const last = this.cols.length ? this.cols.at(this.cols.length - 1) : null;
     const info = this.info;
     this.unsub = this.host.feed.subscribe(
@@ -660,7 +667,21 @@ export class Series {
       },
       last,
       (b) => this.serial(() => this.processBar(b)),
+      () => this.requestResync(gen),
     );
+  }
+
+  /**
+   * The live socket reconnected after an outage: bars closed meanwhile never reach `processBar`
+   * (only newer ones do). Schedule one tail backfill (coalesced, spread over RESYNC_SPREAD_MS by
+   * series so a reconnect does not hit the provider with every series at once). A callback of an
+   * older subscription (`gen` superseded by a reload) is ignored: the reload fetched fresh bars.
+   */
+  private requestResync(gen: number): void {
+    if (gen !== this.gen || this.state === 'disposed' || this.resyncAt !== null) return;
+    let h = 0;
+    for (let i = 0; i < this.key.length; i++) h = (h * 31 + this.key.charCodeAt(i)) >>> 0;
+    this.resyncAt = this.host.clock.now() + (h % RESYNC_SPREAD_MS);
   }
 
   // ------------------------------------------------------------- calendar
@@ -1085,6 +1106,24 @@ export class Series {
         this.serial(() => this.closeBar(t, ev.at));
       }
     }
+    if (this.resyncAt !== null && now >= this.resyncAt && !this.polling) {
+      this.resyncAt = null;
+      this.polling = true;
+      // Same path as a poll (fetch sized from the time since the last data, merge, reload when
+      // the fetch cannot reach the stored bars); a superseded task releases the flag.
+      this.serial(
+        async () => {
+          try {
+            await this.pollOnce(null);
+          } finally {
+            this.polling = false;
+          }
+        },
+        () => {
+          this.polling = false;
+        },
+      );
+    }
     if (!this.polling && now >= this.nextPollAt && this.needsPoll()) {
       this.polling = true;
       const interval = this.pollInterval(now);
@@ -1134,8 +1173,44 @@ export class Series {
     return tod < start || tod >= end;
   }
 
-  /** `scheduledAt`: when this poll was due (clock ms), for the evaluation lag. */
-  private async pollOnce(scheduledAt: number): Promise<void> {
+  /**
+   * Bars between the stored last bar (`lastT`) and the first fetched one (`firstT`) are missing:
+   * is that a real hole, or only a market closed period (weekend, overnight, holiday)?
+   *
+   * Bars that opened before `lastDataAt` would have come with the poll or tick that stamped it,
+   * so only the span after max(lastT + interval, lastDataAt) can hold bars we never received.
+   * Polling through a closed market keeps `lastDataAt` fresh, which leaves no span at all. When
+   * live was quiet instead (no polls), the span can be a closed market: with a known regular
+   * session (not prepost) it counts only if some of it lies inside a session; without one, any
+   * span counts (a false positive costs one reload, never a hole). Holidays, lunch breaks and
+   * quiet symbols (no trades, so no bars) are not known and can trigger such a reload.
+   */
+  private missingSpanOpen(lastT: number, firstT: number): boolean {
+    const from = Math.max(lastT + this.ivSec, Math.floor(this.lastDataAt / 1000));
+    if (firstT <= from) return false;
+    const m = /^(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(this.info?.session?.trim() ?? '');
+    const tzName = this.info?.timezone;
+    if (this.prepost || !m || !tzName) return true;
+    const start = Number(m[1]) * 3600 + Number(m[2]) * 60;
+    const end = Number(m[3]) === 24 ? DAY : Number(m[3]) * 3600 + Number(m[4]) * 60;
+    if (start === 0 && end >= DAY) return true; // round the clock: no closed period known
+    if (firstT - from > GAP_SESSION_MAX_DAYS * DAY) return true;
+    const tz = createTzConverter(tzName);
+    const toUtc = (l: number) => l - tz.offsetSeconds(l - tz.offsetSeconds(l));
+    const firstDay = Math.floor(tz.toLocal(from) / DAY) - 1;
+    const lastDay = Math.floor(tz.toLocal(firstT) / DAY);
+    for (let d = firstDay; d <= lastDay; d++) {
+      const wd = (d + 4) % 7;
+      if (wd === 0 || wd === 6) continue;
+      const open = toUtc(d * DAY + start);
+      const close = toUtc((end > start ? d : d + 1) * DAY + end);
+      if (open < firstT && close > from) return true;
+    }
+    return false;
+  }
+
+  /** `scheduledAt`: when this poll was due (clock ms), for the evaluation lag (null = a backfill, no lag). */
+  private async pollOnce(scheduledAt: number | null): Promise<void> {
     if (this.state !== 'ready') return;
     try {
       // Cover every bar period since the last bars were received (an outage of the provider or
@@ -1153,7 +1228,14 @@ export class Series {
       const lastT = this.cols.time[this.cols.length - 1] ?? -Infinity;
       // Nothing returned reaches back to the series although the fetch was full: bars between
       // them may be missing, and appending would leave a hole in the indicators. Reload instead.
-      if (this.cols.length > 0 && bars.length >= limit && bars[0]!.time > lastT + this.ivSec) {
+      // Also when the fetch was short: the bars start after the stored ones and the span between
+      // them was not a closed market (see `missingSpanOpen`).
+      if (
+        this.cols.length > 0 &&
+        bars.length > 0 &&
+        bars[0]!.time > lastT + this.ivSec &&
+        (bars.length >= limit || this.missingSpanOpen(lastT, bars[0]!.time))
+      ) {
         this.host.log.warn('poll gap, reloading', { series: this.key });
         await this.load();
         return;
@@ -1173,7 +1255,7 @@ export class Series {
       }
       this.lastDataAt = this.host.clock.now();
       for (const b of bars) if (b.time >= lastT) await this.processBar(b);
-      this.host.metrics.observeLagMs(scheduledAt, this.host.clock.now());
+      if (scheduledAt !== null) this.host.metrics.observeLagMs(scheduledAt, this.host.clock.now());
     } catch (err) {
       const e = errText(err);
       this.lastError = e;

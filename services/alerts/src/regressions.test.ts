@@ -5,6 +5,7 @@ import {
   BAR_T,
   bar,
   harness,
+  INFO,
   makeAlert,
   minuteBars,
   NOW_S,
@@ -508,5 +509,87 @@ describe('review regressions', () => {
     await h!.service.whenIdle();
     expect(h!.feed.getBarsCalls.length).toBeGreaterThan(0);
     expect(h!.feed.getBarsCalls.every((c) => c.limit <= 100)).toBe(true);
+  });
+  // ---- gaps visible only in the bar times, and the live reconnect backfill
+
+  type GapSeries = SeriesPrivate & {
+    cols: { time: Float64Array };
+    lastDataAt: number;
+    gen: number;
+    resyncAt: number | null;
+    missingSpanOpen(lastT: number, firstT: number): boolean;
+  };
+  const colTimes = (s: GapSeries) => [...s.cols.time];
+
+  it('a short poll fetch that starts after the stored bars (not a closed market) reloads', async () => {
+    await setup([makeAlert()], [98, 99, 99], { ALERTS_POLL_MS: '5000' });
+    h!.feed.setLive('reconnecting');
+    h!.feed.failBars = new FeedError('bad gateway', 502);
+    await h!.clock.advance(30_000);
+    // The provider kept only two recent bars: fewer than the poll asked for, none overlapping.
+    h!.feed.setBars('TEST', '1m', [bar(BAR_T + 600, 100), bar(BAR_T + 660, 101)]);
+    h!.feed.failBars = null;
+    await h!.clock.advance(10_000);
+    await h!.service.whenIdle();
+    const s = h!.service.series()[0]! as unknown as GapSeries;
+    expect(colTimes(s)).toEqual([BAR_T + 600, BAR_T + 660]); // reloaded, not appended over a hole
+  });
+
+  it('missingSpanOpen: a closed market is no gap, an open session is', async () => {
+    h = await harness();
+    h.feed.infos.set('TEST', { ...INFO, session: '1430-2100' }); // UTC, Mon-Fri
+    h.api.alerts = [makeAlert()];
+    h.feed.setBars('TEST', '1m', minuteBars(BAR_T, [98, 99, 99]));
+    await h.start();
+    const s = h.service.series()[0]! as unknown as GapSeries;
+    const fri2059 = 1_792_074_600 + 86_400 + (20 * 3600 + 59 * 60 - (14 * 3600 + 30 * 60));
+    const mon1430 = fri2059 + 3 * 86_400 - (20 * 3600 + 59 * 60) + 14 * 3600 + 30 * 60;
+    s.lastDataAt = fri2059 * 1000 + 30_000; // last data right after Friday's last bar
+    expect(s.missingSpanOpen(fri2059, mon1430)).toBe(false); // weekend + overnight
+    expect(s.missingSpanOpen(fri2059, mon1430 + 600)).toBe(true); // Monday's first 10 min missing
+    s.lastDataAt = (BAR_T + 30) * 1000;
+    expect(s.missingSpanOpen(BAR_T, BAR_T + 600)).toBe(true); // same session
+    s.lastDataAt = (BAR_T + 600) * 1000; // data kept coming until the first fetched bar
+    expect(s.missingSpanOpen(BAR_T, BAR_T + 600)).toBe(false);
+  });
+
+  it('missingSpanOpen without session info: only when data stopped before the first bar', async () => {
+    await setup();
+    const s = h!.service.series()[0]! as unknown as GapSeries;
+    s.lastDataAt = (BAR_T + 30) * 1000;
+    expect(s.missingSpanOpen(BAR_T, BAR_T + 60)).toBe(false); // the very next bar
+    expect(s.missingSpanOpen(BAR_T, BAR_T + 300)).toBe(true);
+    s.lastDataAt = (BAR_T + 300) * 1000; // we were polling right up to it
+    expect(s.missingSpanOpen(BAR_T, BAR_T + 300)).toBe(false);
+  });
+
+  it('a live reconnect backfills the bars closed during the outage (once, spread)', async () => {
+    await setup([makeAlert()], [98, 99, 99], { ALERTS_POLL_MS: '5000' });
+    await h!.clock.advance(300_000); // live stays "open" but delivers nothing
+    const all: number[] = [];
+    for (let t = BAR_T - 120; t <= BAR_T + 300; t += 60) all.push(100 + (t % 7));
+    h!.feed.setBars('TEST', '1m', minuteBars(BAR_T + 300, all));
+    const s = h!.service.series()[0]! as unknown as GapSeries;
+    expect(s.cols.time[s.cols.time.length - 1]).toBe(BAR_T);
+    h!.feed.getBarsCalls.length = 0;
+    h!.feed.resync();
+    h!.feed.resync(); // coalesced
+    await h!.clock.advance(6_000);
+    await h!.service.whenIdle();
+    expect(s.cols.time[s.cols.time.length - 1]).toBe(BAR_T + 300);
+    expect(contiguous(s.cols.time)).toBe(true);
+    expect(h!.feed.getBarsCalls.filter((c) => c.limit >= 7).length).toBe(1);
+    expect(s.polling).toBe(false);
+  });
+
+  it('a resync request of a superseded subscription is ignored', async () => {
+    await setup();
+    const s = h!.service.series()[0]! as unknown as GapSeries & {
+      requestResync(gen: number): void;
+    };
+    s.requestResync(s.gen - 1);
+    expect(s.resyncAt).toBeNull();
+    s.requestResync(s.gen);
+    expect(s.resyncAt).not.toBeNull();
   });
 });
