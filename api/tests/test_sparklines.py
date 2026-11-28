@@ -81,3 +81,13 @@ def test_sparklines_validation(tmp_path: Path) -> None:
         ok = ",".join(f"S{i}" for i in range(50))
         res = client.get("/api/sparklines", params={"symbols": ok})
         assert res.status_code == 200 and len(res.json()) == 50
+
+
+def test_sparklines_drop_invalid_symbols_and_answer_the_rest(tmp_path: Path) -> None:
+    provider = SpyProvider({("AAPL", "1d"): DAILY})
+    with make_client(tmp_path, provider) as client:
+        for junk in ("A..B", "AAPL\x00", "  ", "A B", "X" * 33):
+            res = client.get("/api/sparklines", params={"symbols": f"aapl,{junk},NOPE"})
+            assert res.status_code == 200, junk
+            assert list(res.json()) == ["AAPL", "NOPE"]
+        assert client.get("/api/sparklines", params={"symbols": "A..B,AAPL\x00"}).status_code == 422

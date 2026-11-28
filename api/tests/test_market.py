@@ -1000,3 +1000,38 @@ def test_poll_during_cooldown_broadcasts_nothing(tmp_path: Path) -> None:
         res = client.get("/api/quotes", params={"symbols": "AAPL,MSFT"})
         assert [q["symbol"] for q in res.json()] == ["AAPL", "MSFT"]
     assert fake.quote_calls == [["AAPL", "MSFT"]]
+
+
+JUNK_SYMBOLS = ["A..B", "AAPL\x00", "  ", "A B", "X" * 33, "A%2FB"]
+
+
+@pytest.mark.parametrize("junk", JUNK_SYMBOLS)
+def test_bulk_quotes_drop_invalid_symbols_and_answer_the_rest(
+    client: TestClient, junk: str
+) -> None:
+    for route in ("/api/quotes", "/api/quotes/extended"):
+        res = client.get(route, params={"symbols": f"aapl,{junk},msft"})
+        assert res.status_code == 200, (route, junk)
+        assert [q["symbol"] for q in res.json()] == ["AAPL", "MSFT"]
+
+
+@pytest.mark.parametrize("route", ["/api/quotes", "/api/quotes/extended"])
+def test_bulk_quotes_all_invalid_is_the_empty_case(client: TestClient, route: str) -> None:
+    res = client.get(route, params={"symbols": "A..B,AAPL\x00, "})
+    assert res.status_code == 422
+
+
+def test_invalid_symbols_do_not_count_toward_the_quote_limit(client: TestClient) -> None:
+    symbols = ",".join(["AAPL"] + ["A..B"] * 150)
+    assert client.get("/api/quotes", params={"symbols": symbols[:2000]}).status_code == 200
+
+
+@pytest.mark.parametrize("junk", JUNK_SYMBOLS)
+def test_news_multi_drops_invalid_symbols(
+    client: TestClient, fake: FakeProvider, junk: str
+) -> None:
+    fake.news_by_symbol = {"AAPL": [_news("a", 10)], "MSFT": [_news("m", 20)]}
+    res = client.get("/api/news", params={"symbols": f"aapl,{junk},msft"})
+    assert res.status_code == 200
+    assert [(n["id"], n["symbol"]) for n in res.json()] == [("m", "MSFT"), ("a", "AAPL")]
+    assert client.get("/api/news", params={"symbols": f"{junk},A..B"}).status_code == 422

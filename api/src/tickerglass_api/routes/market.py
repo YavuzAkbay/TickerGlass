@@ -10,7 +10,7 @@ from ..providers.guard import Priority
 from ..services.performance import compute_performance
 from ._cache_headers import set_max_age, set_no_cache
 from ._priority import PriorityDep
-from ._symbol import SymbolParam
+from ._symbol import SymbolParam, clean_symbol_list
 
 router = APIRouter(tags=["market"])
 
@@ -27,7 +27,7 @@ def quotes(
     guard: UpstreamGuardDep,
     symbols: Annotated[str, Query(min_length=1, max_length=2000)],
 ) -> list[dict[str, Any]]:
-    parsed = [s.strip() for s in symbols.split(",") if s.strip()]
+    parsed = clean_symbol_list(symbols)
     if not parsed:
         raise HTTPException(status_code=422, detail="symbols must not be empty")
     if len(parsed) > MAX_QUOTE_SYMBOLS:
@@ -39,7 +39,7 @@ def quotes(
 
 
 def _parse_symbols(symbols: str, limit: int) -> list[str]:
-    parsed = [s.strip() for s in symbols.split(",") if s.strip()]
+    parsed = clean_symbol_list(symbols)
     if not parsed:
         raise HTTPException(status_code=422, detail="symbols must not be empty")
     if len(parsed) > limit:

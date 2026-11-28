@@ -12,7 +12,7 @@ from ..deps import BarServiceDep, UpstreamGuardDep
 from ..intervals import resolve_interval
 from ._cache_headers import set_max_age, set_no_cache
 from ._priority import PriorityDep
-from ._symbol import SymbolParam
+from ._symbol import SymbolParam, clean_symbol_list
 
 router = APIRouter(tags=["bars"])
 logger = logging.getLogger(__name__)
@@ -118,7 +118,7 @@ def get_sparklines(
     A symbol that is unknown or fails (rate limit, outage) maps to null instead of failing the
     whole call. Reads the same bars path as `/bars` (cached database bars are reused), always
     at `background` priority: it never waits for tokens and leaves the burst reserve to charts."""
-    parsed = list(dict.fromkeys(s.strip().upper() for s in symbols.split(",") if s.strip()))
+    parsed = list(dict.fromkeys(s.upper() for s in clean_symbol_list(symbols)))
     if not parsed:
         raise HTTPException(422, "symbols must not be empty")
     if len(parsed) > MAX_SPARKLINE_SYMBOLS:

@@ -25,4 +25,17 @@ def clean_symbol(value: Any) -> str:
     return sym
 
 
+def clean_symbol_list(raw: str) -> list[str]:
+    """Split a comma-separated `symbols` query value and clean each item with `clean_symbol`.
+    Invalid items are dropped silently so one junk entry does not fail the whole bulk request;
+    order and duplicates are kept (callers dedupe as they need)."""
+    out: list[str] = []
+    for part in raw.split(","):
+        try:
+            out.append(clean_symbol(part))
+        except ValueError:
+            continue
+    return out
+
+
 SymbolParam = Annotated[str, BeforeValidator(clean_symbol)]
