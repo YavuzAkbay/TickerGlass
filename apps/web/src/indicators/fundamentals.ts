@@ -29,11 +29,26 @@ export async function fetchFundamentals(symbol: string): Promise<Fundamentals> {
   }
 }
 
+const DAY_S = 86_400;
+
+/**
+ * Filing date (ISO day) -> unix seconds from which the figures count as public: the start of the
+ * next day, as filings land after the close or intraday and a daily bar must not show them.
+ * Missing or unparsable dates become NaN (the indicators then assume a fixed filing lag).
+ */
+function availableFrom(filed: string | null | undefined): number {
+  if (!filed) return NaN;
+  const t = Date.parse(filed) / 1000;
+  return Number.isFinite(t) ? t + DAY_S : NaN;
+}
+
 /** One statement in runtime form: ISO period ends -> unix seconds, nulls -> NaN. */
 function statementOf(stmt: FundamentalsStatement | undefined) {
   if (!stmt || !stmt.periods?.length) return undefined;
+  const filed = stmt.availableAt;
   return {
     periods: stmt.periods.map((p) => Date.parse(p) / 1000),
+    ...(filed?.length === stmt.periods.length ? { availableAt: filed.map(availableFrom) } : {}),
     rows: Object.fromEntries(
       Object.entries(stmt.rows).map(([name, values]) => [
         name,

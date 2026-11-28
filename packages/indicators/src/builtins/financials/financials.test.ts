@@ -11,6 +11,7 @@ import { REVENUE_GROWTH } from './revenue-growth';
 import { PRICE_EARNINGS } from './pe';
 import { PRICE_BOOK } from './pb';
 import {
+  FILING_LAG_DAYS,
   divideBy,
   series,
   splitAdjusted,
@@ -23,8 +24,9 @@ const DAY = 86_400;
 /** Fiscal period ends, ascending: one year of quarters. */
 const PERIODS = [0, 91, 182, 273, 364].map((d) => 1_700_000_000 + d * DAY);
 
+/** Statements that count as public at each period end (see the filing-date tests below). */
 function statement(rows: Record<string, number[]>): StatementData {
-  return { periods: PERIODS, rows };
+  return { periods: PERIODS, availableAt: PERIODS, rows };
 }
 
 /** Consistent statements: revenue 100 * (q + 1), everything derived from it. */
@@ -97,11 +99,13 @@ describe('financials helpers', () => {
       periods: [30, 10, 20],
       rows: { 'Total Revenue': [3, 1, 2] },
     };
-    expect(series(desc, ['Total Revenue', 'Revenues'])).toEqual({
+    const lag = FILING_LAG_DAYS.Quarterly * DAY;
+    expect(series(desc, ['Total Revenue', 'Revenues'], 'Quarterly')).toEqual({
       periods: [10, 20, 30],
       values: [1, 2, 3],
+      available: [10 + lag, 20 + lag, 30 + lag],
     });
-    expect(series(desc, ['Revenues', 'Sales'])).toBeNull();
+    expect(series(desc, ['Revenues', 'Sales'], 'Quarterly')).toBeNull();
   });
 
   it('trailingTwelveMonths sums each quarter with the three before it', () => {
@@ -131,6 +135,105 @@ describe('financials helpers', () => {
     // its previous value is used, like any other later series.
     const late = { periods: [10, 31], values: [2, 6] };
     expect(divideBy(num, late).values).toEqual([5, 15]);
+  });
+});
+
+describe('filing availability (no look-ahead)', () => {
+  it('valueAt shows a period from its availability, not its end', () => {
+    const s = { periods: [10, 20, 30], values: [1, 2, 3], available: [15, 28, 40] };
+    expect(valueAt(s, 14)).toBeNaN();
+    expect(valueAt(s, 15)).toBe(1);
+    expect(valueAt(s, 20)).toBe(1); // period 2 ended but is not filed yet
+    expect(valueAt(s, 28)).toBe(2);
+    expect(valueAt(s, 39)).toBe(2);
+    expect(valueAt(s, 40)).toBe(3);
+  });
+
+  it('series prefers availableAt and falls back to the filing lag per period', () => {
+    const stmt: StatementData = {
+      periods: [100, 200, 300],
+      availableAt: [150, NaN, 99_999_999],
+      rows: { 'Total Revenue': [1, 2, 3] },
+    };
+    const q = series(stmt, ['Total Revenue'], 'Quarterly')!;
+    const lagQ = FILING_LAG_DAYS.Quarterly * DAY;
+    expect(q.available).toEqual([150, 200 + lagQ, 99_999_999]);
+    const { availableAt: _unused, ...bare } = stmt;
+    const a = series(bare, ['Total Revenue'], 'Annual')!;
+    expect(a.available).toEqual([100, 200, 300].map((p) => p + FILING_LAG_DAYS.Annual * DAY));
+    expect(FILING_LAG_DAYS.Annual).toBeGreaterThan(FILING_LAG_DAYS.Quarterly);
+  });
+
+  it('series keeps availability monotone and aligned when periods arrive descending', () => {
+    const stmt: StatementData = {
+      periods: [300, 100, 200],
+      availableAt: [310, 500, 210], // the oldest period filed late
+      rows: { 'Total Revenue': [3, 1, 2] },
+    };
+    const s = series(stmt, ['Total Revenue'], 'Quarterly')!;
+    expect(s.periods).toEqual([100, 200, 300]);
+    expect(s.values).toEqual([1, 2, 3]);
+    expect(s.available).toEqual([500, 500, 500]);
+  });
+
+  it('TTM, year-over-year and ratios inherit availability', () => {
+    const q = {
+      periods: [1, 2, 3, 4, 5],
+      values: [1, 2, 3, 4, 5],
+      available: [11, 12, 13, 14, 15],
+    };
+    expect(trailingTwelveMonths(q, 'Quarterly').available).toEqual([14, 15]);
+    expect(yearOverYear(q, 'Quarterly').available).toEqual([15]);
+    const late = { periods: [1, 2], values: [2, 2], available: [50, 60] };
+    const early = { periods: [1, 2], values: [4, 4], available: [11, 12] };
+    // A ratio is public once both parts are.
+    expect(divideBy(early, late).available).toEqual([50, 60]);
+    expect(divideBy(late, early).available).toEqual([50, 60]);
+  });
+
+  it('EPS is not visible before its filing date, then appears', () => {
+    const fund = fundamentals();
+    // Period k is filed 20 days after it ends.
+    for (const stmt of Object.values(fund.quarterly!))
+      (stmt as { availableAt?: number[] }).availableAt = PERIODS.map((p) => p + 20 * DAY);
+    const eps = compute(EPS, { ttm: false }, fund).values.eps!;
+    const end1 = 4 + 13; // weekly bars: period 1 ends at bar 17
+    expect(eps[end1]).toBe(1); // period 0 still shows
+    expect(eps[end1 + 2]).toBe(1); // 14 days in: not filed
+    expect(eps[end1 + 3]).toBe(2); // 21 days in: filed
+  });
+
+  it('without filing dates a quarter appears 45 days after its end, not at it', () => {
+    const fund = fundamentals();
+    for (const stmt of Object.values(fund.quarterly!))
+      delete (stmt as { availableAt?: number[] }).availableAt;
+    const revenue = compute(REVENUE, { ttm: false }, fund).values.revenue!;
+    const end0 = 4; // bar at PERIODS[0]
+    const lagBars = Math.ceil(FILING_LAG_DAYS.Quarterly / 7); // 7 weekly bars
+    expect(revenue[end0]).toBeNaN();
+    expect(revenue[end0 + lagBars - 1]).toBeNaN();
+    expect(revenue[end0 + lagBars]).toBe(100);
+    const end1 = end0 + 13;
+    expect(revenue[end1]).toBe(100); // period 1 ended but is not public yet
+    expect(revenue[end1 + lagBars]).toBe(200);
+  });
+
+  it('P/E keeps the earlier TTM EPS until the latest quarter is public', () => {
+    const fund = fundamentals(); // public at each period end
+    const pe = compute(PRICE_EARNINGS, {}, fund).values.pe!;
+    // TTM EPS of periods 0..3 is 10 (P/E 100), of periods 1..4 is 14.
+    const end3 = 4 + 39;
+    const end4 = 4 + 52;
+    expect(pe[end3 - 1]).toBeNaN();
+    expect(pe[end3]).toBeCloseTo(100, 10);
+    expect(pe[end4 - 1]).toBeCloseTo(100, 10);
+    expect(pe[end4]).toBeCloseTo(1000 / 14, 10);
+    // With the default lag the same TTM shows 7 bars later.
+    for (const stmt of Object.values(fund.quarterly!))
+      delete (stmt as { availableAt?: number[] }).availableAt;
+    const lagged = compute(PRICE_EARNINGS, {}, fund).values.pe!;
+    expect(lagged[end3 + 6]).toBeNaN();
+    expect(lagged[end3 + 7]).toBeCloseTo(100, 10);
   });
 });
 
@@ -191,6 +294,7 @@ describe('financials built-ins', () => {
       annual: {
         income: {
           periods: PERIODS.slice(2),
+          availableAt: PERIODS.slice(2),
           rows: { 'Total Revenue': [900, 1000, 1100] },
         },
       },

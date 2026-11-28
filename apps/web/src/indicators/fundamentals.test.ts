@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearJsonCache } from '../api/client';
 import { FULL_CAPABILITIES, resetProviderStore, useProviderStore } from '../api/provider';
-import { fetchFundamentals } from './fundamentals';
+import { fetchFundamentals, fundamentalsOf } from './fundamentals';
 
 let calls: string[] = [];
 let status = 200;
@@ -39,5 +39,29 @@ describe('fetchFundamentals', () => {
     status = 501;
     useProviderStore.setState({ name: 'Yahoo' });
     await expect(fetchFundamentals('AAPL')).rejects.toThrow('not available from Yahoo');
+  });
+});
+
+describe('fundamentalsOf', () => {
+  const stmt = (availableAt?: (string | null)[]) => ({
+    periods: ['2024-03-31', '2024-06-30'],
+    ...(availableAt ? { availableAt } : {}),
+    rows: { 'Total Revenue': [1, null] },
+  });
+
+  it('carries the filing date as availability from the next day, null as NaN', () => {
+    const f = fundamentalsOf({
+      info: {},
+      financials: { quarterly: { income: stmt(['2024-05-02', null]) } },
+    })!;
+    const income = f.quarterly!.income!;
+    expect(income.availableAt![0]).toBe(Date.parse('2024-05-03') / 1000);
+    expect(income.availableAt![1]).toBeNaN();
+    expect(income.rows['Total Revenue']).toEqual([1, NaN]);
+  });
+
+  it('leaves availability out when the provider sends none (indicators apply the lag)', () => {
+    const f = fundamentalsOf({ info: {}, financials: { income: stmt() } })!;
+    expect(f.annual!.income).not.toHaveProperty('availableAt');
   });
 });

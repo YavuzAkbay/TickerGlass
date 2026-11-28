@@ -188,8 +188,8 @@ model:
   twelve months and split handling as the Financials indicators): TTM revenue, net income, EPS,
   cash flow, margins, year-over-year growth, ROE, cash, debt, debt to equity, current ratio; P/E,
   P/S, P/B, PEG, earnings and free cash flow yield at the latest price, and P/E and P/S at each past
-  period end (at that day's close on the chart, so load a long daily range for more history); the
-  last 8 quarters and 4 fiscal years. Needs a provider with financial statements (Yahoo); there is
+  period (at the close of the day its figures became public, so load a long daily range for more
+  history); the last 8 quarters and 4 fiscal years. Needs a provider with financial statements (Yahoo); there is
   no peer, sector or estimate data, so valuation is judged against the stock's own history.
 
 - **Levels:** swing highs and lows (3 bars on each side, plus a swing still forming at the end)

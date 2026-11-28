@@ -7,7 +7,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from typing import Any, TypeVar
 
@@ -466,10 +466,10 @@ class YahooProvider:
         return out[:limit]
 
     def fundamentals(self, symbol: str) -> dict[str, Any]:
-        def fetch() -> tuple[dict[str, Any], list[pd.DataFrame]]:
+        def fetch() -> tuple[dict[str, Any], list[pd.DataFrame], list[dict[str, Any]]]:
             t = yf.Ticker(symbol)
             info: dict[str, Any] = t.info or {}
-            return info, [
+            frames = [
                 t.income_stmt,
                 t.balance_sheet,
                 t.cashflow,
@@ -477,18 +477,19 @@ class YahooProvider:
                 t.quarterly_balance_sheet,
                 t.quarterly_cashflow,
             ]
+            return info, frames, self._filings(t)
 
-        info, (income, balance, cashflow, q_income, q_balance, q_cashflow) = self._call(
+        info, (income, balance, cashflow, q_income, q_balance, q_cashflow), filings = self._call(
             fetch, cost=_FUNDAMENTALS_REQUESTS
         )
         statements = {
-            "income": _statement(income),
-            "balance": _statement(balance),
-            "cashflow": _statement(cashflow),
+            "income": _statement(income, filings, quarterly=False),
+            "balance": _statement(balance, filings, quarterly=False),
+            "cashflow": _statement(cashflow, filings, quarterly=False),
             "quarterly": {
-                "income": _statement(q_income),
-                "balance": _statement(q_balance),
-                "cashflow": _statement(q_cashflow),
+                "income": _statement(q_income, filings, quarterly=True),
+                "balance": _statement(q_balance, filings, quarterly=True),
+                "cashflow": _statement(q_cashflow, filings, quarterly=True),
             },
         }
         quarterly = statements["quarterly"]
@@ -506,6 +507,21 @@ class YahooProvider:
             },
             "financials": statements,
         }
+
+    @staticmethod
+    def _filings(ticker: Any) -> list[dict[str, Any]]:
+        """The symbol's SEC filings (one extra request, charged here), or none: the filing
+        dates only refine when a statement became public, so any failure but a rate limit is
+        swallowed and the clients fall back to a fixed filing lag."""
+        try:
+            charge_upstream(1)
+            filings = ticker.get_sec_filings()
+        except YFRateLimitError:
+            raise
+        except Exception as exc:
+            log.info("SEC filings unavailable: %s", exc)
+            return []
+        return [f for f in filings if isinstance(f, dict)] if isinstance(filings, list) else []
 
 
 def _may_retry(cost: int) -> bool:
@@ -729,12 +745,72 @@ def _earnings(df: pd.DataFrame | None) -> list[dict[str, Any]]:
     return out
 
 
-def _statement(df: pd.DataFrame | None) -> dict[str, Any]:
+def _statement(
+    df: pd.DataFrame | None, filings: list[dict[str, Any]] | None = None, *, quarterly: bool = False
+) -> dict[str, Any]:
+    """`{"periods": [ISO period ends], "rows": {...}}`, plus `"availableAt"` (the ISO filing
+    date of each period's 10-K / 10-Q, null where none matched) when any is known."""
     if df is None or df.empty:
         return {"periods": [], "rows": {}}
     periods = [pd.Timestamp(c).date().isoformat() for c in df.columns]
     rows = {str(name): [_num(v) for v in df.loc[name].tolist()] for name in df.index}
-    return {"periods": periods, "rows": rows}
+    out: dict[str, Any] = {"periods": periods, "rows": rows}
+    filed = _filing_dates(periods, filings or [], quarterly=quarterly)
+    if any(filed):
+        out["availableAt"] = filed
+    return out
+
+
+#: Annual reports; a quarter's own 10-Q does not exist for the fourth, which the 10-K covers.
+_ANNUAL_FORMS = frozenset({"10-K", "10-K405", "20-F", "40-F"})
+_QUARTERLY_FORMS = frozenset({"10-Q"}) | _ANNUAL_FORMS
+#: Latest filing after a period end that still counts as that period's report: the 10-Q / 10-K
+#: deadlines are 40-90 days plus a 15 day extension; later filings are another period's.
+_FILING_WINDOW_DAYS = {True: 100, False: 120}
+
+
+def _filing_date(filing: dict[str, Any]) -> date | None:
+    raw = filing.get("date")
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    epoch = filing.get("epochDate")
+    if isinstance(epoch, (int, float)) and not isinstance(epoch, bool):
+        return datetime.fromtimestamp(epoch, tz=UTC).date()
+    return None
+
+
+def _filing_dates(
+    periods: list[str], filings: list[dict[str, Any]], *, quarterly: bool
+) -> list[str | None]:
+    """The ISO date each period's report was filed, in `periods` order (null: unknown).
+
+    A period matches the earliest still unclaimed 10-K / 10-Q (annual: 10-K only) filed on or
+    after its end, within `_FILING_WINDOW_DAYS` and before the next period ends; a period
+    whose report Yahoo does not list stays null so clients apply a fixed lag instead.
+    """
+    forms = _QUARTERLY_FORMS if quarterly else _ANNUAL_FORMS
+    dates = sorted(
+        d for f in filings if f.get("type") in forms and (d := _filing_date(f)) is not None
+    )
+    ends = [date.fromisoformat(p) for p in periods]
+    order = sorted(range(len(ends)), key=lambda k: ends[k])
+    out: list[str | None] = [None] * len(periods)
+    window = timedelta(days=_FILING_WINDOW_DAYS[quarterly])
+    used = 0  # filings before `used` are claimed by earlier periods
+    for pos, k in enumerate(order):
+        limit = ends[k] + window
+        if pos + 1 < len(order):
+            limit = min(limit, ends[order[pos + 1]])
+        for j in range(used, len(dates)):
+            if dates[j] < ends[k]:
+                continue
+            if dates[j] <= limit:
+                out[k] = dates[j].isoformat()
+                used = j + 1
+            break
+    return out
 
 
 def _news_item(item: dict[str, Any]) -> dict[str, Any] | None:

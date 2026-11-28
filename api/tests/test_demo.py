@@ -105,6 +105,12 @@ def test_fundamentals_statements() -> None:
     assert fin["income"]["rows"]["Total Revenue"][year] == pytest.approx(
         sum(quarters_2025), abs=5e5
     )
+    # Every period carries a synthetic filing date after its end (35 days quarterly).
+    for stmt in (q["income"], q["balance"], q["cashflow"], fin["income"]):
+        assert len(stmt["availableAt"]) == len(stmt["periods"])
+        assert all(a > p for a, p in zip(stmt["availableAt"], stmt["periods"], strict=True))
+    assert q["income"]["availableAt"][-1] == "2026-05-05"
+    assert fin["income"]["availableAt"][year] == "2026-03-01"
     # Deterministic for the same symbol and day.
     assert provider().fundamentals("GLSS") == provider().fundamentals("GLSS")
     # Another symbol has different numbers.

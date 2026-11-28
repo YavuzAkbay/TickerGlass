@@ -39,7 +39,7 @@ export const EPS = defineIndicator({
   ],
   setup({ inputs, env }) {
     const stmts = statementsOf(env.fundamentals, inputs.period);
-    const reported = series(stmts?.income, ROW.dilutedEps);
+    const reported = series(stmts?.income, ROW.dilutedEps, inputs.period);
     const netIncome = requireSeries(
       env.fundamentals,
       inputs.period,
@@ -48,7 +48,7 @@ export const EPS = defineIndicator({
       'net income',
     );
     const splits = env.fundamentals?.splits;
-    const raw = series(stmts?.income, ROW.dilutedShares);
+    const raw = series(stmts?.income, ROW.dilutedShares, inputs.period);
     const shares = raw && splitAdjusted(raw, raw, splits, 'count');
     // Diluted EPS row when the provider reports it; otherwise derived from the
     // income statement's own share count, so period ends line up exactly.

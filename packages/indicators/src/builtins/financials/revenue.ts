@@ -4,7 +4,7 @@ import { PERIOD_INPUT, ROW, requireSeries, trailingTwelveMonths, valueAt } from 
 
 /**
  * Revenue as reported in the income statement of the chart symbol: the value
- * of the last fiscal period that ended at or before each bar, plus the
+ * of the last fiscal period already public (filed) at each bar, plus the
  * trailing twelve months while on the quarterly basis.
  */
 export const REVENUE = defineIndicator({

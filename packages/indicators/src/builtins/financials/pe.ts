@@ -32,7 +32,7 @@ export const PRICE_EARNINGS = defineIndicator({
   outputs: [{ type: 'plot', id: 'pe', title: 'P/E', kind: 'line', color: COLOR.blue }],
   setup({ inputs, env }) {
     const stmts = statementsOf(env.fundamentals, inputs.period);
-    const reported = series(stmts?.income, ROW.dilutedEps);
+    const reported = series(stmts?.income, ROW.dilutedEps, inputs.period);
     const netIncome = requireSeries(
       env.fundamentals,
       inputs.period,
@@ -41,7 +41,7 @@ export const PRICE_EARNINGS = defineIndicator({
       'net income',
     );
     const splits = env.fundamentals?.splits;
-    const raw = series(stmts?.income, ROW.dilutedShares);
+    const raw = series(stmts?.income, ROW.dilutedShares, inputs.period);
     const shares = raw && splitAdjusted(raw, raw, splits, 'count');
     const eps = reported
       ? splitAdjusted(reported, raw, splits, 'perShare')

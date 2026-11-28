@@ -56,6 +56,9 @@ test('revenue: quarterly statements load and plot on the chart', async ({ page }
       quarterly: {
         income: {
           periods: [periods[0]!, periods[1]!],
+          // Filed on the period end, so the chart's short span still sees both quarters
+          // (without filing dates a quarter shows 45 days after its end).
+          availableAt: [periods[0]!, periods[1]!],
           rows: { 'Total Revenue': [1.2e9, 1.5e9] },
         },
       },

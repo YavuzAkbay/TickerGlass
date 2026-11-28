@@ -94,6 +94,7 @@ function fundOf(file: string): FundamentalsData {
 
 interface RawStatement {
   periods: string[];
+  availableAt?: string[];
   rows: Record<string, (number | null)[]>;
 }
 type RawBasis = Partial<Record<'income' | 'balance' | 'cashflow', RawStatement>>;
@@ -104,6 +105,9 @@ function basis(raw: RawBasis): Partial<Record<'income' | 'balance' | 'cashflow',
     if (!stmt || !stmt.periods?.length) continue;
     out[kind] = {
       periods: stmt.periods.map((p) => Date.parse(p) / 1000),
+      ...(stmt.availableAt
+        ? { availableAt: stmt.availableAt.map((p) => Date.parse(p) / 1000) }
+        : {}),
       rows: Object.fromEntries(
         Object.entries(stmt.rows).map(([name, values]) => [
           name,

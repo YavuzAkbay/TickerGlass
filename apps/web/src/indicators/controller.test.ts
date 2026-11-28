@@ -630,6 +630,7 @@ describe('IndicatorController', () => {
       quarterly: {
         income: {
           periods: [bars.time[0]! - 86_400, bars.time[5]!],
+          availableAt: [bars.time[0]! - 86_400, bars.time[5]!],
           rows: { 'Total Revenue': revenue },
         },
       },

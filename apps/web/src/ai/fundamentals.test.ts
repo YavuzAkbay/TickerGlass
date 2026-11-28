@@ -49,6 +49,7 @@ describe('fundamentalsReport', () => {
         quarterly: {
           income: {
             periods: ends,
+            availableAt: ends,
             rows: {
               'Total Revenue': revenue,
               'Net Income': netIncome,
@@ -88,6 +89,38 @@ describe('fundamentalsReport', () => {
     expect(r.valuationHistory.peRange.min).toBeCloseTo(4.55, 2);
     expect(r.quarters).toHaveLength(8);
     expect(r.quarters[7].revenueYoYPct).toBeCloseTo(61.5, 1);
+  });
+
+  it('prices the history at the day the figures were filed, not the period end', async () => {
+    const eps = [1, 1.1, 1.2, 1.3, 2, 2.5, 3, 3.5];
+    const day = (iso: string, plus: number) =>
+      new Date(Date.parse(iso) + plus * DAY * 1000).toISOString().slice(0, 10);
+    response.value = {
+      info: { marketCap: 1_000_000_000 },
+      financials: {
+        quarterly: {
+          income: {
+            periods: ends,
+            availableAt: ends.map((d) => day(d, 20)),
+            rows: {
+              'Total Revenue': ends.map(() => 100e6),
+              'Net Income': eps.map((v) => v * 10e6),
+              'Diluted EPS': eps,
+              'Diluted Average Shares': ends.map(() => 10e6),
+            },
+          },
+        },
+      },
+    };
+    // 50 at each quarter end, 100 on the day after the filing (availableAt is the filing date).
+    const closes: Array<[string, number]> = ends.flatMap((d): Array<[string, number]> => [
+      [d, 50],
+      [day(d, 21), 100],
+    ]);
+    const r = (await fundamentalsReport(chartWith(closes))) as Report;
+    // TTM EPS 4.6 (fourth quarter) .. 11 (last), priced at 100 not 50.
+    expect(r.valuationHistory.peRange.max).toBeCloseTo(100 / 4.6, 2);
+    expect(r.valuationHistory.peRange.min).toBeCloseTo(100 / 11, 2);
   });
 
   it('reports a symbol without statements', async () => {

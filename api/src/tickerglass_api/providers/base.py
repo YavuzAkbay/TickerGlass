@@ -536,7 +536,9 @@ class Fundamentals(TypedDict, total=False):
     #: Keys from `FUNDAMENTALS_INFO_KEYS`.
     info: dict[str, Any]
     #: `{"income", "balance", "cashflow", "quarterly": {...}}`, each
-    #: `{"periods": [ISO dates], "rows": {name: [values]}}`.
+    #: `{"periods": [ISO period ends], "rows": {name: [values]}}`, plus an optional
+    #: `"availableAt"`: the ISO filing date of each period's report (null where unknown), so
+    #: clients show a period only once it was public (else they assume a fixed filing lag).
     financials: dict[str, Any]
 
 

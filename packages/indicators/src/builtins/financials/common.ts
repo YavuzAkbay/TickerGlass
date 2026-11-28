@@ -31,36 +31,76 @@ export const ROW = {
   fcf: ['Free Cash Flow'],
 } as const;
 
-/** One line item as period ends (unix seconds, ascending) and a value per period. */
+/**
+ * Days after a fiscal period ends that its statements are assumed public when
+ * the provider reports no filing date: 10-Q deadline of 40-45 days, 10-K of
+ * 60-90 days.
+ */
+export const FILING_LAG_DAYS: Readonly<Record<PeriodBasis, number>> = {
+  Quarterly: 45,
+  Annual: 90,
+};
+
+const DAY_S = 86_400;
+
+/**
+ * One line item as period ends (unix seconds, ascending) and a value per
+ * period. `available` (same length, non-decreasing) is when each period's
+ * numbers became public; `valueAt` shows a period only from then on. Omitted:
+ * a period is available from its end.
+ */
 export interface Series {
   readonly periods: readonly number[];
   readonly values: readonly number[];
+  readonly available?: readonly number[];
 }
 
-function ascending(stmt: StatementData, row: readonly number[]): Series {
+/**
+ * Per-period availability of `stmt` in its own order: the provider's
+ * `availableAt`, else the period end plus the filing lag of `basis`.
+ */
+function availability(stmt: StatementData, basis: PeriodBasis): number[] {
+  const lag = FILING_LAG_DAYS[basis] * DAY_S;
+  return stmt.periods.map((p, k) => {
+    const at = stmt.availableAt?.[k];
+    return typeof at === 'number' && Number.isFinite(at) ? at : p + lag;
+  });
+}
+
+function ascending(stmt: StatementData, row: readonly number[], basis: PeriodBasis): Series {
+  const available = availability(stmt, basis);
   let sorted = true;
   for (let k = 1; k < stmt.periods.length; k++)
     if (stmt.periods[k]! < stmt.periods[k - 1]!) {
       sorted = false;
       break;
     }
-  if (sorted) return { periods: stmt.periods, values: row };
-  const order = stmt.periods.map((p, k) => [p, k] as const).sort((a, b) => a[0] - b[0]);
-  return {
-    periods: order.map(([p]) => p),
-    values: order.map(([, k]) => row[k]!),
-  };
+  const order = sorted
+    ? null
+    : stmt.periods.map((p, k) => [p, k] as const).sort((a, b) => a[0] - b[0]);
+  const periods = order ? order.map(([p]) => p) : stmt.periods;
+  const values = order ? order.map(([, k]) => row[k]!) : row;
+  const raw = order ? order.map(([, k]) => available[k]!) : available;
+  // A period is never public before an earlier one (restated or odd filing
+  // dates): availability is a running maximum, so `valueAt` can bisect it.
+  let max = -Infinity;
+  return { periods, values, available: raw.map((a) => (max = Math.max(max, a))) };
 }
 
 /**
  * The first row of `stmt` matching an `aliases` entry, periods ascending, or
- * null when the statement or the row is missing.
+ * null when the statement or the row is missing. `basis` picks the filing lag
+ * of periods the provider gives no `availableAt` for.
  */
-export function series(stmt: StatementData | undefined, aliases: readonly string[]): Series | null {
+export function series(
+  stmt: StatementData | undefined,
+  aliases: readonly string[],
+  basis: PeriodBasis,
+): Series | null {
   if (!stmt || !stmt.periods.length) return null;
   for (const name of aliases) {
     const row = stmt.rows[name];
-    if (row && row.length === stmt.periods.length) return ascending(stmt, row);
+    if (row && row.length === stmt.periods.length) return ascending(stmt, row, basis);
   }
   return null;
 }
@@ -88,26 +128,53 @@ export function requireSeries(
   what: string,
 ): Series {
   const stmt = statementsOf(fund, basis)?.[kind];
-  return series(stmt, aliases) ?? throwMissing(basis, what);
+  return series(stmt, aliases, basis) ?? throwMissing(basis, what);
 }
 
 function throwMissing(basis: PeriodBasis, what: string): never {
   throw missingData(basis, what);
 }
 
-/** Value of the last period ending at or before `t` (NaN before the first). */
-export function valueAt(s: Series, t: number): number {
+/** Index of the last entry of ascending `xs` that is <= `t`, or -1. */
+function lastAtOrBefore(xs: readonly number[], t: number): number {
   let lo = 0;
-  let hi = s.periods.length - 1;
+  let hi = xs.length - 1;
   let r = -1;
   while (lo <= hi) {
     const m = (lo + hi) >> 1;
-    if (s.periods[m]! <= t) {
+    if (xs[m]! <= t) {
       r = m;
       lo = m + 1;
     } else hi = m - 1;
   }
+  return r;
+}
+
+/**
+ * Value of the last period public at `t` (NaN before the first): a period is
+ * visible from its `available` time (filing date, or period end plus the
+ * filing lag), not from the fiscal period end, so bars never see numbers
+ * before they were released.
+ */
+export function valueAt(s: Series, t: number): number {
+  const r = lastAtOrBefore(s.available ?? s.periods, t);
   return r < 0 ? NaN : s.values[r]!;
+}
+
+/**
+ * Value of the last period that ended at or before `p`, regardless of when it
+ * was filed. For aligning line items of the same period (a ratio's
+ * denominator), never for reading values at a bar's time.
+ */
+export function valueAtPeriod(s: Series, p: number): number {
+  const r = lastAtOrBefore(s.periods, p);
+  return r < 0 ? NaN : s.values[r]!;
+}
+
+/** Availability of the period of `s` that `valueAtPeriod(s, p)` reads (-Infinity if none). */
+function availableAtPeriod(s: Series, p: number): number {
+  const r = lastAtOrBefore(s.periods, p);
+  return r < 0 ? -Infinity : (s.available ?? s.periods)[r]!;
 }
 
 /**
@@ -118,6 +185,7 @@ export function valueAt(s: Series, t: number): number {
 export function trailingTwelveMonths(s: Series, basis: PeriodBasis): Series {
   if (basis === 'Annual') return s;
   const periods = s.periods.slice(3);
+  const available = s.available?.slice(3);
   const values = s.values.slice(3).map((_, k) => {
     let sum = 0;
     for (let j = k; j < k + 4; j++) {
@@ -127,7 +195,7 @@ export function trailingTwelveMonths(s: Series, basis: PeriodBasis): Series {
     }
     return sum;
   });
-  return { periods, values };
+  return available ? { periods, values, available } : { periods, values };
 }
 
 /**
@@ -138,12 +206,13 @@ export function trailingTwelveMonths(s: Series, basis: PeriodBasis): Series {
 export function yearOverYear(s: Series, basis: PeriodBasis): Series {
   const lag = basis === 'Quarterly' ? 4 : 1;
   const periods = s.periods.slice(lag);
+  const available = s.available?.slice(lag);
   const values = s.values.slice(lag).map((v, k) => {
     const base = s.values[k]!;
     if (!Number.isFinite(v) || !Number.isFinite(base) || base === 0) return NaN;
     return ((v - base) / Math.abs(base)) * 100;
   });
-  return { periods, values };
+  return available ? { periods, values, available } : { periods, values };
 }
 
 /**
@@ -153,12 +222,18 @@ export function yearOverYear(s: Series, basis: PeriodBasis): Series {
  */
 export function divideBy(s: Series, other: Series): Series {
   const values = s.periods.map((p, k) => {
-    const d = valueAt(other, p);
+    const d = valueAtPeriod(other, p);
     const v = s.values[k]!;
     if (!Number.isFinite(v) || !Number.isFinite(d) || d === 0) return NaN;
     return v / d;
   });
-  return { periods: s.periods, values };
+  if (!s.available && !other.available) return { periods: s.periods, values };
+  // The ratio is public once both of its parts are.
+  let max = -Infinity;
+  const available = s.periods.map(
+    (p, k) => (max = Math.max(max, (s.available ?? s.periods)[k]!, availableAtPeriod(other, p))),
+  );
+  return { periods: s.periods, values, available };
 }
 
 /**
@@ -192,19 +267,19 @@ export function splitAdjusted(
       }
     let restated = false;
     for (let k = 0; k < s.periods.length && s.periods[k]! < split.t; k++) {
-      const v = shares ? valueAt(shares, s.periods[k]!) : NaN;
+      const v = shares ? valueAtPeriod(shares, s.periods[k]!) : NaN;
       if (Number.isFinite(after) && Number.isFinite(v) && v > 0)
         restated = Math.abs(Math.log(after / v)) < Math.abs(Math.log(after / split.ratio / v));
       if (!restated) factors[k] = factors[k]! * split.ratio;
     }
   }
   const values = s.values.map((v, k) => (kind === 'count' ? v * factors[k]! : v / factors[k]!));
-  return { periods: s.periods, values };
+  return { ...s, values };
 }
 
 /** `s * k` per period (for percent-of-revenue style series). */
 export function scaled(s: Series, k: number): Series {
-  return { periods: s.periods, values: s.values.map((v) => v * k) };
+  return { ...s, values: s.values.map((v) => v * k) };
 }
 
 /** Period-basis input shared by every Financials built-in. */

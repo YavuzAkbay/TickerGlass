@@ -101,36 +101,40 @@ function linesOf(data: FundamentalsData, basis: Basis): Lines | null {
   const st = fm.statementsOf(data, basis);
   if (!st) return null;
   const { income, balance, cashflow } = st;
-  const rawShares = fm.series(income, fm.ROW.dilutedShares);
+  const rawShares = fm.series(income, fm.ROW.dilutedShares, basis);
   const shares = rawShares && fm.splitAdjusted(rawShares, rawShares, data.splits, 'count');
-  const netIncome = fm.series(income, fm.ROW.netIncome);
-  const reported = fm.series(income, fm.ROW.dilutedEps);
+  const netIncome = fm.series(income, fm.ROW.netIncome, basis);
+  const reported = fm.series(income, fm.ROW.dilutedEps, basis);
   const eps = reported
     ? fm.splitAdjusted(reported, rawShares, data.splits, 'perShare')
     : netIncome && shares
       ? fm.divideBy(netIncome, shares)
       : null;
-  const ocf = fm.series(cashflow, fm.ROW.ocf);
-  const capex = fm.series(cashflow, fm.ROW.capex);
-  let fcf = fm.series(cashflow, fm.ROW.fcf);
+  const ocf = fm.series(cashflow, fm.ROW.ocf, basis);
+  const capex = fm.series(cashflow, fm.ROW.capex, basis);
+  let fcf = fm.series(cashflow, fm.ROW.fcf, basis);
   if (!fcf && ocf && capex)
     // Capital expenditure is reported negative.
-    fcf = { periods: ocf.periods, values: ocf.values.map((v, k) => v + capex.values[k]!) };
+    fcf = {
+      periods: ocf.periods,
+      ...(ocf.available ? { available: ocf.available } : {}),
+      values: ocf.values.map((v, k) => v + capex.values[k]!),
+    };
   return {
     basis,
-    revenue: fm.series(income, fm.ROW.revenue),
-    grossProfit: fm.series(income, fm.ROW.grossProfit),
-    operatingIncome: fm.series(income, fm.ROW.operatingIncome),
+    revenue: fm.series(income, fm.ROW.revenue, basis),
+    grossProfit: fm.series(income, fm.ROW.grossProfit, basis),
+    operatingIncome: fm.series(income, fm.ROW.operatingIncome, basis),
     netIncome,
     eps,
     shares,
     ocf,
     fcf,
-    equity: fm.series(balance, fm.ROW.equity),
-    debt: fm.series(balance, fm.ROW.totalDebt),
-    cash: fm.series(balance, fm.ROW.cash),
-    currentAssets: fm.series(balance, fm.ROW.currentAssets),
-    currentLiabilities: fm.series(balance, fm.ROW.currentLiabilities),
+    equity: fm.series(balance, fm.ROW.equity, basis),
+    debt: fm.series(balance, fm.ROW.totalDebt, basis),
+    cash: fm.series(balance, fm.ROW.cash, basis),
+    currentAssets: fm.series(balance, fm.ROW.currentAssets, basis),
+    currentLiabilities: fm.series(balance, fm.ROW.currentLiabilities, basis),
   };
 }
 
@@ -246,20 +250,23 @@ export async function fundamentalsReport(chart: PriceHistory): Promise<Record<st
       fcfYieldPct: pct(ratio(fcf?.v ?? NaN, marketCap) * 100),
     };
 
-    // The same multiples at each past period end, at that day's close: the stock against itself.
+    // The same multiples at each past period, at the close of the day its figures were public: the
+    // stock against itself.
     if (tEps) {
+      // Priced when the figures became public (filing date), not at the fiscal period end.
       const hist = tEps.periods
-        .map((t, k) => ({ t, e: tEps.values[k]!, c: closeAt(chart, t) }))
+        .map((t, k) => ({ t, e: tEps.values[k]!, c: closeAt(chart, tEps.available?.[k] ?? t) }))
         .filter((x) => Number.isFinite(x.c) && x.e > 0);
       const peHist = hist.map((x) => x.c / x.e);
       const psHist = tRev
         ? tRev.periods.map((t, k) => {
-            const sh = base.shares ? fm.valueAt(base.shares, t) : NaN;
-            return ratio(closeAt(chart, t) * sh, tRev.values[k]!);
+            const sh = base.shares ? fm.valueAtPeriod(base.shares, t) : NaN;
+            return ratio(closeAt(chart, tRev.available?.[k] ?? t) * sh, tRev.values[k]!);
           })
         : [];
       out.valuationHistory = {
-        source: 'multiple at the close on each past period end, from the chart bars',
+        source:
+          "multiple at the close on the day each past period's figures became public (filing date, else period end plus the usual filing lag), from the chart bars",
         peByPeriod: hist
           .slice(-QUARTERS_SHOWN)
           .map((x) => ({ end: date(x.t), pe: fix(x.c / x.e) })),
@@ -275,7 +282,7 @@ export async function fundamentalsReport(chart: PriceHistory): Promise<Record<st
     if (q) {
       const rows = (q.revenue ?? q.netIncome)?.periods ?? [];
       out.quarters = rows.slice(-QUARTERS_SHOWN).map((t) => {
-        const at = (x: Series | null) => (x ? fm.valueAt(x, t) : NaN);
+        const at = (x: Series | null) => (x ? fm.valueAtPeriod(x, t) : NaN);
         const r = at(q.revenue);
         return {
           end: date(t),
@@ -291,7 +298,7 @@ export async function fundamentalsReport(chart: PriceHistory): Promise<Record<st
     if (a) {
       const rows = (a.revenue ?? a.netIncome)?.periods ?? [];
       out.fiscalYears = rows.slice(-YEARS_SHOWN).map((t) => {
-        const at = (x: Series | null) => (x ? fm.valueAt(x, t) : NaN);
+        const at = (x: Series | null) => (x ? fm.valueAtPeriod(x, t) : NaN);
         const r = at(a.revenue);
         return {
           end: date(t),

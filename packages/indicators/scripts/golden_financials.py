@@ -6,7 +6,9 @@ All cases run on the daily series with the shared statements fixture
 items so every reference below is plain numpy.
 
 References are the definitions' documented semantics: a bar shows the value
-of the last period that ended at or before it; TTM sums each quarter with the
+of the last period that was public at or before it, i.e. the period end plus
+the filing lag (45 days quarterly) unless the statement carries `availableAt`
+(the annual statements do: end + 70 days); TTM sums each quarter with the
 three before it; growth divides by the same quarter one year earlier.
 """
 
@@ -20,6 +22,12 @@ import numpy as np
 from golden_common import DAILY, Cases, nans
 
 FUND_FILE = "fund-fin.json"
+
+#: Days after a quarter end the fixture's quarterly statements count as public
+#: (the built-ins' default lag; the fixture gives no filing date).
+QUARTERLY_LAG_DAYS = 45
+#: Days after a year end the annual statements' explicit `availableAt` falls.
+ANNUAL_FILED_DAYS = 70
 
 
 def quarter_end(y: int, q: int) -> dt.date:
@@ -80,6 +88,7 @@ QUARTERLY = {
 ANNUAL = {
     "income": {
         "periods": A_DATES,
+        "filed_days": ANNUAL_FILED_DAYS,
         "rows": {
             "Total Revenue": 4000.0 * (Y + 1),
             "Gross Profit": 1600.0 * (Y + 1),
@@ -91,6 +100,7 @@ ANNUAL = {
     },
     "balance": {
         "periods": A_DATES,
+        "filed_days": ANNUAL_FILED_DAYS,
         "rows": {
             "Current Assets": 1000.0 + 1000.0 * Y,
             "Cash And Cash Equivalents": 500.0 + 500.0 * Y,
@@ -102,6 +112,7 @@ ANNUAL = {
     },
     "cashflow": {
         "periods": A_DATES,
+        "filed_days": ANNUAL_FILED_DAYS,
         "rows": {
             "Operating Cash Flow": 480.0 * (Y + 1),
             "Capital Expenditure": -200.0 * (Y + 1),
@@ -112,12 +123,13 @@ ANNUAL = {
 
 def jsonable(statements: dict) -> dict:
     def stmt(s: dict) -> dict:
-        return {
-            "periods": [d.isoformat() for d in s["periods"]],
-            "rows": {
-                k: [float(x) for x in v] for k, v in s["rows"].items()
-            },
-        }
+        out = {"periods": [d.isoformat() for d in s["periods"]]}
+        if "filed_days" in s:
+            out["availableAt"] = [
+                (d + dt.timedelta(days=s["filed_days"])).isoformat() for d in s["periods"]
+            ]
+        out["rows"] = {k: [float(x) for x in v] for k, v in s["rows"].items()}
+        return out
 
     return {k: stmt(v) for k, v in statements.items()}
 
@@ -136,12 +148,16 @@ def _unix(dates: list[dt.date]) -> np.ndarray:
 
 
 def row(basis: dict, kind: str, name: str) -> tuple[np.ndarray, np.ndarray]:
+    """Times each period became public (see the module docstring) and its values."""
     stmt = basis[kind]
-    return _unix(stmt["periods"]), np.asarray(stmt["rows"][name], dtype=np.float64)
+    days = stmt.get("filed_days", QUARTERLY_LAG_DAYS)
+    return _unix(stmt["periods"]) + days * 86400.0, np.asarray(
+        stmt["rows"][name], dtype=np.float64
+    )
 
 
 def ffill(periods: np.ndarray, values: np.ndarray, times: np.ndarray) -> np.ndarray:
-    """Value of the last period ending at or before each bar time."""
+    """Value of the last period public (`periods` = availability times) at or before each bar."""
     idx = np.searchsorted(periods, times, side="right") - 1
     out = nans(len(times))
     ok = idx >= 0

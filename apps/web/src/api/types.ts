@@ -57,9 +57,14 @@ export interface FundamentalsInfo {
   currency?: string | null;
 }
 
-/** One financial statement: fiscal period end dates (ISO) and a value per line item. */
+/**
+ * One financial statement: fiscal period end dates (ISO) and a value per line item.
+ * `availableAt` (optional, parallel to `periods`, null where unknown) is the filing date from
+ * which each period's numbers were public.
+ */
 export interface FundamentalsStatement {
   periods: string[];
+  availableAt?: (string | null)[];
   rows: Record<string, (number | null)[]>;
 }
 

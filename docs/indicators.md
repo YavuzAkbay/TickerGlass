@@ -97,17 +97,24 @@ definition flag `usesFundamentals` (a bool or a function of the inputs) — exac
   per provider row label (NaN where missing). Shared helpers live in
   `src/builtins/financials/common.ts`: row-alias lookup ("Total Revenue" vs "Revenues"), period
   arithmetic (TTM, year-over-year), cross-statement division, and `valueAt`/alignment.
-- **Alignment**: a bar shows the value of the last fiscal period that ended at or before it
-  (forward-filled step plots; a period's value is assumed known from its period end, though real
-  filings follow weeks later).
+- **Alignment**: a bar shows the value of the last fiscal period that was public at or before it
+  (forward-filled step plots), never one that was still unreported. A `StatementData` may carry
+  `availableAt` (unix seconds per period: from the filing date, see below); periods without one
+  count as public `FILING_LAG_DAYS` after their end (45 days quarterly, 90 annual). Derived series
+  (TTM, year-over-year, ratios) are public once all their parts are; aligning the numerator and
+  denominator of a ratio uses `valueAtPeriod` (by period end), reading a bar uses `valueAt`.
 - Hosts without the channel (the alerts service) reject such definitions as alert operands, like
   `symbol`-input indicators.
 
 The web app loads the chart symbol's statements from `GET /api/fundamentals/{symbol}`
-(`apps/web/src/indicators/fundamentals.ts` converts the API's ISO period ends and nulls) and sends
+(`apps/web/src/indicators/fundamentals.ts` converts the API's ISO period ends and nulls, and its
+optional per-period `availableAt` filing dates, which count from the day after the filing) and sends
 them inside the `context` worker message — no protocol changes. The API serves annual statements
 plus `financials.quarterly` from the market data provider (cached 6 h; the demo provider
-synthesises deterministic statements so demo mode works).
+synthesises deterministic statements so demo mode works). Yahoo adds `availableAt`, the filing
+date of each period's 10-K / 10-Q (matched from its SEC filings list, one extra upstream request;
+null where no report matched, and absent when the list is unavailable, e.g. foreign issuers
+filing 6-K), so periods without one fall back to the fixed filing lag.
 
 ## 2. Compute model and incremental semantics
 

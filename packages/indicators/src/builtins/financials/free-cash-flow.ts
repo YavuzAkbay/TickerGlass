@@ -8,6 +8,7 @@ import {
   statementsOf,
   trailingTwelveMonths,
   valueAt,
+  valueAtPeriod,
   type Series,
 } from './common';
 
@@ -36,7 +37,7 @@ export const FREE_CASH_FLOW = defineIndicator({
   ],
   setup({ inputs, env }) {
     const stmts = statementsOf(env.fundamentals, inputs.period);
-    const reported = series(stmts?.cashflow, ROW.fcf);
+    const reported = series(stmts?.cashflow, ROW.fcf, inputs.period);
     let fcf: Series;
     if (reported) fcf = reported;
     else {
@@ -56,8 +57,9 @@ export const FREE_CASH_FLOW = defineIndicator({
       );
       fcf = {
         periods: ocf.periods,
+        ...(ocf.available ? { available: ocf.available } : {}),
         values: ocf.values.map((v, k) => {
-          const cx = valueAt(capex, ocf.periods[k]!);
+          const cx = valueAtPeriod(capex, ocf.periods[k]!);
           return Number.isFinite(v) && Number.isFinite(cx) ? v - Math.abs(cx) : NaN;
         }),
       };

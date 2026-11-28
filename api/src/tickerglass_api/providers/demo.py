@@ -453,6 +453,9 @@ def _last_completed_quarter(today: date) -> tuple[int, int]:
 # How many statements to report.
 DEMO_QUARTERS = 8
 DEMO_YEARS = 4
+# Days after a period end its demo statements count as filed.
+DEMO_QUARTERLY_FILED_DAYS = 35
+DEMO_ANNUAL_FILED_DAYS = 60
 # The model starts in 2005 Q4 so annual aggregation always has full years.
 _MODEL_START = (2005, 4)
 
@@ -550,7 +553,7 @@ def _demo_statements(symbol: str, today: date) -> dict[str, Any]:
         return d.isoformat()
 
     def statement(
-        periods: list[date], rows: list[dict[str, float]], keys: list[str]
+        periods: list[date], rows: list[dict[str, float]], keys: list[str], filed_days: int
     ) -> dict[str, Any]:
         # Money to the nearest 100k, shares to the nearest thousand, EPS exact.
         def value(key: str, v: float) -> float:
@@ -562,6 +565,8 @@ def _demo_statements(symbol: str, today: date) -> dict[str, Any]:
 
         return {
             "periods": [period(d) for d in periods],
+            # Synthetic filing dates, like a real 10-Q (35 days) / 10-K (60 days).
+            "availableAt": [period(d + timedelta(days=filed_days)) for d in periods],
             "rows": {k: [value(k, r[k]) for r in rows] for k in keys},
         }
 
@@ -605,13 +610,24 @@ def _demo_statements(symbol: str, today: date) -> dict[str, Any]:
         annual_cashflow.append({k: sum(cashflow[i][k] for i in rows) for k in cashflow_keys})
 
     return {
-        "income": statement(annual_periods, annual_income, income_keys),
-        "balance": statement(annual_periods, annual_balance, balance_keys),
-        "cashflow": statement(annual_periods, annual_cashflow, cashflow_keys),
+        "income": statement(annual_periods, annual_income, income_keys, DEMO_ANNUAL_FILED_DAYS),
+        "balance": statement(annual_periods, annual_balance, balance_keys, DEMO_ANNUAL_FILED_DAYS),
+        "cashflow": statement(
+            annual_periods, annual_cashflow, cashflow_keys, DEMO_ANNUAL_FILED_DAYS
+        ),
         "quarterly": {
-            "income": statement(quarterly_periods, income[-DEMO_QUARTERS:], income_keys),
-            "balance": statement(quarterly_periods, balance[-DEMO_QUARTERS:], balance_keys),
-            "cashflow": statement(quarterly_periods, cashflow[-DEMO_QUARTERS:], cashflow_keys),
+            "income": statement(
+                quarterly_periods, income[-DEMO_QUARTERS:], income_keys, DEMO_QUARTERLY_FILED_DAYS
+            ),
+            "balance": statement(
+                quarterly_periods, balance[-DEMO_QUARTERS:], balance_keys, DEMO_QUARTERLY_FILED_DAYS
+            ),
+            "cashflow": statement(
+                quarterly_periods,
+                cashflow[-DEMO_QUARTERS:],
+                cashflow_keys,
+                DEMO_QUARTERLY_FILED_DAYS,
+            ),
         },
     }
 

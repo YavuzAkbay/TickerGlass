@@ -589,6 +589,14 @@ export interface BarsEvents {
  */
 export interface StatementData {
   readonly periods: readonly number[];
+  /**
+   * When each period's numbers became public (unix seconds, parallel to
+   * `periods`; NaN where unknown), typically its filing date. Built-ins show
+   * a period only from then on, so bars never see figures before they were
+   * released. Omitted or NaN: the period end plus a fixed filing lag (45 days
+   * for quarterly, 90 for annual statements).
+   */
+  readonly availableAt?: readonly number[];
   readonly rows: Readonly<Record<string, readonly number[]>>;
 }
 
