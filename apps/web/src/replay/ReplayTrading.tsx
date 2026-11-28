@@ -59,16 +59,21 @@ export function ReplayTrading() {
         <Row
           label="Unrealized P&L"
           value={fmtSigned(open, d)}
-          cls={changeClass(open)}
+          cls={changeClass(open, d)}
           id="rt-unrealized"
         />
         <Row
           label="Realized P&L"
           value={fmtSigned(paper.realized, d)}
-          cls={changeClass(paper.realized)}
+          cls={changeClass(paper.realized, d)}
           id="rt-realized"
         />
-        <Row label="Total P&L" value={fmtSigned(total, d)} cls={changeClass(total)} id="rt-total" />
+        <Row
+          label="Total P&L"
+          value={fmtSigned(total, d)}
+          cls={changeClass(total, d)}
+          id="rt-total"
+        />
       </div>
       <div className="rs-section-title">Trades</div>
       {paper.trades.length === 0 ? (

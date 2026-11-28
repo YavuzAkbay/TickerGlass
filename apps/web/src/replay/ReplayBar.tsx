@@ -7,7 +7,7 @@ import { useCommand, firstShortcut } from '../topbar/useCommand';
 import { replay, trading, useReplaySymbolInfo, useReplayView } from './instance';
 import { selectTotal, useTrading } from './trading';
 import { toast } from '../ui/Toast';
-import { fmtSigned } from '../sidebar/format';
+import { changeClass, fmtSigned } from '../sidebar/format';
 import { REPLAY_SPEEDS, useReplayStore } from './store';
 import './replay.css';
 
@@ -184,7 +184,7 @@ export function ReplayBar() {
       </button>
       {hasTrades ? (
         <span
-          className={`rb-pnl ${total > 0 ? 'up' : total < 0 ? 'down' : ''}`}
+          className={`rb-pnl ${changeClass(total, 2)}`}
           title="Total P&L of replay trades"
           data-testid="replay-pnl"
         >

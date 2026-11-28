@@ -17,7 +17,7 @@ import {
 import { Copy, MoreHorizontal, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useIndicatorStore } from '../indicators/store';
-import { fmtPrice, fmtSigned } from '../sidebar/format';
+import { changeClass, fmtPrice, fmtSigned } from '../sidebar/format';
 import { getChart, useChartStore } from '../store/chart';
 import { useChartView } from '../store/chartView';
 import { DropdownMenu } from '../ui/Menu';
@@ -547,7 +547,7 @@ function SettingsEditor({
 const pct = (v: number) => (Number.isFinite(v) ? `${fmtSigned(v, 2)}%` : '—');
 const num = (v: number, d = 2) =>
   Number.isFinite(v) ? fmtPrice(v, d) : v === Infinity ? '∞' : '—';
-const cls = (v: number) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
+const cls = (v: number) => changeClass(v, 2);
 
 function Stat({ label, value, tone = '' }: { label: string; value: string; tone?: string }) {
   return (

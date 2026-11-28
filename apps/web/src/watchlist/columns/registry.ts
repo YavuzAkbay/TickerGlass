@@ -211,7 +211,7 @@ function earningsCell(ts: number | null): CellValue {
 
 /** Percent snapshot cell, signed and tinted. */
 function snapPctCell(v: number | null, title: string): CellValue {
-  return { text: fmtSigned(v, 2, '%'), className: changeClass(v), title };
+  return { text: fmtSigned(v, 2, '%'), className: changeClass(v, 2), title };
 }
 
 /** Single-header CSV column from a snapshot number. */
@@ -305,7 +305,7 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
     surfaces: BOTH,
     sortable: true,
     accessor: (q) => num(q?.change),
-    cell: ({ q }) => ({ text: q ? fmtSigned(q.change) : '', className: changeClass(q?.change) }),
+    cell: ({ q }) => ({ text: q ? fmtSigned(q.change) : '', className: changeClass(q?.change, 2) }),
     csv: csv1('Change', (q) => q?.change),
   },
   {
@@ -319,7 +319,7 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
     accessor: (q) => num(q?.changePercent),
     cell: ({ q }) => ({
       text: q ? fmtSigned(q.changePercent, 2, '%') : '',
-      className: changeClass(q?.changePercent),
+      className: changeClass(q?.changePercent, 2),
     }),
     csv: csv1('Change %', (q) => q?.changePercent),
   },
@@ -358,7 +358,7 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
     accessor: (q) => num(q?.ext?.changePercent),
     cell: ({ q }) => ({
       text: q?.ext ? fmtSigned(q.ext.changePercent, 2, '%') : '',
-      className: changeClass(q?.ext?.changePercent),
+      className: changeClass(q?.ext?.changePercent, 2),
     }),
     csv: csv1('Ext Change %', (q) => q?.ext?.changePercent),
   },
@@ -387,7 +387,7 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
     accessor: gapPercent,
     cell: ({ q }) => {
       const g = gapPercent(q);
-      return { text: q ? fmtSigned(g, 2, '%') : '', className: changeClass(g) };
+      return { text: q ? fmtSigned(g, 2, '%') : '', className: changeClass(g, 2) };
     },
     csv: { headers: ['Gap %'], values: (q) => [csvDerived(gapPercent(q))] },
   },
@@ -454,7 +454,10 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
       const title = rangeTitle(b);
       return {
         text: '',
-        bar: { pos: dayPosition(q), tone: changeClass(q?.changePercent) as RangeBarData['tone'] },
+        bar: {
+          pos: dayPosition(q),
+          tone: changeClass(q?.changePercent, 2) as RangeBarData['tone'],
+        },
         ...(title ? { title } : {}),
       };
     },
@@ -480,7 +483,7 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
         text: '',
         bar: {
           pos: week52Position(q),
-          tone: changeClass(q?.changePercent) as RangeBarData['tone'],
+          tone: changeClass(q?.changePercent, 2) as RangeBarData['tone'],
         },
         ...(title ? { title } : {}),
       };

@@ -8,6 +8,7 @@ import { useQuoteStore } from '../../quotes/store';
 import { useChartView } from '../../store/chartView';
 import {
   changeClass,
+  changeClassPair,
   decimalsForTick,
   fmtCompact,
   fmtInt,
@@ -116,7 +117,9 @@ function PerformanceGrid({ symbol, last }: { symbol: string; last: number | null
         return (
           <div key={p.key} className="wl-perf-chip">
             <span className="wl-perf-label">{PERIOD_LABELS[p.key] ?? p.key}</span>
-            <span className={`wl-perf-value rs-num ${changeClass(v)}`}>{fmtSigned(v, 2, '%')}</span>
+            <span className={`wl-perf-value rs-num ${changeClass(v, 2)}`}>
+              {fmtSigned(v, 2, '%')}
+            </span>
           </div>
         );
       })}
@@ -234,7 +237,7 @@ function SymbolDetails({ symbol }: { symbol: string }) {
   const d = decimalsForTick(meta.data?.minTick);
   const info: DetailsInfo | undefined = fund.data?.info;
   const currency = meta.data?.currency ?? q?.currency ?? info?.currency ?? null;
-  const cls = changeClass(q?.change);
+  const cls = changeClassPair(q?.change, d, q?.changePercent);
   const last = q?.last ?? null;
   const earnings = earningsStat(events.data, info ?? {}, now);
 
@@ -272,7 +275,10 @@ function SymbolDetails({ symbol }: { symbol: string }) {
               {q.ext ? (
                 <span className="wl-ext-line rs-num">
                   {q.ext.session === 'pre' ? 'Pre-market' : 'After hours'}{' '}
-                  <span ref={extRef} className={changeClass(q.ext.change)}>
+                  <span
+                    ref={extRef}
+                    className={changeClass(q.ext.changePercent ?? q.ext.change, 2)}
+                  >
                     {fmtPrice(q.ext.price, d)} {fmtSigned(q.ext.changePercent, 2, '%')}
                   </span>
                 </span>

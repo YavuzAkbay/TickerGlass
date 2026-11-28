@@ -80,7 +80,7 @@ export function ScanStrip({
           {s.avgChange !== null ? (
             <span className="scr-ov-avg">
               {t('scr.ovAvg')}{' '}
-              <span className={`rs-num ${changeClass(s.avgChange)}`}>
+              <span className={`rs-num ${changeClass(s.avgChange, 2)}`}>
                 {fmtSigned(s.avgChange, 2, '%')}
               </span>
             </span>
@@ -88,13 +88,17 @@ export function ScanStrip({
           {s.top && s.top.changePercent > 0 ? (
             <span className="scr-ov-mover">
               {t('scr.ovTop')} <b className="rs-num">{shortSym(s.top.symbol, cls)}</b>{' '}
-              <span className="rs-num up">{fmtSigned(s.top.changePercent, 2, '%')}</span>
+              <span className={`rs-num ${changeClass(s.top.changePercent, 2)}`}>
+                {fmtSigned(s.top.changePercent, 2, '%')}
+              </span>
             </span>
           ) : null}
           {s.bottom && s.bottom.changePercent < 0 ? (
             <span className="scr-ov-mover">
               {t('scr.ovBottom')} <b className="rs-num">{shortSym(s.bottom.symbol, cls)}</b>{' '}
-              <span className="rs-num down">{fmtSigned(s.bottom.changePercent, 2, '%')}</span>
+              <span className={`rs-num ${changeClass(s.bottom.changePercent, 2)}`}>
+                {fmtSigned(s.bottom.changePercent, 2, '%')}
+              </span>
             </span>
           ) : null}
         </span>

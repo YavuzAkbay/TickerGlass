@@ -57,7 +57,9 @@ function PerformanceBody({
         return (
           <li key={p.key} className="si-chip" data-period={p.key}>
             <span className="si-chip-label">{p.key}</span>
-            <span className={`si-chip-value rs-num ${changeClass(v)}`}>{fmtSigned(v, 2, '%')}</span>
+            <span className={`si-chip-value rs-num ${changeClass(v, 2)}`}>
+              {fmtSigned(v, 2, '%')}
+            </span>
           </li>
         );
       })}

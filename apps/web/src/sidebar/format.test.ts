@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   changeClass,
+  changeClassPair,
   currencyPrefix,
   fmtCap,
   fmtCompact,
@@ -90,6 +91,17 @@ describe('rounding at display precision', () => {
     expect(changeClass(-0.004, 2)).toBe('');
     expect(changeClass(-0.006, 2)).toBe('down');
     expect(changeClass(0.5, 0)).toBe('up');
+  });
+
+  it('colours a change/percent pair by whichever still shows a value', () => {
+    expect(changeClassPair(-0.004, 2, -0.004)).toBe('');
+    // Cheap stock: "0.00 (+1.00%)" is still a move.
+    expect(changeClassPair(0.004, 2, 1)).toBe('up');
+    // Expensive stock: "−0.40 (0.00%)" is still a move.
+    expect(changeClassPair(-0.4, 2, -0.004)).toBe('down');
+    expect(changeClassPair(-0.004, 2, null)).toBe('');
+    expect(changeClassPair(-0.006, 2, undefined)).toBe('down');
+    expect(changeClassPair(undefined, 2, undefined)).toBe('');
   });
 
   it('picks the compact unit after rounding', () => {

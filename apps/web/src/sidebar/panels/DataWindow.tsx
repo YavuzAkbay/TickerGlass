@@ -3,7 +3,7 @@ import { isCompareId } from '../../compare/model';
 import { useChartView } from '../../store/chartView';
 import { useChartStore } from '../../store/chart';
 import {
-  changeClass,
+  changeClassPair,
   decimalsForTick,
   fmtAuto,
   fmtCompact,
@@ -49,7 +49,7 @@ export function DataWindow() {
   const d = decimalsForTick(symbolInfo?.minTick);
   const change = bar && prev ? bar.close - prev.close : null;
   const changePct = change !== null && prev && prev.close ? (change / prev.close) * 100 : null;
-  const cls = changeClass(change);
+  const cls = changeClassPair(change, d, changePct);
   const compares = chart.panes.flatMap((p) => p.series.filter((s) => isCompareId(s.id)));
 
   return (

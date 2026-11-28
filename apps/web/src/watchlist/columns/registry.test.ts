@@ -115,6 +115,34 @@ describe('cells', () => {
     expect(cell('extPrice', q({})).text).toBe('');
   });
 
+  it('leaves a change that rounds to zero uncoloured, like its text', () => {
+    expect(cell('changePercent', q({ changePercent: -0.004 }))).toMatchObject({
+      text: '0.00%',
+      className: '',
+    });
+    expect(cell('change', q({ change: 0.004 }))).toMatchObject({ text: '0.00', className: '' });
+    expect(
+      cell(
+        'extChangePercent',
+        q({
+          ext: {
+            session: 'pre',
+            price: 1,
+            change: -0.001,
+            changePercent: -0.004,
+            timeMs: 0,
+            source: 'tick',
+          },
+        }),
+      ),
+    ).toMatchObject({
+      text: '0.00%',
+      className: '',
+    });
+    expect(cell('gapPercent', q({ open: 100, prevClose: 100.004 })).className).toBe('');
+    expect(cell('changePercent', q({ changePercent: -0.006 })).className).toBe('down');
+  });
+
   it('shows the currency mark on page price cells of non-USD quotes only', () => {
     setFormatLocale('en-US');
     const eur = q({ last: 10, open: 9, currency: 'EUR' });

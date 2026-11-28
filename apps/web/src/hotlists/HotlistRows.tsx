@@ -41,7 +41,10 @@ const Row = memo(function Row({ row, kind, quote, current }: RowProps) {
         <span className="hl-num rs-num" data-testid={`hl-last-${row.symbol}`}>
           {fmtAuto(liveLast(row, quote))}
         </span>
-        <span className={`hl-num rs-num ${changeClass(chg)}`} data-testid={`hl-chg-${row.symbol}`}>
+        <span
+          className={`hl-num rs-num ${changeClass(chg, 2)}`}
+          data-testid={`hl-chg-${row.symbol}`}
+        >
           {fmtSigned(chg, 2, '%')}
         </span>
         <span className="hl-num hl-metric rs-num" data-testid={`hl-metric-${row.symbol}`}>

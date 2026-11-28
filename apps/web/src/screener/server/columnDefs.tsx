@@ -21,7 +21,7 @@ const num = (row: ScanRow | undefined, f: string): number | null => {
 
 const signedPct = (v: number | null) => ({
   text: v === null ? '' : fmtSigned(v, 2, '%'),
-  className: changeClass(v),
+  className: changeClass(v, 2),
 });
 
 const col = (

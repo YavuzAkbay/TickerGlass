@@ -27,7 +27,7 @@ export function OverviewStrip({ symbols }: { symbols: string[] }) {
           </span>
           <span className="wlp-ov-item">
             {t('wlp.ovAvg')}{' '}
-            <span className={`rs-num ${changeClass(s.avgChange)}`}>
+            <span className={`rs-num ${changeClass(s.avgChange, 2)}`}>
               {fmtSigned(s.avgChange, 2, '%')}
             </span>
           </span>
@@ -36,13 +36,17 @@ export function OverviewStrip({ symbols }: { symbols: string[] }) {
       {s.top && s.top.changePercent > 0 ? (
         <span className="wlp-ov-item wlp-ov-mover">
           {t('wlp.ovTop')} <b className="rs-num">{s.top.symbol}</b>{' '}
-          <span className="rs-num up">{fmtSigned(s.top.changePercent, 2, '%')}</span>
+          <span className={`rs-num ${changeClass(s.top.changePercent, 2)}`}>
+            {fmtSigned(s.top.changePercent, 2, '%')}
+          </span>
         </span>
       ) : null}
       {s.bottom && s.bottom.changePercent < 0 ? (
         <span className="wlp-ov-item wlp-ov-mover">
           {t('wlp.ovBottom')} <b className="rs-num">{s.bottom.symbol}</b>{' '}
-          <span className="rs-num down">{fmtSigned(s.bottom.changePercent, 2, '%')}</span>
+          <span className={`rs-num ${changeClass(s.bottom.changePercent, 2)}`}>
+            {fmtSigned(s.bottom.changePercent, 2, '%')}
+          </span>
         </span>
       ) : null}
     </div>

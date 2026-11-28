@@ -11,7 +11,7 @@ import { useLiveQuote } from '../quotes/hooks';
 import type { LiveQuote } from '../quotes/types';
 import type { SymbolMeta } from '../api/types';
 import {
-  changeClass,
+  changeClassPair,
   decimalsForTick,
   fmtCompact,
   fmtPrice,
@@ -83,8 +83,8 @@ function Card({ session, symbol, expr }: { session: ChartSession; symbol: string
   const q = useLiveQuote(expr ? null : symbol);
   const now = useNow();
   const d = decimalsForTick(meta.data?.minTick);
-  const cls = changeClass(q?.change);
-  const glyph = isNum(q?.change) ? (q.change > 0 ? '▲' : q.change < 0 ? '▼' : '') : '';
+  const cls = changeClassPair(q?.change, d, q?.changePercent);
+  const glyph = cls === 'up' ? '▲' : cls === 'down' ? '▼' : '';
   const abs = isNum(q?.change) ? fmtSigned(q.change, d) : null;
   const pct = isNum(q?.changePercent) ? fmtSigned(q.changePercent, 2, '%') : null;
   const earn = events.data ? earningsStat(events.data, {}, now) : null;

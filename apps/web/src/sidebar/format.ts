@@ -178,6 +178,20 @@ export function changeClass(v: number | null | undefined, decimals?: number): st
   return v > 0 ? 'up' : 'down';
 }
 
+/**
+ * Direction class for an absolute change shown next to its percent ("+0.00 (+1.20%)").
+ * Neutral only when both round to zero at their own display precision.
+ */
+export function changeClassPair(
+  change: number | null | undefined,
+  decimals: number,
+  pct: number | null | undefined,
+  pctDecimals = 2,
+): string {
+  if (isNum(pct) && !isZeroAt(pct, pctDecimals)) return changeClass(pct);
+  return changeClass(change, decimals);
+}
+
 /** "just now", "5m ago", "3h ago", "2d ago", else a short date. */
 export function relativeTime(unixSec: number | null | undefined, now: number): string {
   if (!isNum(unixSec)) return '';

@@ -408,7 +408,7 @@ export function ResultsTable({
                       <span className="scr-group-agg rs-num">
                         <span title={t('scr.grp.avgTitle')}>
                           {t('scr.grp.avg')}{' '}
-                          <span className={changeClass(e.agg.avgChange)}>
+                          <span className={changeClass(e.agg.avgChange, 2)}>
                             {fmtSigned(e.agg.avgChange, 2, '%')}
                           </span>
                         </span>

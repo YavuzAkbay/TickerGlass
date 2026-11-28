@@ -3,7 +3,15 @@ import { useState } from 'react';
 import { commands } from '../../commands/registry';
 import { useLiveQuote } from '../../quotes/hooks';
 import { useT } from '../../i18n';
-import { changeClass, fmtAuto, fmtCompact, fmtPrice, fmtSigned, isNum } from '../../sidebar/format';
+import {
+  changeClass,
+  changeClassPair,
+  fmtAuto,
+  fmtCompact,
+  fmtPrice,
+  fmtSigned,
+  isNum,
+} from '../../sidebar/format';
 import { flagLabel } from '../../sidebar/watchlist/rowMenu';
 import { Sparkline } from '../../sidebar/watchlist/Sparkline';
 import { openContextMenu } from '../../ui/ContextMenu';
@@ -116,7 +124,9 @@ export function PageDetail({ symbol, listRef, onOpen, onClose }: Props) {
         <span className="wlp-detail-last rs-num" data-testid="wlp-detail-last">
           {q ? fmtAuto(q.last) : '—'}
         </span>
-        <span className={`wlp-detail-chg rs-num ${changeClass(q?.changePercent)}`}>
+        <span
+          className={`wlp-detail-chg rs-num ${changeClassPair(q?.change, 2, q?.changePercent)}`}
+        >
           {q && isNum(q.change) ? fmtSigned(q.change) : ''}
           {q && isNum(q.changePercent) ? ` (${fmtSigned(q.changePercent, 2, '%')})` : ''}
         </span>
@@ -129,8 +139,8 @@ export function PageDetail({ symbol, listRef, onOpen, onClose }: Props) {
           <span className="wlp-detail-ext-label">
             {q.ext.session === 'pre' ? t('wlp.preMarket') : t('wlp.postMarket')}
           </span>
-          <span className={changeClass(q.ext.changePercent)}>{fmtAuto(q.ext.price)}</span>
-          <span className={changeClass(q.ext.changePercent)}>
+          <span className={changeClass(q.ext.changePercent, 2)}>{fmtAuto(q.ext.price)}</span>
+          <span className={changeClass(q.ext.changePercent, 2)}>
             {fmtSigned(q.ext.changePercent, 2, '%')}
           </span>
         </div>

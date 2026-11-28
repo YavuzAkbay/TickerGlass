@@ -52,7 +52,7 @@ export const ScrBar = memo(function ScrBar({
   const p = Math.max(0, Math.min(1, (last - low) / (high - low)));
   return (
     <span
-      className={`scr-range ${changeClass(changePercent)}`}
+      className={`scr-range ${changeClass(changePercent, 2)}`}
       title={`${fmtPrice(low)} – ${fmtPrice(high)}`}
     >
       <span className="scr-range-track">

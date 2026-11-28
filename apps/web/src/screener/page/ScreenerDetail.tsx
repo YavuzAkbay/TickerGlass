@@ -3,7 +3,14 @@ import { useState } from 'react';
 import { commands } from '../../commands/registry';
 import { useLiveQuote } from '../../quotes/hooks';
 import { useT } from '../../i18n';
-import { changeClass, fmtAuto, fmtCompact, fmtPrice, fmtSigned, isNum } from '../../sidebar/format';
+import {
+  changeClassPair,
+  fmtAuto,
+  fmtCompact,
+  fmtPrice,
+  fmtSigned,
+  isNum,
+} from '../../sidebar/format';
 import { sortedLists } from '../../watchlist/model';
 import { useWatchlistStore } from '../../watchlist/store';
 import { Sparkline } from '../../sidebar/watchlist/Sparkline';
@@ -102,7 +109,9 @@ export function ScreenerDetail({ symbol, universe, onOpen, onClose }: Props) {
         <span className="scr-detail-last rs-num" data-testid="scr-detail-last">
           {q ? fmtAuto(q.last) : '—'}
         </span>
-        <span className={`scr-detail-chg rs-num ${changeClass(q?.changePercent)}`}>
+        <span
+          className={`scr-detail-chg rs-num ${changeClassPair(q?.change, 2, q?.changePercent)}`}
+        >
           {q && isNum(q.change) ? fmtSigned(q.change) : ''}
           {q && isNum(q.changePercent) ? ` (${fmtSigned(q.changePercent, 2, '%')})` : ''}
         </span>
