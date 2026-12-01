@@ -55,6 +55,7 @@ TickerGlass gives you those features as free, open-source software that you run 
 | Custom indicators in JavaScript                                                       |   Proprietary script language    |     ✅      |
 | AI analyst for charts and fundamentals, local (Ollama) or your own API key            |         Cloud AI or none         |     ✅      |
 | Unlimited indicators per chart                                                        |       Capped on free plans       |     ✅      |
+| Unlimited drawings, saved layouts, watchlists and symbols per watchlist               |       Capped on free plans       |     ✅      |
 | Data stored on hardware you control, full backup download                             |                ❌                |     ✅      |
 | No ads, no tracking                                                                   |          Varies by plan          |     ✅      |
 
