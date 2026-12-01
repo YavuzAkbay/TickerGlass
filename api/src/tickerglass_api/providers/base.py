@@ -376,6 +376,7 @@ SCREEN_FIELD_KEYS = (
     "earningsTimestamp",
     "earningsTimestampStart",
     "earningsTimestampEnd",
+    "exDividendDate",
     "averageDailyVolume3Month",
 )
 #: Text keys `screen_fields` rows may also carry: the ISO currency the row's prices and market

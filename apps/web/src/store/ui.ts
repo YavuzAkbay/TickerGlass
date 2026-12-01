@@ -11,6 +11,8 @@ export const NAV_SECTIONS = [
   'alerts',
   /** Alert fires, news and corporate events in one feed (replaced 'events' and 'news'). */
   'timeline',
+  /** Market-wide earnings and ex-dividend dates. */
+  'calendar',
   'notes',
   'objectTree',
   'dataWindow',

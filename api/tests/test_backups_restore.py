@@ -335,6 +335,7 @@ def test_startup_applies_the_restore_then_migrates(
     con = sqlite3.connect(older)
     con.execute("DROP TABLE api_tokens")
     con.execute("DROP TABLE backup_runs")
+    con.execute("ALTER TABLE screener_fundamentals DROP COLUMN ex_dividend_ts")
     con.execute("UPDATE alembic_version SET version_num = 'a91c4d7e2b60'")
     con.commit()
     con.close()
@@ -351,7 +352,7 @@ def test_startup_applies_the_restore_then_migrates(
     version = con.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     con.close()
     assert {"backup_runs", "api_tokens"} <= tables  # the migrations ran on the restored file
-    assert version == "d3a8f6b1c492"
+    assert version == "e7b2c9d4a156"
     body = client.get("/api/backups").json()
     assert body["pending"] is None
     assert body["lastRestore"]["status"] == "applied" and body["lastRestore"]["source"] == "upload"

@@ -77,6 +77,7 @@ def quote_values(row: dict[str, Any], now: datetime) -> dict[str, Any]:
         for key in ("earningsTimestamp", "earningsTimestampStart", "earningsTimestampEnd")
         if (t := _num(row.get(key))) is not None and t >= floor
     ]
+    ex_div = _num(row.get("exDividendDate"))
     return {
         "mcap": _usd_market_cap(row),
         "pe": _num(row.get("trailingPE")),
@@ -85,6 +86,7 @@ def quote_values(row: dict[str, Any], now: datetime) -> dict[str, Any]:
         "div_yield_pct": div_yield,
         "shares_out": _num(row.get("sharesOutstanding")),
         "next_earnings_ts": int(min(times)) if times else None,
+        "ex_dividend_ts": int(ex_div) if ex_div is not None and ex_div >= floor else None,
     }
 
 

@@ -528,6 +528,8 @@ class ScreenerFundamental(Base):
     sector: Mapped[str | None] = mapped_column(String(64))
     industry: Mapped[str | None] = mapped_column(String(100))
     next_earnings_ts: Mapped[int | None] = mapped_column(BigInteger)
+    #: Next ex-dividend date (unix seconds UTC), when the provider reports one.
+    ex_dividend_ts: Mapped[int | None] = mapped_column(BigInteger)
     quote_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     info_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

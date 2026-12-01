@@ -660,7 +660,7 @@ def test_migration_creates_and_drops_the_table(tmp_path: Path) -> None:
 
     url = f"sqlite:///{tmp_path}/mig.db"
     run_migrations(url)
-    assert migration_chain()[-1] == "d3a8f6b1c492"
+    assert "d3a8f6b1c492" in migration_chain()
     engine = create_engine(url)
     cols = {c["name"] for c in inspect(engine).get_columns("api_tokens")}
     assert cols == {

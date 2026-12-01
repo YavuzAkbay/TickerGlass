@@ -369,7 +369,8 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [Watchlists](docs/watchlists.md)           | [Strategy tester](docs/backtest.md)        |
 | [Portfolio](docs/portfolio.md)             | [Caching](docs/caching.md)                 |
 | [Metrics](docs/metrics.md)                 | [Ask AI (local LLM)](docs/ai.md)           |
-| [MCP server (AI clients)](docs/mcp.md)     | [Known limitations](docs/LIMITATIONS.md)   |
+| [MCP server (AI clients)](docs/mcp.md)     | [Calendar](docs/calendar.md)               |
+| [Known limitations](docs/LIMITATIONS.md)   |                                            |
 
 ## Development
 

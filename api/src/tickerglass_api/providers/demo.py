@@ -387,6 +387,9 @@ class DemoProvider:
                 "trailingAnnualDividendYield": round(float(rng.uniform(0, 0.06)), 4),
                 "sharesOutstanding": shares,
                 "earningsTimestamp": int(earnings.timestamp()),
+                "exDividendDate": int(
+                    (earnings - timedelta(days=ahead - 1 - ahead % 25)).timestamp()
+                ),
                 "averageDailyVolume3Month": float(rng.integers(1, 100)) * 1e5,
             }
             if eps > 0:

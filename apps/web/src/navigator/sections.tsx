@@ -2,6 +2,7 @@ import {
   AlarmClock,
   ArrowUpDown,
   Briefcase,
+  CalendarDays,
   FlaskConical,
   Flame,
   History,
@@ -14,6 +15,7 @@ import {
 import type { ComponentType, ReactNode } from 'react';
 import { AiPanel } from '../ai/AiPanel';
 import { StrategyPanel } from '../backtest/StrategyPanel';
+import { CalendarPanel } from '../calendar/CalendarPanel';
 import type { MessageKey } from '../i18n';
 import { PortfolioPanel } from '../portfolio/PortfolioPanel';
 import { ReplayTrading } from '../replay/ReplayTrading';
@@ -39,6 +41,12 @@ export const SECTIONS: SectionDef[] = [
   { id: 'hotlists', title: 'nav.hotlists', icon: Flame, render: () => <Hotlists /> },
   { id: 'alerts', title: 'nav.alerts', icon: AlarmClock, render: () => <Alerts /> },
   { id: 'timeline', title: 'nav.timeline', icon: History, render: () => <Timeline /> },
+  {
+    id: 'calendar',
+    title: 'nav.calendar',
+    icon: CalendarDays,
+    render: () => <CalendarPanel />,
+  },
   { id: 'notes', title: 'nav.notes', icon: NotebookPen, render: () => <Notes /> },
   { id: 'objectTree', title: 'nav.objectTree', icon: ListTree, render: () => <ObjectTree /> },
   {

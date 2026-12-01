@@ -130,6 +130,7 @@ const PANELS: [NavSection | 'details', string][] = [
   ['hotlists', 'Hotlists'],
   ['alerts', 'Alerts'],
   ['timeline', 'Timeline'],
+  ['calendar', 'Calendar'],
   ['objectTree', 'Layers'],
   ['dataWindow', 'Values'],
   ['details', 'Symbol details'],

@@ -214,6 +214,9 @@ def test_quote_values_mapping() -> None:
     assert v["eps_ttm"] == 6.1 and v["shares_out"] == 1.5e10
     assert v["div_yield_pct"] == pytest.approx(0.52)
     assert v["next_earnings_ts"] == future
+    assert v["ex_dividend_ts"] is None
+    assert quote_values({"exDividendDate": future}, now)["ex_dividend_ts"] == future
+    assert quote_values({"exDividendDate": past}, now)["ex_dividend_ts"] is None
     # `dividendYield` (percent) only without the trailing yield; junk is dropped.
     v = quote_values(
         {"dividendYield": 1.2, "trailingPE": "n/a", "marketCap": math.inf, "eps": None}, now

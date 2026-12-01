@@ -93,11 +93,15 @@ is the original brief; the design note records what was decided.
 
 ## Tier B: Analysis depth (carried over from roadmap v2 Tier 4)
 
-### B1 Market-wide calendars — `todo` (v2 4.2)
+### B1 Market-wide calendars — `done` (v2 4.2)
 
 Earnings across watchlists and the screener universe, economic calendar with impact level, IPO and
 dividend calendars. Navigator section plus chart events. Provider support decides what is
 possible; start with earnings and dividends from the Yahoo provider.
+
+Shipped: earnings and ex-dividend calendar over watchlists or a screener class (`GET /api/calendar`,
+navigator Calendar section, [docs/calendar.md](../calendar.md)). Not done: economic and IPO
+calendars (no provider offers them), chart-event markers for the market-wide dates.
 
 ### B2 Multi-timeframe screener filters and scripts in the screener — `todo` (v2 4.5)
 
