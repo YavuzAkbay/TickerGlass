@@ -412,6 +412,23 @@
   flex: none;
   color: var(--accent-text);
 }
+.ai-open-screen {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft, transparent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ai-open-screen:hover {
+  filter: brightness(1.15);
+}
 .ai-action-failed,
 .ai-action-failed > svg {
   color: var(--down);

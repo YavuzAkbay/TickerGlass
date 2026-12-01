@@ -89,7 +89,8 @@ class DemoBackend:
         num_ctx: int | None = None,
     ) -> _DemoChat:
         if tools:
-            scripted = _tool_script(messages, {t.get("function", {}).get("name") for t in tools})
+            names = {t.get("function", {}).get("name") for t in tools}
+            scripted = _tool_script(messages, names) or _screener_script(messages, names)
             if scripted is not None:
                 text, calls = scripted
                 return _DemoChat(text, self._delay_s, calls)
@@ -127,6 +128,42 @@ def _tool_script(
         return (
             f"**Demo reply**: found divergences with find_divergences and drew {drawn} of them "
             "on the price and RSI panes. A real model would explain them here.",
+            [],
+        )
+    return None
+
+
+def _screener_script(
+    messages: list[dict[str, Any]], names: set[Any]
+) -> tuple[str, list[dict[str, Any]]] | None:
+    """Questions that mention a screen: one screener_scan (RSI below 40 among stocks), then a
+    summary of what the tool answered. None = no script."""
+    if "screener_scan" not in names:
+        return None
+    convo = [m for m in messages if m["role"] != "system"]
+    last = convo[-1] if convo else None
+    if last is None:
+        return None
+    if last["role"] == "user":
+        if "screen" not in last["content"].lower():
+            return None
+        rule = {"field": "rsi14", "op": "<", "value": 40}
+        args = {
+            "universe": {"kind": "class", "cls": "stocks"},
+            "filter": {"op": "and", "rules": [rule]},
+        }
+        return "", [{"name": "screener_scan", "arguments": args}]
+    if last["role"] == "tool" and last.get("tool_name") == "screener_scan":
+        try:
+            data = json.loads(last["content"])
+        except ValueError:
+            data = {}
+        if isinstance(data, dict) and "error" in data:
+            return f"**Demo reply**: the screen could not run: {data['error']}", []
+        total = data.get("matches") if isinstance(data, dict) else None
+        return (
+            f"**Demo reply**: ran a demo screen (stocks with RSI(14) below 40): {total} matches. "
+            "A real model would explain the rules and the matches here.",
             [],
         )
     return None

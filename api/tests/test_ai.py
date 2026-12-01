@@ -608,6 +608,23 @@ def test_route_enforces_tier_tools(tmp_path: Path, ollama: FakeOllama) -> None:
         assert r.status_code == 400 and "draw" in r.json()["detail"]
 
 
+def test_screener_tools_are_standard_and_up(tmp_path: Path) -> None:
+    from tickerglass_api.ai.tiers import BASIC_TOOLS, FULL_TOOLS, STANDARD_TOOLS
+
+    for name in ("screener_fields", "screener_scan"):
+        assert name not in BASIC_TOOLS
+        assert name in STANDARD_TOOLS and name in FULL_TOOLS
+    assert "screener_scan" in system_prompt(True, "standard")
+    assert "screener_scan" not in system_prompt(True, "basic")
+    with make(tmp_path, ai_provider="demo") as c:
+        q = {"role": "user", "content": "find cheap stocks"}
+        ok = c.post(
+            "/api/ai/chat",
+            json={"model": "demo-text", "tools": [_tool("screener_scan")], "messages": [q]},
+        )
+        assert ok.status_code == 200
+
+
 def test_route_standard_tier(tmp_path: Path) -> None:
     with make(tmp_path, ai_provider="demo") as c:  # demo: unknown size -> standard
         q = {"role": "user", "content": "fib"}
@@ -729,3 +746,22 @@ def test_cancelled_open_releases_slot_and_aborts_orphan() -> None:
         assert backend.stream.aborted.is_set()
 
     asyncio.run(scenario())
+
+
+def test_demo_screener_script() -> None:
+    from tickerglass_api.ai.demo import _screener_script
+
+    names = {"screener_fields", "screener_scan"}
+    user = [{"role": "user", "content": "Screen for oversold stocks"}]
+    text, calls = _screener_script(user, names) or ("", [])
+    assert text == "" and calls[0]["name"] == "screener_scan"
+    assert _screener_script([{"role": "user", "content": "hello"}], names) is None
+    assert _screener_script(user, {"draw"}) is None
+    done = [
+        *user,
+        {"role": "tool", "tool_name": "screener_scan", "content": '{"matches": 12}'},
+    ]
+    final, none = _screener_script(done, names) or ("", [None])
+    assert "12 matches" in final and none == []
+    failed = [*user, {"role": "tool", "tool_name": "screener_scan", "content": '{"error": "x"}'}]
+    assert "could not run" in (_screener_script(failed, names) or ("", []))[0]

@@ -1,8 +1,12 @@
+import type { ScreenSpec } from '../screener/server/types';
+
 /** What one chart tool did, as the model reads it (JSON) and the user sees it (a chip). */
 export interface ToolResult {
   content: string;
   summary: string;
   ok: boolean;
+  /** A screen the tool ran: the panel offers "Open in screener" with it. */
+  screenerSpec?: ScreenSpec;
 }
 
 export const MAX_RESULT_CHARS = 4000;

@@ -186,6 +186,13 @@ the swing high of the move (high to low for a fall). For support/resistance pref
 draw_level; for divergences find_divergences + draw_divergence (the latest one or two unless \
 asked for all).
 - Keep drawing labels empty or a few words; explanations belong in your answer.
+- Market screens: when the user wants to find, list or filter stocks, ETFs or crypto by criteria \
+(valuation, growth, RSI, price vs a moving average, volume...), call screener_fields for the exact \
+field ids, then screener_scan with the rules. The screen runs on a nightly snapshot of the \
+market and changes nothing on the chart; the user can open it in the screener from your answer. \
+If the tool reports a problem, fix the rules and call it again. Explain the screen in plain \
+words (what each rule means), quote only the figures returned, mention the snapshot date, and \
+say how many symbols matched. The list is a set of matches, not a recommendation.
 - Times are dates as in CHART CONTEXT ("2026-08-03" or "2026-08-03 14:30"); prices are plain \
 numbers.
 - After the tools have run, answer in words with what you found. If a tool finds nothing, say \

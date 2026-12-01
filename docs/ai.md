@@ -211,16 +211,40 @@ Small models usually ignore the tools and only talk: in our tests `qwen2.5:0.5b`
 instead of calling them, while a 26B model added RSI, found and drew the divergences and explained
 them. Use 7B or larger, ideally 9B+.
 
+## Find stocks with a sentence (screens)
+
+Standard and Full models can screen the market for you. Ask something like _"profitable tech
+stocks with RSI under 30 and price above the 200-day average"_ or _"ETFs up more than 5% this
+week, sorted by volume"_. The model reads the screener's field list (`screener_fields`), builds
+the rules and runs them (`screener_scan`) on the screener's nightly snapshot, then explains the
+screen in words and says how many symbols matched.
+
+- **It changes nothing.** The screen is not saved and the app does not leave the chart. Under the
+  answer an **Open in screener** button loads the same rules into the screener page, where you
+  can edit, sort, save and attach alerts as usual.
+- **Same rules as the rule builder.** The model's rules are checked with the screener's own
+  validation (known fields, allowed operators, values that fit, at most 50 rules, one nested
+  level, 10 formulas), and the server checks them again. A problem is sent back to the model so
+  it can fix the rules and try again.
+- **Universe.** Stocks, ETFs, commodities or crypto, an index list, one of your watchlists by
+  name, or a list of tickers (up to 1000).
+- **Needs the snapshot.** If the screener is off, the provider is not supported, or the first
+  nightly run has not finished, the model says so instead of guessing.
+- **A list of matches, not advice.** Same rules as everywhere else: no entries, targets or
+  recommendations.
+
+Basic models do not get these tools: the field list is too long for them.
+
 ## Model tiers
 
 Small models follow a strict script and a few tools well, and get lost with more. Large and cloud
 models do better with freedom and every tool. Each model gets a **tier**:
 
-| Tier     | Picked automatically for                          | What the model gets                                                                                                                                                                                                                      |
-| -------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Basic    | under 14B parameters                              | A strict analyst script. Core tools: fundamentals, levels, swings, divergences, a short indicator list, lines.                                                                                                                           |
-| Standard | 14B–60B, or size unknown                          | A freer brief: answers general questions, follows your format. Every indicator in the app (`search_indicators`), and `draw` for Fibonacci retracement/extension/time zones, rectangles, channels, rays, text, callouts.                  |
-| Full     | 60B and larger (mixtures: total), any cloud model | Everything in Standard, every anchor-based drawing type, editing and removing your drawings and indicators, switching symbol/interval/range/chart type, other symbols' bars and fundamentals, earnings/dividends/splits, news headlines. |
+| Tier     | Picked automatically for                          | What the model gets                                                                                                                                                                                                                                     |
+| -------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Basic    | under 14B parameters                              | A strict analyst script. Core tools: fundamentals, levels, swings, divergences, a short indicator list, lines.                                                                                                                                          |
+| Standard | 14B–60B, or size unknown                          | A freer brief: answers general questions, follows your format. Every indicator in the app (`search_indicators`), `draw` for Fibonacci retracement/extension/time zones, rectangles, channels, rays, text, callouts, and market screens from a sentence. |
+| Full     | 60B and larger (mixtures: total), any cloud model | Everything in Standard, every anchor-based drawing type, editing and removing your drawings and indicators, switching symbol/interval/range/chart type, other symbols' bars and fundamentals, earnings/dividends/splits, news headlines.                |
 
 Admins can override the tier per model in **Settings → AI** (the select next to each model). The
 server enforces the tier: a request with tools above it is refused. Every tier keeps the same

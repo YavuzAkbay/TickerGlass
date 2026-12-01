@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isObj } from '../persist/net';
 import { getAiStatus, type AiStatus } from './api';
+import type { ScreenSpec } from '../screener/server/types';
 import type { AiChanges, ToolCall } from './tools';
 
 // ------------------------------------------------------------ preferences
@@ -143,6 +144,8 @@ export interface UiMessage {
   /** Tool: which tool ran and whether it worked. */
   toolName?: string;
   ok?: boolean;
+  /** Tool: the screen a screener tool ran (the chip offers "Open in screener"). */
+  screenerSpec?: ScreenSpec;
   /** Last assistant message of a question that changed the chart: what to undo. */
   changes?: AiChanges;
   changesUndone?: boolean;

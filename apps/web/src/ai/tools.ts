@@ -37,6 +37,8 @@ import {
 } from './catalog';
 import { fundamentalsReport } from './fundamentals';
 import { FULL_SCHEMAS } from './fullSchemas';
+import { SCREENER_SCHEMAS } from './screenerSchemas';
+import { screenerFieldsTool, screenerScanTool } from './screenerTools';
 import { runFullTool } from './fullTools';
 import { fail, prune, result, type ToolResult } from './toolResult';
 
@@ -90,6 +92,8 @@ function actsOnLiveChart(ctx: ToolContext, name: string, args: Record<string, un
     case 'get_bars':
     case 'get_events':
     case 'get_news':
+    case 'screener_fields':
+    case 'screener_scan':
       return false;
     case 'get_fundamentals':
       return !(ctx.tier === 'full' && typeof args.symbol === 'string' && args.symbol.trim());
@@ -159,6 +163,8 @@ export const READ_ONLY_TOOLS = new Set([
   'get_bars',
   'get_events',
   'get_news',
+  'screener_fields',
+  'screener_scan',
 ]);
 
 const TIER_RANK: Record<AiTier, number> = { basic: 0, standard: 1, full: 2 };
@@ -174,6 +180,8 @@ const MIN_TIER: Record<string, AiTier> = {
   get_bars: 'full',
   get_events: 'full',
   get_news: 'full',
+  screener_fields: 'standard',
+  screener_scan: 'standard',
 };
 
 /** Tool rounds per question before the loop gives up. */
@@ -441,6 +449,7 @@ export const TOOL_SCHEMAS: ToolSchema[] = [
     },
   },
   ...FULL_SCHEMAS.filter((t) => t.function.name !== 'get_fundamentals'),
+  ...SCREENER_SCHEMAS,
 ];
 
 // ------------------------------------------------------------ helpers
@@ -1099,6 +1108,10 @@ async function runToolUnchecked(
         return drawHorizontalTool(ctx, args);
       case 'clear_ai_drawings':
         return clearTool(ctx);
+      case 'screener_fields':
+        return await screenerFieldsTool(args);
+      case 'screener_scan':
+        return await screenerScanTool(args);
       default:
         return fail(`unknown tool "${call.name}"`);
     }

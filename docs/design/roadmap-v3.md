@@ -30,7 +30,7 @@ portfolio and journal, auto chart patterns, anchored VWAP, auto Fib, symbol comp
 Add a row to the "Features that are usually paid add-ons" table: unlimited drawings, saved layouts,
 watchlists and symbols. Keep the generic wording (no named product in the table).
 
-### A1 AI screener (natural language → screen) — `todo`
+### A1 AI screener (natural language → screen) — `done` 2026-12-01 (design: [ai-screener.md](ai-screener.md); guide: [ai.md](../ai.md#find-stocks-with-a-sentence-screens))
 
 TradingView meters "AI Screener scans" (100–500/day). Ask AI turns a sentence ("profitable tech
 stocks with RSI under 30 and price above the 200-day average") into a screener rule set.

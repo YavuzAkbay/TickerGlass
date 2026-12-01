@@ -21,6 +21,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useScreenerPrefs } from '../screener/screenerPrefs';
+import type { ScreenSpec } from '../screener/server/types';
 import { getActiveSession, useChartStore } from '../store/chart';
 import { useUiStore } from '../store/ui';
 import { TIER_LABEL } from './api';
@@ -87,12 +89,30 @@ function AnswerMeta({ m }: { m: UiMessage }) {
   return <div className="ai-meta">{parts.filter(Boolean).join(' · ')}</div>;
 }
 
+/** Load the screen the AI ran into the screener and show it (the user's click, never automatic). */
+function OpenInScreener({ spec }: { spec: ScreenSpec }) {
+  return (
+    <button
+      type="button"
+      className="ai-open-screen"
+      onClick={() => {
+        useScreenerPrefs.getState().applySpec(spec, null);
+        useUiStore.getState().openScreen('screener');
+      }}
+    >
+      Open in screener
+      <ArrowUpRight size={11} />
+    </button>
+  );
+}
+
 function Message({ m, chartId }: { m: UiMessage; chartId: string | null }) {
   if (m.role === 'tool') {
     return (
       <div className={`ai-action${m.ok === false ? ' ai-action-failed' : ''}`}>
         {m.ok === false ? <CircleAlert size={12} /> : <Wand2 size={12} />}
         <span>{m.text}</span>
+        {m.screenerSpec && <OpenInScreener spec={m.screenerSpec} />}
       </div>
     );
   }
