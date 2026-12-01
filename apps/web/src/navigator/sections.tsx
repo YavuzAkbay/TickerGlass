@@ -4,6 +4,7 @@ import {
   Briefcase,
   CalendarDays,
   FlaskConical,
+  Landmark,
   Flame,
   History,
   ListTree,
@@ -16,6 +17,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { AiPanel } from '../ai/AiPanel';
 import { StrategyPanel } from '../backtest/StrategyPanel';
 import { CalendarPanel } from '../calendar/CalendarPanel';
+import { FundamentalsPanel } from '../fundamentals/FundamentalsPanel';
 import type { MessageKey } from '../i18n';
 import { PortfolioPanel } from '../portfolio/PortfolioPanel';
 import { ReplayTrading } from '../replay/ReplayTrading';
@@ -46,6 +48,12 @@ export const SECTIONS: SectionDef[] = [
     title: 'nav.calendar',
     icon: CalendarDays,
     render: () => <CalendarPanel />,
+  },
+  {
+    id: 'fundamentals',
+    title: 'nav.fundamentals',
+    icon: Landmark,
+    render: () => <FundamentalsPanel />,
   },
   { id: 'notes', title: 'nav.notes', icon: NotebookPen, render: () => <Notes /> },
   { id: 'objectTree', title: 'nav.objectTree', icon: ListTree, render: () => <ObjectTree /> },

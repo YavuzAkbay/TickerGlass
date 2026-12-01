@@ -116,11 +116,16 @@ limits, results cached in the snapshot).
 parser change; lengths are bounded by the 450 stored daily bars (no 200-week average).
 **B2b open:** scripts in the screener, needs its own design note first.
 
-### B3 Fundamentals view — `todo` (v2 4.1)
+### B3 Fundamentals view — `done` (v2 4.1)
 
 Income, balance and cash-flow statements (annual and quarterly), valuation history, peer table.
 Depth is limited by the provider (TradingView offers 20 years on paid plans); show what the
 provider returns and say so.
+
+Shipped: navigator Fundamentals section with Statements, Valuation (per fiscal period, priced at
+period end) and Peers tabs, plus `GET /api/peers/{symbol}` over the screener's sector, industry and
+market cap ([fundamentals.md](../fundamentals.md)). Peers are limited to symbols the screener
+tracks.
 
 ### B4 Options chain and IV — `todo` (v2 4.4)
 

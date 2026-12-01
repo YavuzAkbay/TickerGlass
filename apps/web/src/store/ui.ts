@@ -13,6 +13,8 @@ export const NAV_SECTIONS = [
   'timeline',
   /** Market-wide earnings and ex-dividend dates. */
   'calendar',
+  /** Financial statements, valuation history and peers of the chart symbol. */
+  'fundamentals',
   'notes',
   'objectTree',
   'dataWindow',

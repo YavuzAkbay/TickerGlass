@@ -15,8 +15,8 @@ import type { Fundamentals } from '../api/types';
 import { fetchEvents } from '../events/api';
 import { fetchFundamentals, fundamentalsOf } from '../indicators/fundamentals';
 
-type Series = fm.Series;
-type Basis = fm.PeriodBasis;
+export type Series = fm.Series;
+export type Basis = fm.PeriodBasis;
 
 const QUARTERS_SHOWN = 8;
 const YEARS_SHOWN = 4;
@@ -43,7 +43,7 @@ const fix = (v: number, digits = 2): number | null =>
 const pct = (v: number): number | null => fix(v, 1);
 const date = (t: number): string => new Date(t * 1000).toISOString().slice(0, 10);
 
-function last(s: Series | null): { t: number; v: number } | null {
+export function last(s: Series | null): { t: number; v: number } | null {
   if (!s) return null;
   for (let k = s.values.length - 1; k >= 0; k--)
     if (Number.isFinite(s.values[k]!)) return { t: s.periods[k]!, v: s.values[k]! };
@@ -57,20 +57,26 @@ function yearBefore(s: Series, t: number, basis: Basis): number {
   return j >= 0 ? s.values[j]! : NaN;
 }
 
-const growth = (now: number, before: number): number =>
+export const growth = (now: number, before: number): number =>
   Number.isFinite(now) && Number.isFinite(before) && before !== 0
     ? ((now - before) / Math.abs(before)) * 100
     : NaN;
 
-const ratio = (a: number, b: number): number =>
+export const ratio = (a: number, b: number): number =>
   Number.isFinite(a) && Number.isFinite(b) && b !== 0 ? a / b : NaN;
+
+/** Columnar daily bars (ascending `time` in unix seconds): what `closeAt` reads. */
+export interface BarColumns {
+  length: number;
+  time: ArrayLike<number>;
+  close: ArrayLike<number>;
+}
 
 /**
  * Close of the last bar at or before `t` in the chart's bars. NaN before they start, and after
  * they end (more than a day past the last bar): a period not yet public has no price to pair with.
  */
-function closeAt(chart: PriceHistory, t: number): number {
-  const s = chart.rawStore;
+export function closeAt(s: BarColumns, t: number): number {
   if (!s.length || s.time[0]! > t || s.time[s.length - 1]! + 86_400 < t) return NaN;
   let lo = 0;
   let hi = s.length - 1;
@@ -82,11 +88,12 @@ function closeAt(chart: PriceHistory, t: number): number {
   return s.close[lo]!;
 }
 
-interface Lines {
+export interface Lines {
   basis: Basis;
   revenue: Series | null;
   grossProfit: Series | null;
   operatingIncome: Series | null;
+  ebitda: Series | null;
   netIncome: Series | null;
   eps: Series | null;
   shares: Series | null;
@@ -100,7 +107,7 @@ interface Lines {
 }
 
 /** Every line item of one basis, per-share rows on the bars' split-adjusted basis. */
-function linesOf(data: FundamentalsData, basis: Basis): Lines | null {
+export function linesOf(data: FundamentalsData, basis: Basis): Lines | null {
   const st = fm.statementsOf(data, basis);
   if (!st) return null;
   const { income, balance, cashflow } = st;
@@ -128,6 +135,7 @@ function linesOf(data: FundamentalsData, basis: Basis): Lines | null {
     revenue: fm.series(income, fm.ROW.revenue, basis),
     grossProfit: fm.series(income, fm.ROW.grossProfit, basis),
     operatingIncome: fm.series(income, fm.ROW.operatingIncome, basis),
+    ebitda: fm.series(income, ['EBITDA', 'Normalized EBITDA'], basis),
     netIncome,
     eps,
     shares,
@@ -141,7 +149,7 @@ function linesOf(data: FundamentalsData, basis: Basis): Lines | null {
   };
 }
 
-const ttm = (s: Series | null, basis: Basis): Series | null =>
+export const ttm = (s: Series | null, basis: Basis): Series | null =>
   s ? fm.trailingTwelveMonths(s, basis) : null;
 
 /** min / median / max of the finite values, with how many there were. */
@@ -258,13 +266,17 @@ export async function fundamentalsReport(chart: PriceHistory): Promise<Record<st
     if (tEps) {
       // Priced when the figures became public (filing date), not at the fiscal period end.
       const hist = tEps.periods
-        .map((t, k) => ({ t, e: tEps.values[k]!, c: closeAt(chart, tEps.available?.[k] ?? t) }))
+        .map((t, k) => ({
+          t,
+          e: tEps.values[k]!,
+          c: closeAt(chart.rawStore, tEps.available?.[k] ?? t),
+        }))
         .filter((x) => Number.isFinite(x.c) && x.e > 0);
       const peHist = hist.map((x) => x.c / x.e);
       const psHist = tRev
         ? tRev.periods.map((t, k) => {
             const sh = base.shares ? fm.valueAtPeriod(base.shares, t) : NaN;
-            return ratio(closeAt(chart, tRev.available?.[k] ?? t) * sh, tRev.values[k]!);
+            return ratio(closeAt(chart.rawStore, tRev.available?.[k] ?? t) * sh, tRev.values[k]!);
           })
         : [];
       out.valuationHistory = {

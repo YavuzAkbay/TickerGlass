@@ -14,17 +14,25 @@ export const fundamentalsPath = (symbol: string): string =>
  * (the controller prefixes it: "Could not load financial statements: ..."). */
 export const statementsUnavailable = (provider: string): string => `not available from ${provider}`;
 
+/** The provider has no financial statements (a capability gap, not a failure). */
+export class StatementsUnavailableError extends Error {
+  constructor(provider: string, options?: ErrorOptions) {
+    super(statementsUnavailable(provider), options);
+    this.name = 'StatementsUnavailableError';
+  }
+}
+
 /**
  * Cached for 10 minutes; concurrent callers share one request, failures are not cached.
  * Rejects with a plain message when the provider has no financial statements.
  */
 export async function fetchFundamentals(symbol: string): Promise<Fundamentals> {
   const { capabilities, name } = useProviderStore.getState();
-  if (!capabilities.fundamentalsStatements) throw new Error(statementsUnavailable(name));
+  if (!capabilities.fundamentalsStatements) throw new StatementsUnavailableError(name);
   try {
     return await cachedJson<Fundamentals>(fundamentalsPath(symbol), FUNDAMENTALS_TTL_MS);
   } catch (err) {
-    if (isUnsupported(err)) throw new Error(statementsUnavailable(name), { cause: err });
+    if (isUnsupported(err)) throw new StatementsUnavailableError(name, { cause: err });
     throw err;
   }
 }

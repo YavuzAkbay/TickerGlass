@@ -61,6 +61,7 @@ from .routes import (
     market,
     mcp_tokens,
     notes,
+    peers,
     portfolio,
     providers,
     screener,
@@ -376,6 +377,7 @@ def create_app(
     api.include_router(screener.router)
     api.include_router(hotlists.router)
     api.include_router(calendar.router)
+    api.include_router(peers.router)
     api.include_router(screens.router)
     api.include_router(alerts.router)
     api.include_router(portfolio.router)
