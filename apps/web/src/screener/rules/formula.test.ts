@@ -149,7 +149,7 @@ describe('formula autocomplete', () => {
 
   it('suggests numeric fields and functions, prefix matches first', () => {
     const ids = suggest('last / sm', 9, fields).map((s) => s.id);
-    expect(ids.slice(0, 4)).toEqual(['sma20', 'sma50', 'sma200', 'pctVsSma20']);
+    expect(ids.slice(0, 4)).toEqual(['sma20', 'sma50', 'sma200', 'sma10W']);
     expect(suggest('ab', 2, fields)[0]).toEqual({ insert: 'abs(', kind: 'function', id: 'abs' });
     // Non-numeric fields are never offered.
     expect(suggest('sec', 3, fields).map((s) => s.id)).not.toContain('sector');
@@ -161,6 +161,8 @@ describe('formula autocomplete', () => {
       'sma200',
       'last',
       'rsi14',
+      'rsi14W',
+      'rsi14M',
     ]);
     // Unavailable fields are hidden.
     expect(suggest('mca', 3, catalog(false))).toEqual([]);

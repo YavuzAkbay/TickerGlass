@@ -431,3 +431,34 @@ def test_session_final_at_uses_early_close() -> None:
     assert session_final_at(date(2026, 11, 25), tz, settle) == datetime(
         2026, 11, 25, 16, 20, tzinfo=NY
     ).astimezone(UTC)
+
+
+# ------------------------------------------------------- weekly / monthly columns
+
+
+def test_weekly_columns_resample_by_calendar_week() -> None:
+    # 250 weekdays ending Thursday: the in-progress week closes at Thursday (index 249), every
+    # earlier week at its Friday (245, 240, ...).
+    closes = [float(10 + i) for i in range(250)]
+    snap = compute_snapshot(daily(closes), "America/New_York", AFTER_CLOSE)
+    friday_ends = [245 - 5 * k for k in range(9)]
+    want10 = np.mean([10 + 249, *[10 + i for i in friday_ends]])
+    assert snap["sma10_w"] == pytest.approx(want10)
+    assert snap["pct_vs_sma20_w"] == pytest.approx((259 / snap["sma20_w"] - 1) * 100)
+    assert snap["rsi14_w"] == pytest.approx(100.0)  # only rising weeks
+    assert snap["prev_rsi14_w"] == pytest.approx(100.0)
+    assert snap["sma50_w"] is not None  # 250 weekdays = 50 weeks
+
+
+def test_monthly_columns_need_enough_months() -> None:
+    short = compute_snapshot(
+        daily([float(10 + i) for i in range(100)]), "America/New_York", AFTER_CLOSE
+    )
+    assert short["rsi14_m"] is None and short["sma12_m"] is None
+    full = compute_snapshot(
+        daily([float(10 + i) for i in range(450)]), "America/New_York", AFTER_CLOSE
+    )
+    assert full["rsi14_m"] == pytest.approx(100.0)
+    assert full["sma6_m"] is not None and full["sma12_m"] is not None
+    assert full["sma12_m"] < full["sma6_m"] < full["last"]
+    assert full["pct_vs_sma12_m"] > 0

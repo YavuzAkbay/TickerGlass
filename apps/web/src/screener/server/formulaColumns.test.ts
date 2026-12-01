@@ -27,6 +27,20 @@ describe('formula column ids', () => {
     ).toEqual(['name', 'rsi14', '=a', '=b', '=c']);
   });
 
+  it('keeps the weekly and monthly technical columns in canonical order', () => {
+    expect(
+      normalizeServerColumns(['pctVsSma12M', 'rsi14M', 'name', 'pctVsSma200', 'rsi14W', 'rsi14']),
+    ).toEqual(['name', 'rsi14', 'rsi14W', 'rsi14M', 'pctVsSma200', 'pctVsSma12M']);
+    expect(requestFields(['rsi14W', 'pctVsSma50W'], 'last')).toEqual([
+      'last',
+      'chg1d',
+      'volume',
+      'rsi14W',
+      'pctVsSma50W',
+    ]);
+    expect(columnSortField('rsi14M')).toBe('rsi14M');
+  });
+
   it('requests formula values and never sorts by them', () => {
     expect(requestFields(['name', '=last / sma200'], 'rsi14')).toEqual([
       'last',

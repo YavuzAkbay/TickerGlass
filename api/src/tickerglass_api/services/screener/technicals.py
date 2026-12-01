@@ -32,13 +32,21 @@ Definitions (bar = one daily bar, "today" = the newest bar used):
   (0: the cross happened today), None when the history with both averages does not reach
   back to the previous opposite state.
 
+- Weekly (`_w`) and monthly (`_m`) columns come from the same daily bars resampled by calendar
+  week (Monday start) and month of the session date (UTC date for crypto); a period's close is
+  its last daily close, so the newest period is the one in progress (no future data). Weekly:
+  `rsi14_w` (Wilder, `prev_rsi14_w` one week earlier), `sma10_w`, `sma20_w`, `sma50_w`,
+  `pct_vs_sma20_w`, `pct_vs_sma50_w`. Monthly: `rsi14_m`, `prev_rsi14_m`, `sma6_m`, `sma12_m`,
+  `pct_vs_sma12_m`. The 450 stored daily bars cover about 90 weeks and 20 months, which bounds
+  the lengths (a 200-week average is not offered).
+
 A field needing more bars than there are is None.
 """
 
 import math
 from collections.abc import Collection
-from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -98,6 +106,18 @@ METRIC_COLUMNS = (
     "atr_pct",
     "cross_state",
     "days_since_cross",
+    "rsi14_w",
+    "prev_rsi14_w",
+    "sma10_w",
+    "sma20_w",
+    "sma50_w",
+    "pct_vs_sma20_w",
+    "pct_vs_sma50_w",
+    "rsi14_m",
+    "prev_rsi14_m",
+    "sma6_m",
+    "sma12_m",
+    "pct_vs_sma12_m",
 )
 
 
@@ -268,6 +288,35 @@ def _prepare(
     return frame
 
 
+def _period_closes(frame: pd.DataFrame, zone: tzinfo, monthly: bool) -> np.ndarray:
+    """Close of each calendar week (or month) of the session dates of `frame`, oldest first."""
+    keys: list[int] = []
+    for t in frame["ts"]:
+        d = datetime.fromtimestamp(int(t), zone).date()
+        keys.append(d.year * 12 + d.month if monthly else d.toordinal() - d.weekday())
+    grouped = pd.Series(frame["close"].to_numpy(dtype=float)).groupby(keys, sort=False).last()
+    return grouped.to_numpy(dtype=float)
+
+
+def _multi_timeframe(
+    out: dict[str, float | int | bool | None], frame: pd.DataFrame, zone: tzinfo, last: float | None
+) -> None:
+    """Fill the weekly and monthly columns (see the module docstring)."""
+    weekly = _period_closes(frame, zone, monthly=False)
+    rsi_w = wilder_rsi(weekly)
+    out["rsi14_w"], out["prev_rsi14_w"] = _at(rsi_w, 0), _at(rsi_w, 1)
+    for length in (10, 20, 50):
+        out[f"sma{length}_w"] = _at(sma(weekly, length), 0)
+    out["pct_vs_sma20_w"] = _pct(last, cast("float | None", out["sma20_w"]))
+    out["pct_vs_sma50_w"] = _pct(last, cast("float | None", out["sma50_w"]))
+    monthly = _period_closes(frame, zone, monthly=True)
+    rsi_m = wilder_rsi(monthly)
+    out["rsi14_m"], out["prev_rsi14_m"] = _at(rsi_m, 0), _at(rsi_m, 1)
+    for length in (6, 12):
+        out[f"sma{length}_m"] = _at(sma(monthly, length), 0)
+    out["pct_vs_sma12_m"] = _pct(last, cast("float | None", out["sma12_m"]))
+
+
 def compute_snapshot(
     df: pd.DataFrame,
     tz: str,
@@ -355,6 +404,7 @@ def compute_snapshot(
         out["atr_pct"] = atr / last * 100
 
     out["cross_state"], out["days_since_cross"] = _cross(smas[50], smas[200])
+    _multi_timeframe(out, frame, UTC if crypto else ZoneInfo(tz), last)
     return out
 
 

@@ -86,6 +86,16 @@ FROZEN_IDS = [
     "industry",
     "nextEarnings",
     "daysToEarnings",
+    "rsi14W",
+    "sma10W",
+    "sma20W",
+    "sma50W",
+    "pctVsSma20W",
+    "pctVsSma50W",
+    "rsi14M",
+    "sma6M",
+    "sma12M",
+    "pctVsSma12M",
 ]
 
 
@@ -296,6 +306,8 @@ def test_registry_has_every_frozen_field() -> None:
         "sma20",
         "sma50",
         "sma200",
+        "rsi14W",
+        "rsi14M",
     }
     assert FIELDS["rsi14"].ops == (">", "<", ">=", "<=", "between", "crossesAbove", "crossesBelow")
     assert FIELDS["rsi14"].dimension == "oscillator"

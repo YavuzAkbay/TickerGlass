@@ -509,6 +509,19 @@ class ScreenerSnapshot(Base):
     #: 1 golden cross (SMA50 over SMA200), -1 death cross, null none/unknown.
     cross_state: Mapped[int | None] = mapped_column(SmallInteger)
     days_since_cross: Mapped[int | None] = mapped_column(Integer)
+    #: Weekly / monthly technicals from the resampled daily bars (technicals.py docstring).
+    rsi14_w: Mapped[float | None] = mapped_column(Float)
+    prev_rsi14_w: Mapped[float | None] = mapped_column(Float)
+    sma10_w: Mapped[float | None] = mapped_column(Float)
+    sma20_w: Mapped[float | None] = mapped_column(Float)
+    sma50_w: Mapped[float | None] = mapped_column(Float)
+    pct_vs_sma20_w: Mapped[float | None] = mapped_column(Float)
+    pct_vs_sma50_w: Mapped[float | None] = mapped_column(Float)
+    rsi14_m: Mapped[float | None] = mapped_column(Float)
+    prev_rsi14_m: Mapped[float | None] = mapped_column(Float)
+    sma6_m: Mapped[float | None] = mapped_column(Float)
+    sma12_m: Mapped[float | None] = mapped_column(Float)
+    pct_vs_sma12_m: Mapped[float | None] = mapped_column(Float)
 
 
 class ScreenerFundamental(Base):

@@ -63,18 +63,25 @@ and stops after 30 % of the daily credits. **Demo** provider: everything is comp
 Percent fields are in percent (`5` = 5 %). Field ids are stable (`schemaVersion: 1`); `GET /api/screener/fields`
 lists them with their type and whether the current provider can fill them.
 
-| Category    | Fields (id: unit)                                                                                                                                                                                                                       |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Meta        | `name`, `cls`, `group`, `exchange`                                                                                                                                                                                                      |
-| Price       | `last` (price), `chg1d` (%), `gapPct` (%)                                                                                                                                                                                               |
-| Performance | `perf1w`, `perf1m`, `perf3m`, `perf6m`, `perfYtd`, `perf1y` (all %)                                                                                                                                                                     |
-| Volume      | `volume`, `avgVol30` (shares), `relVol` (volume / 30-day average, x), `avgDollarVol30` (close x volume, in the symbol's quote currency)                                                                                                 |
-| Technical   | `rsi14` (0-100, Wilder), `sma20`, `sma50`, `sma200` (price), `pctVsSma20`, `pctVsSma50`, `pctVsSma200` (%), `atr14` (price), `atrPct` (% of price), `smaCross` (`golden`, `death` or empty, 50 vs 200-day), `daysSinceCross` (sessions) |
-| 52 weeks    | `hi52`, `lo52` (price), `pctOffHi52`, `pctOffLo52` (%), `newHi52`, `newLo52` (true/false)                                                                                                                                               |
-| Fundamental | `mcap` (USD), `pe`, `fwdPe`, `eps`, `divYield` (%), `beta`, `sector`, `industry`, `nextEarnings` (unix seconds), `daysToEarnings` (whole days, rounded down)                                                                            |
+| Category         | Fields (id: unit)                                                                                                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Meta             | `name`, `cls`, `group`, `exchange`                                                                                                                                                                                                      |
+| Price            | `last` (price), `chg1d` (%), `gapPct` (%)                                                                                                                                                                                               |
+| Performance      | `perf1w`, `perf1m`, `perf3m`, `perf6m`, `perfYtd`, `perf1y` (all %)                                                                                                                                                                     |
+| Volume           | `volume`, `avgVol30` (shares), `relVol` (volume / 30-day average, x), `avgDollarVol30` (close x volume, in the symbol's quote currency)                                                                                                 |
+| Technical        | `rsi14` (0-100, Wilder), `sma20`, `sma50`, `sma200` (price), `pctVsSma20`, `pctVsSma50`, `pctVsSma200` (%), `atr14` (price), `atrPct` (% of price), `smaCross` (`golden`, `death` or empty, 50 vs 200-day), `daysSinceCross` (sessions) |
+| Technical (W, M) | `rsi14W`, `rsi14M` (0-100), `sma10W`, `sma20W`, `sma50W`, `sma6M`, `sma12M` (price), `pctVsSma20W`, `pctVsSma50W`, `pctVsSma12M` (%)                                                                                                    |
+| 52 weeks         | `hi52`, `lo52` (price), `pctOffHi52`, `pctOffLo52` (%), `newHi52`, `newLo52` (true/false)                                                                                                                                               |
+| Fundamental      | `mcap` (USD), `pe`, `fwdPe`, `eps`, `divYield` (%), `beta`, `sector`, `industry`, `nextEarnings` (unix seconds), `daysToEarnings` (whole days, rounded down)                                                                            |
 
 Notes on units and definitions:
 
+- **Weekly (`W`) and monthly (`M`) fields** resample the same daily bars by calendar week (Monday start) and
+  month, so they cost no extra upstream requests. The newest week or month is the one in progress (its close
+  is the latest daily close). The 450 stored daily bars cover about 90 weeks and 20 months, so averages stop
+  at 50 weeks and 12 months; a 200-week average is not offered. Fields without enough history are empty.
+  After an upgrade they fill in at the next nightly snapshot run. Example: `rsi14W < 30` and
+  `last > sma12M` as two rules.
 - **Currencies are not converted.** `mcap` is stored only when the quote currency is USD (or the provider names
   none); for a symbol quoted in another currency it is empty, so `mcap > 10B` never compares euros or yen with
   dollars. `avgDollarVol30` is close x volume in the symbol's own quote currency (field unit `ccy`, despite the

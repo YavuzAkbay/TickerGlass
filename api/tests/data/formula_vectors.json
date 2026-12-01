@@ -44,7 +44,17 @@
   {"id": "sector", "type": "string", "crossable": false, "fundamental": true},
   {"id": "industry", "type": "string", "crossable": false, "fundamental": true},
   {"id": "nextEarnings", "type": "date", "crossable": false, "fundamental": true},
-  {"id": "daysToEarnings", "type": "int", "crossable": false, "fundamental": true}
+  {"id": "daysToEarnings", "type": "int", "crossable": false, "fundamental": true},
+  {"id": "rsi14W", "type": "number", "crossable": true, "fundamental": false},
+  {"id": "sma10W", "type": "number", "crossable": false, "fundamental": false},
+  {"id": "sma20W", "type": "number", "crossable": false, "fundamental": false},
+  {"id": "sma50W", "type": "number", "crossable": false, "fundamental": false},
+  {"id": "pctVsSma20W", "type": "percent", "crossable": false, "fundamental": false},
+  {"id": "pctVsSma50W", "type": "percent", "crossable": false, "fundamental": false},
+  {"id": "rsi14M", "type": "number", "crossable": true, "fundamental": false},
+  {"id": "sma6M", "type": "number", "crossable": false, "fundamental": false},
+  {"id": "sma12M", "type": "number", "crossable": false, "fundamental": false},
+  {"id": "pctVsSma12M", "type": "percent", "crossable": false, "fundamental": false}
  ],
  "valid": [
   {"formula": "last", "sexpr": "last"},

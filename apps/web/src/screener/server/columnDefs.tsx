@@ -86,20 +86,23 @@ export function serverColumnDefs(universe: ClassUniverse): Record<string, Server
   out.perf1m = perf('perf1m', '1M', 'Performance, 1 month');
   out.perfYtd = perf('perfYtd', 'YTD', 'Performance, year to date');
   out.perf1y = perf('perf1y', '1Y', 'Performance, 1 year');
-  out.rsi14 = col('rsi14', 'RSI', 'RSI (14)', 'minmax(50px, 0.7fr)', ({ row }) => {
-    const v = num(row, 'rsi14');
-    return {
-      text: v === null ? '' : v.toFixed(1),
-      className: v !== null && v >= 70 ? 'up' : v !== null && v <= 30 ? 'down' : '',
-    };
-  });
-  out.pctVsSma200 = col(
-    'pctVsSma200',
-    'vs SMA200',
-    'Distance from the 200-day average',
-    'minmax(66px, 0.9fr)',
-    ({ row }) => signedPct(num(row, 'pctVsSma200')),
-  );
+  const rsi = (id: string, label: string, title: string) =>
+    col(id, label, title, 'minmax(50px, 0.7fr)', ({ row }) => {
+      const v = num(row, id);
+      return {
+        text: v === null ? '' : v.toFixed(1),
+        className: v !== null && v >= 70 ? 'up' : v !== null && v <= 30 ? 'down' : '',
+      };
+    });
+  out.rsi14 = rsi('rsi14', 'RSI', 'RSI (14)');
+  out.rsi14W = rsi('rsi14W', 'RSI W', 'RSI (14, weekly)');
+  out.rsi14M = rsi('rsi14M', 'RSI M', 'RSI (14, monthly)');
+  const vsSma = (id: string, label: string, title: string) =>
+    col(id, label, title, 'minmax(66px, 0.9fr)', ({ row }) => signedPct(num(row, id)));
+  out.pctVsSma200 = vsSma('pctVsSma200', 'vs SMA200', 'Distance from the 200-day average');
+  out.pctVsSma20W = vsSma('pctVsSma20W', 'vs SMA20 W', 'Distance from the 20-week average');
+  out.pctVsSma50W = vsSma('pctVsSma50W', 'vs SMA50 W', 'Distance from the 50-week average');
+  out.pctVsSma12M = vsSma('pctVsSma12M', 'vs SMA12 M', 'Distance from the 12-month average');
   out.atrPct = col(
     'atrPct',
     'ATR%',

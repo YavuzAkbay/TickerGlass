@@ -25,7 +25,8 @@ from tickerglass_api.backups.multipart import (
 )
 from tickerglass_api.backups.restore import RestoreError, ServerLock
 from tickerglass_api.backups.snapshot import make_snapshot
-from tickerglass_api.db import migration_revisions
+from tickerglass_api.db import migration_chain, migration_revisions
+from tickerglass_api.models import ScreenerSnapshot
 from tickerglass_api.settings import get_settings
 
 # ------------------------------------------------------------------ helpers
@@ -320,6 +321,10 @@ def test_failed_swap_puts_the_live_database_back(env: Env, monkeypatch: pytest.M
     assert not list(env.data.glob("pre-restore-*"))
 
 
+#: Weekly / monthly snapshot columns, added after the revision the old backup is stamped with.
+MTF_COLUMNS = [c.name for c in ScreenerSnapshot.__table__.columns if c.name.endswith(("_w", "_m"))]
+
+
 # ------------------------------------------------------ startup (app lifespan)
 
 
@@ -336,6 +341,8 @@ def test_startup_applies_the_restore_then_migrates(
     con.execute("DROP TABLE api_tokens")
     con.execute("DROP TABLE backup_runs")
     con.execute("ALTER TABLE screener_fundamentals DROP COLUMN ex_dividend_ts")
+    for column in MTF_COLUMNS:
+        con.execute(f"ALTER TABLE screener_snapshots DROP COLUMN {column}")
     con.execute("UPDATE alembic_version SET version_num = 'a91c4d7e2b60'")
     con.commit()
     con.close()
@@ -352,7 +359,7 @@ def test_startup_applies_the_restore_then_migrates(
     version = con.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     con.close()
     assert {"backup_runs", "api_tokens"} <= tables  # the migrations ran on the restored file
-    assert version == "e7b2c9d4a156"
+    assert version == migration_chain()[-1]
     body = client.get("/api/backups").json()
     assert body["pending"] is None
     assert body["lastRestore"]["status"] == "applied" and body["lastRestore"]["source"] == "upload"

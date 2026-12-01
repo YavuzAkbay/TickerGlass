@@ -103,12 +103,18 @@ Shipped: earnings and ex-dividend calendar over watchlists or a screener class (
 navigator Calendar section, [docs/calendar.md](../calendar.md)). Not done: economic and IPO
 calendars (no provider offers them), chart-event markers for the market-wide dates.
 
-### B2 Multi-timeframe screener filters and scripts in the screener — `todo` (v2 4.5)
+### B2 Multi-timeframe screener filters and scripts in the screener — B2a `done`, B2b `todo` (v2 4.5)
 
 `rsi(14, '1W') < 30 and close > sma(200)` computed in the nightly snapshot for weekly and monthly
 columns. Second step, the answer to TradingView's Pine Screener: run a user script over the
 universe and filter on its output (isolated runtime from alerts-on-scripts, with time and memory
 limits, results cached in the snapshot).
+
+**B2a shipped:** weekly and monthly snapshot columns (`rsi14W`, `sma50W`, `pctVsSma20W`, `rsi14M`,
+`sma12M`, ...) resampled from the stored daily bars, usable in rules, formulas and columns
+([screener.md](../screener.md)). Fixed field names instead of `rsi(14, '1W')` call syntax, so no
+parser change; lengths are bounded by the 450 stored daily bars (no 200-week average).
+**B2b open:** scripts in the screener, needs its own design note first.
 
 ### B3 Fundamentals view — `todo` (v2 4.1)
 

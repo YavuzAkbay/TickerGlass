@@ -489,7 +489,7 @@ def test_migration_up_down_matches_models(tmp_path: Path) -> None:
         assert compare_metadata(MigrationContext.configure(conn), Base.metadata) == []
     snap_cols = {c["name"] for c in inspect(engine).get_columns("screener_snapshots")}
     assert {"as_of_date", "rsi14", "prev_sma200", "cross_state", "days_since_cross"} <= snap_cols
-    assert len(snap_cols) == 42
+    assert len(snap_cols) == 54
 
     command.downgrade(cfg, "5d2a7f3c9e18")
     tables = set(inspect(engine).get_table_names())

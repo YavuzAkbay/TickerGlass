@@ -257,6 +257,17 @@ def _build() -> dict[str, FieldSpec]:
             fundamental=True,
         )
     )
+    # Weekly / monthly technicals (resampled daily bars; the newest period is in progress).
+    num("rsi14W", "technical", "number", "oscillator", _snap.rsi14_w, prev=_snap.prev_rsi14_w)
+    num("sma10W", "technical", "number", P, _snap.sma10_w, extra=PCT)
+    num("sma20W", "technical", "number", P, _snap.sma20_w, extra=PCT)
+    num("sma50W", "technical", "number", P, _snap.sma50_w, extra=PCT)
+    num("pctVsSma20W", "technical", "percent", PCTCH, _snap.pct_vs_sma20_w, unit="%")
+    num("pctVsSma50W", "technical", "percent", PCTCH, _snap.pct_vs_sma50_w, unit="%")
+    num("rsi14M", "technical", "number", "oscillator", _snap.rsi14_m, prev=_snap.prev_rsi14_m)
+    num("sma6M", "technical", "number", P, _snap.sma6_m, extra=PCT)
+    num("sma12M", "technical", "number", P, _snap.sma12_m, extra=PCT)
+    num("pctVsSma12M", "technical", "percent", PCTCH, _snap.pct_vs_sma12_m, unit="%")
     return out
 
 

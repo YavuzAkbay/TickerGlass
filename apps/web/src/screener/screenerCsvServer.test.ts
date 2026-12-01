@@ -14,6 +14,18 @@ const row = (symbol: string, values: ScanRow['values'], over: Partial<ScanRow> =
 });
 
 describe('serverScreenerCsv', () => {
+  it('writes the weekly and monthly technical columns', () => {
+    const csv = serverScreenerCsv(
+      [row('AAA', { rsi14W: 61.2, rsi14M: null, pctVsSma50W: -3.5, pctVsSma12M: 12 })],
+      ['name', 'rsi14W', 'rsi14M', 'pctVsSma50W', 'pctVsSma12M'],
+    );
+    const lines = csv.split('\n');
+    expect(lines[0]).toBe(
+      'Symbol,Name,"RSI (14, weekly)","RSI (14, monthly)",% vs SMA50 (weekly),% vs SMA12 (monthly)',
+    );
+    expect(lines[1]).toBe('AAA,AAA Inc,61.2,,-3.5,12');
+  });
+
   it('writes the visible columns in table order, symbol first', () => {
     const csv = serverScreenerCsv(
       [
