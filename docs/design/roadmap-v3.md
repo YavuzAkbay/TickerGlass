@@ -57,7 +57,7 @@ stocks with RSI under 30 and price above the 200-day average") into a screener r
 - Also offer "suggested alerts" on a chart: 2–3 proposals derived from the current chart brief.
 - Tests: proposal → dialog state mapping, rejected malformed proposals.
 
-### A3 Candlestick pattern recognition — `todo`
+### A3 Candlestick pattern recognition — `done` 2026-12-01 (design: [candle-patterns.md](candle-patterns.md); guide: [indicators.md §9](../indicators.md))
 
 No code exists for it today (`chart-patterns` covers chart formations, not candle patterns).
 
@@ -65,8 +65,9 @@ No code exists for it today (`chart-patterns` covers chart formations, not candl
   hammer / hanging man, shooting star / inverted hammer, engulfing, harami, piercing / dark cloud,
   morning / evening star, three white soldiers / three black crows, marubozu, tweezers.
 - Trend context from a configurable lookback (a hammer needs a prior downtrend), body / shadow
-  ratios as inputs, labels as shapes, signal outputs so alerts and the strategy tester can use
-  them for free.
+  ratios as inputs, labels as shapes. Shape outputs are strategy-tester signals; alerts only read
+  plot outputs, so a companion `candle-signal` indicator (own pane, bullish / bearish counts)
+  carries the alert side.
 - Pure functions, unit tests per pattern with hand-built bars.
 
 ### A4 MCP server — `todo` (was parked in roadmap v2, Tier 5)

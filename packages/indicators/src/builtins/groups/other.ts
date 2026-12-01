@@ -1,5 +1,7 @@
 import type { AnyIndicatorDefinition } from '../../registry';
 import { CHART_PATTERNS } from '../chart-patterns';
+import { CANDLE_PATTERNS } from '../candle-patterns';
+import { CANDLE_SIGNAL } from '../candle-signal';
 import { SWING_FIB } from '../swing-fib';
 import { HIGH_LOW_52W } from '../high-low-52w';
 import { LINREG_CHANNEL } from '../linreg-channel';
@@ -11,6 +13,8 @@ import { ZIGZAG } from '../zigzag';
 
 export {
   CHART_PATTERNS,
+  CANDLE_PATTERNS,
+  CANDLE_SIGNAL,
   SWING_FIB,
   HIGH_LOW_52W,
   LINREG_CHANNEL,
@@ -33,6 +37,8 @@ export const OTHER: readonly AnyIndicatorDefinition[] = [
   ZIGZAG,
   SWING_FIB,
   CHART_PATTERNS,
+  CANDLE_PATTERNS,
+  CANDLE_SIGNAL,
   LINREG_CHANNEL,
   HIGH_LOW_52W,
   SEASONALITY,

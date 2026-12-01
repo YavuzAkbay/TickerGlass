@@ -35,6 +35,7 @@ import math
 import numpy as np
 import talib
 
+import golden_candles
 import golden_external
 import golden_financials
 import golden_momentum
@@ -547,6 +548,7 @@ GROUPS = (
     golden_volume,
     golden_volatility,
     golden_other,
+    golden_candles,
     golden_external,
     golden_financials,
 )

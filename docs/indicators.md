@@ -489,3 +489,60 @@ transform's volume column. Timeframe alignment uses brick times (non-decreasing)
   value anywhere instead of at the last bar, `noValues`: all NaN expected).
 - `test/repaint.test.ts` covers `setAt` with a test-only ZigZag (ticks moving pivots back and forth,
   appends, `Change.from`, dependents).
+
+## 9. Candlestick patterns
+
+Two built-ins (category `other`) over one pure detector, `builtins/candle-core.ts` (`detectCandlePatterns`;
+design and rationale in `docs/design/candle-patterns.md`):
+
+- `candle-patterns` (overlay): a small label on the last candle of each recognised pattern, one `shape`
+  output per pattern (bullish `labelUp` below the bar, bearish and the neutral doji `labelDown` above it),
+  `NaN` where the pattern does not fire or its toggle is off.
+- `candle-signal` (own pane): `bullish` (number of bullish patterns on the bar) and `bearish` (minus the
+  number of bearish ones) as columns around a zero line. 0, never `NaN`, when nothing fires; the neutral doji
+  counts in neither.
+
+Neither repaints: a pattern is decided from bars up to the marked bar. On the forming bar it can change until
+the bar closes. Both take the same inputs: `trendBars` (2..50, default 5), `avgBars` (5..100, 14), `dojiBody`
+(0.01..0.3, 0.1) and one toggle per pattern (all on).
+
+Notation: `body = |c - o|`, `range = h - l`, `upper = h - max(o, c)`, `lower = min(o, c) - l`. `avgBody` and
+`avgRange` are the means over the `avgBars` bars before the pattern's first candle ("long" = `body >= avgBody`,
+"small" = `body < avgBody`); fewer bars, or a candle with `range == 0` in the pattern, means no pattern. Trend
+context: downtrend when `close[j] < close[j - trendBars]` on the bar `j` just before the first candle (uptrend:
+`>`); patterns that need it are not marked without it. `p` = previous bar, `c` = this bar, `a, b, c` = the
+three bars of a three-candle pattern.
+
+| id (label)                                       | bias | trend | rule                                                                                                   |
+| ------------------------------------------------ | ---- | ----- | ------------------------------------------------------------------------------------------------------ |
+| `doji` (Doji)                                    | 0    | -     | `body <= dojiBody * range`                                                                             |
+| `dragonflyDoji` (Dragonfly)                      | +    | -     | doji, `upper <= 0.1 range`, `lower >= 0.6 range` (also marked as a doji)                               |
+| `gravestoneDoji` (Gravestone)                    | -    | -     | doji, `lower <= 0.1 range`, `upper >= 0.6 range` (also marked as a doji)                               |
+| `hammer` (Hammer)                                | +    | down  | `lower >= 2 body`, `upper <= 0.1 range`, `body > 0`, not a doji                                        |
+| `hangingMan` (Hanging Man)                       | -    | up    | same shape as the hammer                                                                               |
+| `invertedHammer` (Inv. Hammer)                   | +    | down  | `upper >= 2 body`, `lower <= 0.1 range`, `body > 0`, not a doji                                        |
+| `shootingStar` (Shooting Star)                   | -    | up    | same shape as the inverted hammer                                                                      |
+| `bullishMarubozu` / `bearishMarubozu` (Marubozu) | +/-  | -     | `body >= 0.95 range` and `body >= avgBody`, bullish / bearish candle                                   |
+| `bullishEngulfing` (Engulfing)                   | +    | down  | `p` bearish, `c` bullish, `c.o <= p.c`, `c.c >= p.o`, `c.body > p.body`                                |
+| `bearishEngulfing` (Engulfing)                   | -    | up    | `p` bullish, `c` bearish, `c.o >= p.c`, `c.c <= p.o`, `c.body > p.body`                                |
+| `bullishHarami` (Harami)                         | +    | down  | `p` bearish and long, `c` bullish, `c.body < p.body`, `c.o` and `c.c` inside `[p.c, p.o]`              |
+| `bearishHarami` (Harami)                         | -    | up    | `p` bullish and long, `c` bearish, `c.body < p.body`, `c.o` and `c.c` inside `[p.o, p.c]`              |
+| `piercingLine` (Piercing)                        | +    | down  | `p` bearish and long, `c` bullish, `c.o < p.c`, `(p.o + p.c) / 2 < c.c < p.o`                          |
+| `darkCloudCover` (Dark Cloud)                    | -    | up    | `p` bullish and long, `c` bearish, `c.o > p.c`, `p.o < c.c < (p.o + p.c) / 2`                          |
+| `tweezerBottom` (Tweezer Btm)                    | +    | down  | `p` bearish, `c` bullish, `abs(c.l - p.l) <= 0.1 avgRange`                                             |
+| `tweezerTop` (Tweezer Top)                       | -    | up    | `p` bullish, `c` bearish, `abs(c.h - p.h) <= 0.1 avgRange`                                             |
+| `morningStar` (Morning Star)                     | +    | down  | `a` bearish and long; `b` small with `max(b.o, b.c) < a.c`; `c` bullish, `c.c > (a.o + a.c) / 2`       |
+| `eveningStar` (Evening Star)                     | -    | up    | `a` bullish and long; `b` small with `min(b.o, b.c) > a.c`; `c` bearish, `c.c < (a.o + a.c) / 2`       |
+| `threeWhiteSoldiers` (3 Soldiers)                | +    | down  | three bullish long candles, each close higher, each open inside the previous body, `upper <= 0.3 body` |
+| `threeBlackCrows` (3 Crows)                      | -    | up    | three bearish long candles, each close lower, each open inside the previous body, `lower <= 0.3 body`  |
+
+Recipes:
+
+- Strategy tester: use the `shape` outputs of `candle-patterns` as signals (a shape "fires" on the bars where it
+  is drawn), e.g. enter long on `bullishEngulfing`, or on any of several.
+- Alerts only accept plot outputs, so alert on `candle-signal`: `bullish` "greater than 0" (any bullish pattern)
+  or `bearish` "less than 0", with "once per bar close" so a forming bar that later changes does not alert.
+  Use "greater than 1" for two or more patterns on the same bar, or turn off the toggles of patterns you do
+  not want to trade.
+- Goldens: `scripts/golden_candles.py` re-implements the rules independently of the TypeScript detector and
+  runs on `bars-candles.csv` (seeded series with canonical motifs) and the hourly series.
