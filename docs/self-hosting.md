@@ -4,7 +4,8 @@ Everything about running TickerGlass on your own machine or server: installing,
 updating, backing up, protecting, and exposing it. For provider configuration see
 [providers.md](providers.md), for alert delivery [alerts.md](alerts.md), for Prometheus
 metrics, Grafana, and health probes [metrics.md](metrics.md), for the AI chart assistant
-(Ollama) [ai.md](ai.md).
+(Ollama) [ai.md](ai.md), for letting AI clients (Claude Code and others) read your data over
+MCP (`MCP_ENABLED`, `MCP_RATE_PER_MIN`, `MCP_ALLOWED_ORIGINS`) [mcp.md](mcp.md).
 
 ## Install
 
@@ -241,7 +242,9 @@ named `tickerglass-<UTC timestamp>.db.gz` (`.enc` when encrypted) with a small `
 The market-data cache is left out by default (it is refetched after a restore, and is most of the
 file); `BACKUP_INCLUDE_CACHE=true` keeps it. A backup that does not pass SQLite's integrity check
 is never written. After a start with no successful backup in the last 26 hours (a missed night, a
-new install) one runs five minutes later.
+new install) one runs five minutes later. Restoring a backup also restores the MCP token table as it
+was, so a token revoked after that backup works again until you revoke it once more: after a
+restore, revoke any leaked token again ([MCP](mcp.md#security-notes)).
 
 **Local folder.** Mount a host folder, ideally on another disk, and point `BACKUP_DIR` at it:
 

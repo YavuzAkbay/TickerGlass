@@ -4,6 +4,7 @@ Any configured method enables it: `AUTH_PASSWORD`, OIDC single sign-on, or a tru
 header. A signed HttpOnly session cookie (password / OIDC) or the proxy's identity header
 guards every API route and the `/ws` relay except `/api/health`, `/api/auth/*`, and requests
 that carry the alerts service's `X-Alerts-Token` (reads anywhere, plus its write routes).
+`/api/mcp` is separate: it takes MCP bearer tokens only (docs/design/mcp-server.md).
 Nothing configured (the default) keeps the app open, as before. Sessions survive restarts
 via a random secret persisted next to a SQLite database, or `AUTH_SECRET` for Postgres.
 """
@@ -36,6 +37,7 @@ from .accounts import (
     norm_names,
 )
 from .db import sqlite_path
+from .mcp.gate import McpGate, is_mcp_path
 
 if TYPE_CHECKING:
     from .settings import Settings
@@ -638,14 +640,23 @@ class AuthMiddleware:
     cookie or trusted proxy header) or the alerts token passes, everything else gets a 401
     (http) or a pre-accept close (websocket). `scope["state"]["user"]` is the `CurrentUser`
     (`CurrentUser.SYSTEM` for the alerts token). Without an `authenticator` (no auth method
-    configured: open mode) every request is the owner user, unless it carries the alerts token."""
+    configured: open mode) every request is the owner user, unless it carries the alerts token.
+
+    `/api/mcp` is the exception (docs/design/mcp-server.md): it never takes a cookie, a proxy
+    header or the alerts token, only an MCP bearer token (`McpGate`); with `mcp` None (MCP off)
+    it is a 404. A bearer token is not looked at anywhere else."""
 
     def __init__(
-        self, app: ASGIApp, authenticator: Authenticator | None, internal_token: str | None
+        self,
+        app: ASGIApp,
+        authenticator: Authenticator | None,
+        internal_token: str | None,
+        mcp: McpGate | None = None,
     ) -> None:
         self.app = app
         self.authenticator = authenticator
         self.internal_token = internal_token
+        self.mcp = mcp
 
     def _token_ok(self, scope: Scope, path: str, method: str) -> bool:
         """`X-Alerts-Token` covers the alerts service: reads anywhere (it lists
@@ -686,6 +697,21 @@ class AuthMiddleware:
             return None
         return CurrentUser(record.id, record.name, record.email, record.role, "open")
 
+    async def _mcp_request(self, scope: Scope, receive: Receive, send: Send) -> None:
+        gate = self.mcp
+        if gate is None:
+            await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+            return
+        result = await run_in_threadpool(gate.authorize, scope)
+        if result.user is None:
+            response = JSONResponse(
+                {"detail": result.detail}, status_code=result.status, headers=result.headers
+            )
+            await response(scope, receive, send)
+            return
+        scope.setdefault("state", {})["user"] = result.user
+        await self.app(scope, receive, send)
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         stype = scope["type"]
         if stype not in ("http", "websocket"):
@@ -693,6 +719,9 @@ class AuthMiddleware:
             return
         path = scope.get("path", "")
         method = scope.get("method", "GET") if stype == "http" else "GET"
+        if stype == "http" and is_mcp_path(path):
+            await self._mcp_request(scope, receive, send)
+            return
         if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):
             await self.app(scope, receive, send)
             return

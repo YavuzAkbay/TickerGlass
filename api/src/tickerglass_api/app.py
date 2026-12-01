@@ -3,7 +3,7 @@ import logging
 import math
 import time
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import sessionmaker
+from starlette.routing import Route
 
 from . import __version__
 from .accounts import Accounts
@@ -21,6 +22,7 @@ from .auth import (
     Authenticator,
     AuthMiddleware,
     LoginLimiter,
+    parse_networks,
     session_secret,
 )
 from .auth_oidc import OidcClient
@@ -30,6 +32,7 @@ from .backups.scheduler import BackupScheduler
 from .db import make_engine, run_migrations, sqlite_path
 from .live import LiveHub, LiveSource, Poller
 from .logredact import install_log_redaction
+from .mcp.gate import McpGate
 from .metrics import Metrics, MetricsMiddleware
 from .notifications.dispatcher import Dispatcher
 from .ownership import system_session
@@ -55,6 +58,7 @@ from .routes import (
     layouts,
     live,
     market,
+    mcp_tokens,
     notes,
     portfolio,
     providers,
@@ -209,9 +213,20 @@ def create_app(
         backup_scheduler = BackupScheduler(backup_service)
         app.state.backup_scheduler = backup_scheduler
         backup_scheduler.start()
+        mcp_stack = AsyncExitStack()
+        if settings.mcp_enabled:
+            # Imported here: the SDK is only loaded when the endpoint is on. A new runtime per
+            # startup (a session manager runs once); it serves `/api/mcp` while this is open.
+            from .mcp.server import McpRuntime
+
+            mcp_runtime = McpRuntime(app)
+            await mcp_stack.enter_async_context(mcp_runtime.run())
+            app.state.mcp = mcp_runtime
         app.state.ready = True  # `GET /api/health/ready`
         yield
         app.state.ready = False
+        app.state.mcp = None
+        await mcp_stack.aclose()
         await backup_scheduler.stop()
         await asyncio.to_thread(backup_service.join, 10)
         await dispatcher.stop()
@@ -229,6 +244,7 @@ def create_app(
     # Ask AI: resolved on first use (the in-app settings live in the database).
     app.state.ai_runtime = None
     app.state.ai_active = set()
+    app.state.mcp = None  # the MCP runtime while serving (MCP_ENABLED), see `mcp/server.py`
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,
@@ -261,10 +277,22 @@ def create_app(
             logging.getLogger("tickerglass.auth").warning(
                 "AUTH_ALLOW_ANY_USER=true: every account your identity provider accepts can sign in"
             )
+    # `/api/mcp` takes bearer tokens only (mcp/gate.py); None while MCP is off (404).
+    mcp_gate = (
+        McpGate(
+            settings,
+            auth_enabled=authenticator is not None,
+            failures=LoginLimiter(),
+            trusted=parse_networks(settings.trusted_proxies),
+        )
+        if settings.mcp_enabled
+        else None
+    )
     app.add_middleware(
         AuthMiddleware,
         authenticator=authenticator,
         internal_token=settings.alerts_internal_token,
+        mcp=mcp_gate,
     )
     # Opt-in Prometheus metrics (docs/design/metrics.md). Outermost, so it also counts what
     # the guards above refuse. The collector reads `app.state` lazily, at scrape time.
@@ -353,11 +381,17 @@ def create_app(
     api.include_router(auth.router)
     api.include_router(users.router)
     api.include_router(users.me_router)
+    api.include_router(mcp_tokens.router)
     api.include_router(server.router)
     api.include_router(backups.router)
     api.include_router(transfer.router)
     app.include_router(api)
     app.include_router(live.router)
+    if settings.mcp_enabled:
+        from .mcp.server import McpEndpoint
+
+        # An ASGI route (not a Mount): exactly `/api/mcp`, no redirect on the bare path.
+        app.router.routes.append(Route("/api/mcp", McpEndpoint(), include_in_schema=False))
     if settings.metrics_enabled:
         app.include_router(metrics_routes.router)
     return app

@@ -228,6 +228,17 @@ class Settings(BaseSettings):
     #: Allow `/metrics` without a token even though sign-in is configured.
     metrics_public: bool = False
 
+    # MCP server (docs/design/mcp-server.md, docs/mcp.md): read-only tools for AI clients at
+    # `/api/mcp`, behind per-user bearer tokens. Off by default; no secrets live here.
+    #: Serve `/api/mcp` (404 when false). Creating tokens works either way.
+    mcp_enabled: bool = False
+    #: Requests per token per minute (0 = no limit).
+    mcp_rate_per_min: int = Field(default=120, ge=0, le=100_000)
+    #: Browser origins (`https://app.example.com`) allowed to call `/api/mcp`. A request with an
+    #: `Origin` header that is not listed is refused; clients that send none (CLIs, desktop
+    #: apps) are not affected.
+    mcp_allowed_origins: Annotated[list[str], NoDecode] = []
+
     # Ask AI about the chart (docs/design/local-ai.md). Off unless `OLLAMA_URL` is set or
     # `AI_PROVIDER=demo`. The browser never talks to Ollama; the API proxies it.
     #: Ollama base URL (`http://localhost:11434`; from Docker `http://host.docker.internal:11434`).
@@ -683,6 +694,43 @@ class Settings(BaseSettings):
                 "/metrics without one"
             )
         return self
+
+    @field_validator("mcp_enabled", "mcp_rate_per_min", mode="before")
+    @classmethod
+    def _mcp_blank_is_default(cls, value: Any, info: ValidationInfo) -> Any:
+        """A blank value (compose passes `MCP_X=${MCP_X:-}`) means the default."""
+        if isinstance(value, str) and not value.strip():
+            return cls.model_fields[info.field_name or ""].default
+        return value
+
+    @field_validator("mcp_allowed_origins", mode="before")
+    @classmethod
+    def _mcp_origins(cls, value: Any) -> Any:
+        """Comma list of `scheme://host[:port]`, compared case-insensitively; blanks dropped."""
+        out: list[str] = []
+        for item in _split_list(value):
+            if not isinstance(item, str):
+                return value  # left to the type check
+            try:
+                parts = urlsplit(item)
+                _ = parts.port
+            except ValueError:
+                raise ValueError(f"MCP_ALLOWED_ORIGINS: {item!r} is not a valid origin") from None
+            if (
+                parts.scheme not in ("http", "https")
+                or not parts.hostname
+                or parts.path not in ("", "/")
+                or parts.query
+                or parts.fragment
+                or parts.username
+                or parts.password
+            ):
+                raise ValueError(
+                    f"MCP_ALLOWED_ORIGINS: {item!r} must look like https://host[:port] "
+                    "(scheme and host, no path)"
+                )
+            out.append(f"{parts.scheme}://{parts.netloc}".lower())
+        return list(dict.fromkeys(out))
 
     @property
     def metrics_token_value(self) -> str | None:

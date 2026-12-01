@@ -50,6 +50,8 @@ Optional Prometheus metrics ([docs/metrics.md](../docs/metrics.md), design in
 
 - Every template accepts `METRICS_ENABLED` / `METRICS_TOKEN` (advanced, optional). Compose also has
   `METRICS_PUBLIC`.
+- Every template also accepts `MCP_ENABLED` ([docs/mcp.md](../docs/mcp.md), off by default); Compose
+  adds `MCP_RATE_PER_MIN` and `MCP_ALLOWED_ORIGINS`, Helm takes all three in `api.env`.
 - Helm: `metrics.enabled`, `metrics.token` / `metrics.existingSecret` (key `METRICS_TOKEN`; empty =
   generated once), and `metrics.serviceMonitor.enabled` (rendered only when the cluster has the
   `monitoring.coreos.com/v1` API; test it with `helm template --api-versions monitoring.coreos.com/v1`).

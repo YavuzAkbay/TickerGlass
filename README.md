@@ -353,6 +353,7 @@ Copy `.env.example` to `.env`. Common settings:
 | `METRICS_ENABLED` | `true` serves Prometheus metrics at `/metrics` (default off); see [metrics](docs/metrics.md)                                                                                                                                     |
 | `METRICS_TOKEN`   | Bearer token (16+ characters) Prometheus must send; required with sign-in unless `METRICS_PUBLIC=true`                                                                                                                           |
 | `METRICS_PUBLIC`  | `true` allows `/metrics` without a token (only if the port is not exposed to untrusted networks)                                                                                                                                 |
+| `MCP_ENABLED`     | `true` lets AI clients such as Claude Code read your data at `/api/mcp` with per-user access tokens (default off); see [MCP server](docs/mcp.md)                                                                                 |
 
 The example file documents the database, auth and alert settings. Don't share `.env`, because it may contain passwords, tokens and webhook secrets.
 
@@ -368,7 +369,7 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [Watchlists](docs/watchlists.md)           | [Strategy tester](docs/backtest.md)        |
 | [Portfolio](docs/portfolio.md)             | [Caching](docs/caching.md)                 |
 | [Metrics](docs/metrics.md)                 | [Ask AI (local LLM)](docs/ai.md)           |
-| [Known limitations](docs/LIMITATIONS.md)   |                                            |
+| [MCP server (AI clients)](docs/mcp.md)     | [Known limitations](docs/LIMITATIONS.md)   |
 
 ## Development
 

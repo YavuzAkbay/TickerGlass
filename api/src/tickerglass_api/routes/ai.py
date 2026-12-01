@@ -9,8 +9,6 @@ import json
 import logging
 import re
 import threading
-import time
-from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from typing import Any, Literal
 
@@ -48,6 +46,7 @@ from ..ai.openai_compat import CloudModel
 from ..ai.prompt import assemble
 from ..ai.tiers import TIER_TOOLS, Tier, tool_names, with_tiers
 from ..deps import AdminDep, SettingsDep, UserDep
+from ..ratelimit import SlidingWindowLimiter
 
 log = logging.getLogger(__name__)
 
@@ -86,23 +85,12 @@ class ChatRequest(BaseModel):
     numCtx: int | None = Field(default=None, ge=NUM_CTX_MIN, le=NUM_CTX_MAX)
 
 
-_cloud_calls: dict[Any, deque[float]] = defaultdict(deque)
-_cloud_lock = threading.Lock()
+_cloud_limiter = SlidingWindowLimiter()
 
 
 def _cloud_allowed(user_id: Any, per_min: int) -> bool:
     """Sliding one-minute window of cloud requests per user (each tool round counts)."""
-    if per_min <= 0:
-        return True
-    now = time.monotonic()
-    with _cloud_lock:
-        q = _cloud_calls[user_id]
-        while q and now - q[0] > 60:
-            q.popleft()
-        if len(q) >= per_min:
-            return False
-        q.append(now)
-        return True
+    return _cloud_limiter.allowed(user_id, per_min)
 
 
 def _runtime(request: Request) -> AiRuntime:

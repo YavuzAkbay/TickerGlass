@@ -9,7 +9,9 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from ..deps import BarServiceDep, UpstreamGuardDep
-from ..intervals import resolve_interval
+from ..intervals import IntervalSpec, resolve_interval
+from ..providers.guard import Priority, UpstreamGuard
+from ..services.bars import BarService
 from ._cache_headers import set_max_age, set_no_cache
 from ._priority import PriorityDep
 from ._symbol import SymbolParam, clean_symbol_list
@@ -75,15 +77,44 @@ def get_bars(
         spec = resolve_interval(interval)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    out = load_bars(
+        bars,
+        guard,
+        priority,
+        symbol,
+        spec,
+        start=start,
+        end=end,
+        limit=limit,
+        adjusted=adjusted,
+        prepost=prepost,
+    )
+    if end is not None and end <= time.time() - SETTLED_BARS * spec.seconds:
+        set_max_age(response, HISTORY_MAX_AGE_S)
+    else:
+        set_no_cache(response)
+    return out
+
+
+def load_bars(
+    bars: BarService,
+    guard: UpstreamGuard,
+    priority: Priority,
+    symbol: str,
+    spec: IntervalSpec,
+    *,
+    start: int | None,
+    end: int | None,
+    limit: int,
+    adjusted: bool,
+    prepost: bool,
+) -> BarsResponse:
+    """The columnar bars of `GET /bars`; the MCP `get_bars` tool reads them the same way."""
     with guard.priority(priority):
         res = bars.get_bars(
             symbol, spec, prepost, start=start, end=end, limit=limit, adjusted=adjusted
         )
     df = res.bars
-    if end is not None and end <= time.time() - SETTLED_BARS * spec.seconds:
-        set_max_age(response, HISTORY_MAX_AGE_S)
-    else:
-        set_no_cache(response)
     return BarsResponse(
         symbol=symbol.upper(),
         interval=spec.name,

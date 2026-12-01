@@ -11,6 +11,13 @@ describe('visibleTabs', () => {
     expect(visibleTabs(null).map((t) => t.id)).not.toContain('users');
   });
 
+  it('MCP is offered to everyone: any user manages their own tokens', () => {
+    const user = { id: 'u', name: 'U', role: 'user' };
+    expect(ids({ enabled: true, authed: true, user })).toContain('mcp');
+    expect(ids({ enabled: false })).toContain('mcp');
+    expect(visibleTabs(null).map((t) => t.id)).toContain('mcp');
+  });
+
   it('a signed-in user gets Account; only admins who can manage users get Users', () => {
     const user = { id: 'u', name: 'U', role: 'user' };
     expect(ids({ enabled: true, authed: true, user })).toContain('account');

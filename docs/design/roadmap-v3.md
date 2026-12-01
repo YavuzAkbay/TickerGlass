@@ -70,9 +70,15 @@ No code exists for it today (`chart-patterns` covers chart formations, not candl
   carries the alert side.
 - Pure functions, unit tests per pattern with hand-built bars.
 
-### A4 MCP server — `todo` (was parked in roadmap v2, Tier 5)
+### A4 MCP server — `done` 2026-12-01 (read-only v1, architecture A; indicator tools via a Node sidecar remain a later option) (design: [mcp-server.md](mcp-server.md); guide: [mcp.md](../mcp.md))
 
 TradingView sells 10–500 MCP requests a day. A self-hosted MCP server has no cap.
+
+Shipped: the API endpoint `/api/mcp` (Python MCP SDK in the FastAPI app, stateless, read-only tools,
+per-user bearer tokens, `MCP_ENABLED` / `MCP_RATE_PER_MIN` / `MCP_ALLOWED_ORIGINS`) and the token
+routes `/api/me/mcp-tokens`. Still to do: the Settings → MCP section in the web app (create, copy
+once, list, revoke); until then tokens are created through the API (see the guide). The text below
+is the original brief; the design note records what was decided.
 
 - Separate service or an API route speaking MCP over streamable HTTP, bearer token from the
   existing auth (multi-user aware: a token is scoped to one user).

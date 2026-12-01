@@ -19,6 +19,8 @@ services:
       # Prometheus /metrics (docs/metrics.md), off by default.
       METRICS_ENABLED: 'false'
       METRICS_TOKEN: ''
+      # MCP server for AI clients (docs/mcp.md), off by default. Tokens are created in the app.
+      MCP_ENABLED: 'false'
     volumes:
       - ${APP_DATA_DIR}/data:/data
     healthcheck:

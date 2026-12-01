@@ -1302,6 +1302,76 @@
   font-size: 13px;
 }
 
+/* ======== Settings > MCP ======== */
+.mcp-off,
+.mcp-warning {
+  margin: 4px 0 8px;
+  color: var(--text-strong);
+}
+.mcp-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--down);
+}
+.mcp-error p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+.mcp-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--hover);
+}
+.mcp-warning {
+  margin: 0;
+  font-weight: 600;
+}
+.mcp-copy-row {
+  display: flex;
+  gap: 8px;
+}
+.mcp-token {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-num);
+  font-size: 12px;
+}
+.mcp-snippet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mcp-snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.mcp-pre {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--input-bg);
+  color: var(--text-strong);
+  font-family: var(--font-num);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* ======== Settings > Server > Backups ======== */
 .bak-banner {
   display: flex;

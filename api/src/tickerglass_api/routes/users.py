@@ -28,6 +28,7 @@ from ..accounts import (
 )
 from ..auth import LoginLimiter
 from ..deps import AccountsDep, AdminDep, HubDep, OwnedSessionDep, SettingsDep, UserDep
+from ..mcp import tokens as mcp_tokens
 from ..passwords import MAX_LENGTH, MIN_LENGTH, check_strength, hash_password, verify_password
 from .auth import set_password_session
 
@@ -228,6 +229,8 @@ def reset_password(
             raise HTTPException(400, "not a local account")
         row.password_hash = hash_password(body.new)
         row.password_changed_at = now()
+        # MCP tokens do not outlive the password: revoked in the same transaction.
+        mcp_tokens.revoke_all_for_user(session, row.id)
         try:
             session.commit()
         finally:
@@ -336,6 +339,8 @@ def change_my_password(
             raise HTTPException(422, str(exc)) from exc
         row.password_hash = hash_password(body.new)
         row.password_changed_at = now()
+        # MCP tokens do not outlive the password: revoked in the same transaction.
+        mcp_tokens.revoke_all_for_user(session, row.id)
         try:
             session.commit()
         finally:

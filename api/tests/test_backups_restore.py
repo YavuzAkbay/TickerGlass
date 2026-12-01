@@ -329,10 +329,11 @@ def test_startup_applies_the_restore_then_migrates(
     live = tmp_path / "a0.db"  # where `make_client` puts its first database
     shutil.copyfile(template_db, live)
     marker(live, "live")
-    # A backup from one revision back: no backup_runs table yet.
+    # A backup from two revisions back: no backup_runs and no api_tokens table yet.
     older = tmp_path / "older.db"
     shutil.copyfile(template_db, older)
     con = sqlite3.connect(older)
+    con.execute("DROP TABLE api_tokens")
     con.execute("DROP TABLE backup_runs")
     con.execute("UPDATE alembic_version SET version_num = 'a91c4d7e2b60'")
     con.commit()
@@ -349,8 +350,8 @@ def test_startup_applies_the_restore_then_migrates(
     tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     version = con.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     con.close()
-    assert "backup_runs" in tables  # the migrations ran on the restored file
-    assert version == "b5e2f19c7a31"
+    assert {"backup_runs", "api_tokens"} <= tables  # the migrations ran on the restored file
+    assert version == "d3a8f6b1c492"
     body = client.get("/api/backups").json()
     assert body["pending"] is None
     assert body["lastRestore"]["status"] == "applied" and body["lastRestore"]["source"] == "upload"

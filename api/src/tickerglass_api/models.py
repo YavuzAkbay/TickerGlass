@@ -719,6 +719,24 @@ class JournalScreenshot(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ApiToken(Base):
+    """A bearer token for the MCP endpoint (docs/design/mcp-server.md). Only the SHA-256 hex of
+    the token is stored (`tg_mcp_` + 32 random bytes: the plaintext is shown once, at creation).
+    `revoked_at` is a soft delete; a token is usable until it is revoked or `expires_at`."""
+
+    __tablename__ = "api_tokens"
+
+    owner_id: Mapped[str] = _owner()
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    #: Rewritten at most once a minute per token.
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 #: Top-level user-data models: every ORM statement on them is scoped to a session's owner
 #: (`ownership.py`). Children (`alert_states`, `alert_deliveries`, `screen_states`,
 #: `portfolio_transactions`, `journal_*`) are reached through an owned parent.
@@ -738,6 +756,7 @@ OWNED_MODELS: tuple[type[Base], ...] = (
     Screen,
     Portfolio,
     ScreenerList,
+    ApiToken,
 )
 #: Owned models whose `owner_id` may be NULL: shared rows every user can read (admins write).
 SHARED_OWNED_MODELS: tuple[type[Base], ...] = (ScreenerList,)

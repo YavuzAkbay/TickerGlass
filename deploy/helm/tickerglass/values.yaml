@@ -65,6 +65,10 @@ api:
     # OLLAMA_URL: http://ollama.ollama.svc:11434
     # AI_MODELS: qwen3.5:9b,qwen3.8:27b
     # BACKUP_AT: '03:30'              # in BACKUP_TZ (default UTC)
+    # MCP server for AI clients (docs/mcp.md): off by default; tokens are created in the app.
+    # MCP_ENABLED: 'true'
+    # MCP_RATE_PER_MIN: '120'         # per token, 0 = no limit
+    # MCP_ALLOWED_ORIGINS: https://app.example.com   # browser pages only; CLIs need none
   # Same shape as env, merged over it (use it for your own additions so `env` can stay default).
   extraEnv: {}
   # TRUSTED_PROXIES: the pod network CIDR (or the web pod's address) the API sees as its peer, e.g.

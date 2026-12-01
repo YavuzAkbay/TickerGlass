@@ -5,6 +5,7 @@ import ipaddress
 from collections.abc import Iterator
 
 import pytest
+from mcpkit import mcp_factory, mcp_multi  # noqa: F401
 from multiuser import multi, multi_no_token  # noqa: F401
 from test_alerts import make_client  # noqa: F401
 from test_auth_oidc import idp, make_oidc  # noqa: F401

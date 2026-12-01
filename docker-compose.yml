@@ -128,6 +128,13 @@ services:
       METRICS_ENABLED: ${METRICS_ENABLED:-false}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       METRICS_PUBLIC: ${METRICS_PUBLIC:-false}
+      # MCP server for AI clients such as Claude Code (docs/mcp.md); off unless MCP_ENABLED=true.
+      # Tokens are created in the app, never set here. MCP_RATE_PER_MIN: requests per token per
+      # minute (0 = no limit). MCP_ALLOWED_ORIGINS: comma list of browser origins allowed to call
+      # it (clients that send no Origin header, i.e. everything but a web page, need none).
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_RATE_PER_MIN: ${MCP_RATE_PER_MIN:-120}
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
       # Ask AI about the chart (docs/ai.md); off unless OLLAMA_URL is set. Ollama on this host:
       # http://host.docker.internal:11434 (start it with OLLAMA_HOST=0.0.0.0 on Linux); the
       # bundled `ollama` profile below: http://ollama:11434.

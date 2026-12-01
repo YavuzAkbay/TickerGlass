@@ -53,6 +53,7 @@ from ..services.screener.schemas import (
     StatusResponse,
     StatusRunning,
 )
+from ..settings import Settings
 from ._cache_headers import NO_CACHE, set_no_cache
 
 router = APIRouter(prefix="/screener", tags=["screener"])
@@ -103,9 +104,13 @@ def _screener(request: Request) -> Any:
     return getattr(request.app.state.market_stack, "screener", None)
 
 
-def _fundamentals_available(request: Request) -> bool:
+def fundamentals_available(app: Any) -> bool:
     """Whether the active provider offers the optional `ScreenInfoProvider` capability."""
-    return provider_has_screen_info(request.app.state.runtime.provider.inner)
+    return provider_has_screen_info(app.state.runtime.provider.inner)
+
+
+def _fundamentals_available(request: Request) -> bool:
+    return fundamentals_available(request.app)
 
 
 def _job_target(screener: Any) -> date | None:
@@ -252,13 +257,31 @@ def scan(
 ) -> Response:
     """Run a scan on the stored snapshots. 422 `{detail:{code,message,path}}` for a request
     that does not hold together, 404 for an unknown list or watchlist. ETag-cached."""
-    now = datetime.now(UTC)
-    fundamentals = _fundamentals_available(request)
     try:
-        validate_request(body, fundamentals=fundamentals)  # before any SQL runs
+        etag, payload = scan_payload(request.app, session, settings, body, if_none_match)
     except ScanError as exc:
         raise HTTPException(exc.status, exc.detail()) from None
-    target = _job_target(_screener(request))
+    if payload is None:
+        return _not_modified(etag)
+    return Response(
+        payload, media_type="application/json", headers={"ETag": etag, "Cache-Control": NO_CACHE}
+    )
+
+
+def scan_payload(
+    app: Any,
+    session: Session,
+    settings: Settings,
+    body: ScanRequest,
+    if_none_match: str | None = None,
+) -> tuple[str, bytes | None]:
+    """`(etag, serialized ScanResponse)` of a scan in the session's owner scope; the payload
+    is None when `if_none_match` already names the etag. Raises `ScanError` (422, or 404 for a
+    list or watchlist that does not exist). Shared by `POST /scan` and the MCP tool."""
+    now = datetime.now(UTC)
+    fundamentals = fundamentals_available(app)
+    validate_request(body, fundamentals=fundamentals)  # before any SQL runs
+    target = _job_target(getattr(app.state.market_stack, "screener", None))
     canonical = json.dumps(
         body.model_dump(mode="json", by_alias=True), sort_keys=True, separators=(",", ":")
     )
@@ -267,20 +290,15 @@ def scan(
     key = f"{session_owner(session)}|{version}|{int(fundamentals)}|{target}|{canonical}"
     etag = _etag(hashlib.sha1(key.encode()).hexdigest())
     if _matches(if_none_match, etag):
-        return _not_modified(etag)
+        return etag, None
     payload = _scan_cache.get(etag)
     if payload is None:
-        try:
-            result = run_scan(
-                session, body, settings=settings, now=now, fundamentals=fundamentals, target=target
-            )
-        except ScanError as exc:
-            raise HTTPException(exc.status, exc.detail()) from None
+        result = run_scan(
+            session, body, settings=settings, now=now, fundamentals=fundamentals, target=target
+        )
         payload = result.model_dump_json(by_alias=True).encode()
         _scan_cache.put(etag, payload)
-    return Response(
-        payload, media_type="application/json", headers={"ETag": etag, "Cache-Control": NO_CACHE}
-    )
+    return etag, payload
 
 
 # ------------------------------------------------------------------- status

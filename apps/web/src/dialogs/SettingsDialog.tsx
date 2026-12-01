@@ -7,6 +7,7 @@ import {
   Database,
   Paintbrush,
   PanelTop,
+  Plug,
   Ruler,
   Server,
   Sparkles,
@@ -47,6 +48,7 @@ import { DEFAULT_STATUS_LINE, useChartView, type StatusLineSettings } from '../s
 import { TradingTab } from '../replay/TradingTab';
 import { AccountTab } from '../settings/AccountTab';
 import { AiTab } from '../settings/AiTab';
+import { McpTab } from '../settings/McpTab';
 import { isAdminInfo } from '../auth/access';
 import { ServerTab } from '../settings/ServerTab';
 import { UsersTab } from '../settings/UsersTab';
@@ -71,6 +73,7 @@ type TabId =
   | 'dataSource'
   | 'server'
   | 'ai'
+  | 'mcp'
   | 'account'
   | 'users';
 
@@ -90,6 +93,7 @@ const TABS: {
   { id: 'dataSource', label: 'settings.tab.dataSource', icon: Database },
   { id: 'server', label: 'settings.tab.server', icon: Server },
   { id: 'ai', label: 'settings.tab.ai', icon: Sparkles },
+  { id: 'mcp', label: 'settings.tab.mcp', icon: Plug },
   { id: 'account', label: 'settings.tab.account', icon: UserRound },
   { id: 'users', label: 'settings.tab.users', icon: Users },
 ];
@@ -615,6 +619,8 @@ export default function SettingsDialog({ onClose, arg }: { onClose: () => void; 
     content = <ServerTab />;
   } else if (tab === 'ai') {
     content = <AiTab />;
+  } else if (tab === 'mcp') {
+    content = <McpTab />;
   } else if (tab === 'account') {
     content = <AccountTab />;
   } else if (tab === 'users') {
