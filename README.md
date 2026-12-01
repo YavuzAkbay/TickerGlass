@@ -370,7 +370,8 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [Portfolio](docs/portfolio.md)             | [Caching](docs/caching.md)                 |
 | [Metrics](docs/metrics.md)                 | [Ask AI (local LLM)](docs/ai.md)           |
 | [MCP server (AI clients)](docs/mcp.md)     | [Calendar](docs/calendar.md)               |
-| [Fundamentals](docs/fundamentals.md)       | [Known limitations](docs/LIMITATIONS.md)   |
+| [Fundamentals](docs/fundamentals.md)       | [Options](docs/options.md)                 |
+| [Known limitations](docs/LIMITATIONS.md)   |                                            |
 
 ## Development
 

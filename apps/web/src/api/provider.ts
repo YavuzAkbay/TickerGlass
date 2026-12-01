@@ -23,6 +23,8 @@ export interface Capabilities {
   news: boolean;
   fundamentalsInfo: boolean;
   fundamentalsStatements: boolean;
+  /** Option chains (`GET /options/{symbol}`). */
+  options: boolean;
   streaming: boolean;
   /** Subset of "us", "intl", "fx", "crypto", "index", "futures". */
   markets: string[];
@@ -121,6 +123,7 @@ export const FULL_CAPABILITIES: Capabilities = {
   news: true,
   fundamentalsInfo: true,
   fundamentalsStatements: true,
+  options: true,
   streaming: true,
   markets: ['us', 'intl', 'fx', 'crypto', 'index', 'futures'],
 };

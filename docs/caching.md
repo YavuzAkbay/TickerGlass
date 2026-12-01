@@ -34,7 +34,7 @@ requests to Yahoo.
 
 - **Token bucket.** `UPSTREAM_RATE_PER_MIN` tokens per minute (default 60), at most `UPSTREAM_BURST` saved up
   (default 20). A call costs the number of upstream requests it makes: 1 for bars, symbol info, search and news, 2 for
-  events, 4 for fundamentals, and one per 50 symbols for quotes (`ceil(n / 50)`). A foreground call that has no tokens
+  events and option chains, 4 for fundamentals, and one per 50 symbols for quotes (`ceil(n / 50)`). A foreground call that has no tokens
   waits up to 2 s for them; if they would take longer it fails locally with `429` and a `Retry-After` header, without
   contacting Yahoo.
 - **Background priority.** Refreshes nobody is waiting for (stale-while-revalidate reloads, the live poller's polls) run
@@ -246,6 +246,7 @@ All times are in seconds unless the name says otherwise. The defaults suit a sin
 | `QUOTE_CLOSED_TTL_S`              | `600`      | Quote freshness while the market is closed                                                |
 | `EXTENDED_TTL_S`                  | `60`       | Pre/post-market quotes, and quote freshness during those sessions                         |
 | `EVENTS_TTL_S`                    | `21600`    | Events (dividends, splits, earnings) freshness                                            |
+| `OPTIONS_TTL_S`                   | `120`      | Option chain freshness                                                                    |
 | `FUNDAMENTALS_TTL_S`              | `21600`    | Fundamentals freshness                                                                    |
 | `NEWS_TTL_S`                      | `300`      | News freshness                                                                            |
 | `SEARCH_TTL_S`                    | `86400`    | Symbol search freshness                                                                   |

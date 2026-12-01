@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     #: Pre/post-market quotes, and the quote TTL during those sessions.
     extended_ttl_s: float = 60
     events_ttl_s: float = 6 * 3600
+    #: Option chains (quotes move; Yahoo's are delayed anyway).
+    options_ttl_s: float = 120
     fundamentals_ttl_s: float = 6 * 3600
     #: Fundamentals served without their filing dates (a rate limit hit that request): retry soon.
     fundamentals_partial_ttl_s: float = 300

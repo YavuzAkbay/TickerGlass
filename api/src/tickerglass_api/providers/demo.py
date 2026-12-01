@@ -323,6 +323,65 @@ class DemoProvider:
             )
         return out
 
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        """Synthetic chain: weekly Fridays for a month, then monthlies; a smile around the
+        money whose level and skew follow the symbol's seed. Prices are Black-Scholes."""
+        sym = symbol.upper()
+        spot = self._last(sym).last
+        today = self._clock().astimezone(TZ).date()
+        first = today + timedelta(days=(4 - today.weekday()) % 7 or 7)
+        days = [first + timedelta(days=7 * k) for k in range(4)]
+        days += [first + timedelta(days=30 * k + 7) for k in range(1, 6)]
+        expiries = sorted({d.isoformat() for d in days})
+        chosen = expiry if expiry is not None and expiry in expiries else expiries[0]
+        stamp = chosen.replace("-", "")[2:]
+        years = max((date.fromisoformat(chosen) - today).days, 1) / 365
+        rng = np.random.default_rng(_seed(sym, "options"))
+        base_iv = float(rng.uniform(0.18, 0.45))
+        skew = float(rng.uniform(0.2, 0.6))
+        step = _strike_step(spot)
+        centre = round(spot / step) * step
+        calls: list[dict[str, Any]] = []
+        puts: list[dict[str, Any]] = []
+        for k in range(-12, 13):
+            strike = round(centre + k * step, 2)
+            if strike <= 0:
+                continue
+            moneyness = math.log(strike / spot)
+            iv = (
+                base_iv * (1 + 0.15 / math.sqrt(years * 12))
+                + skew * moneyness**2
+                - 0.25 * moneyness * base_iv
+            )
+            for kind, rows in (("C", calls), ("P", puts)):
+                price = _bs_price(spot, strike, years, iv, call=kind == "C")
+                bid, ask = round(max(price * 0.98, 0.01), 2), round(price * 1.02 + 0.01, 2)
+                rows.append(
+                    {
+                        "contract": f"{sym}{stamp}{kind}{int(strike * 1000):08d}",
+                        "strike": strike,
+                        "last": round(price, 2),
+                        "bid": bid,
+                        "ask": ask,
+                        "change": round(float(rng.normal(0, price * 0.03)), 2),
+                        "volume": int(rng.integers(0, 4000) * math.exp(-abs(moneyness) * 6)),
+                        "openInterest": int(
+                            rng.integers(100, 20000) * math.exp(-abs(moneyness) * 4)
+                        ),
+                        "iv": round(iv, 4),
+                        "itm": strike < spot if kind == "C" else strike > spot,
+                    }
+                )
+        return {
+            "symbol": sym,
+            "currency": "USD",
+            "spot": spot,
+            "expiries": expiries,
+            "expiry": chosen,
+            "calls": calls,
+            "puts": puts,
+        }
+
     def events(self, symbol: str) -> dict[str, Any]:
         symbol = symbol.upper()
         days = [d for d, *_ in self._days(symbol)]
@@ -441,6 +500,27 @@ def _resample(frame: pd.DataFrame, interval: str) -> pd.DataFrame:
 def _quarter_end(y: int, q: int) -> date:
     """Calendar end date of year `y` quarter `q` (1..4)."""
     return (date(y, 3 * q + 1, 1) if q < 4 else date(y + 1, 1, 1)) - timedelta(days=1)
+
+
+def _strike_step(spot: float) -> float:
+    for limit, step in ((25, 0.5), (100, 1.0), (250, 2.5), (1000, 5.0)):
+        if spot < limit:
+            return step
+    return 10.0
+
+
+def _bs_price(spot: float, strike: float, years: float, iv: float, *, call: bool) -> float:
+    """Black-Scholes price at a zero rate and dividend yield."""
+    vol = iv * math.sqrt(years)
+    d1 = (math.log(spot / strike) + 0.5 * vol * vol) / vol
+    d2 = d1 - vol
+
+    def cdf(x: float) -> float:
+        return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+    if call:
+        return spot * cdf(d1) - strike * cdf(d2)
+    return strike * cdf(-d2) - spot * cdf(-d1)
 
 
 def _last_completed_quarter(today: date) -> tuple[int, int]:

@@ -179,6 +179,7 @@ function capabilityChips(c: Capabilities): { label: string; on: boolean }[] {
     { label: 'News', on: c.news },
     { label: 'Fundamentals', on: c.fundamentalsInfo },
     { label: 'Statements', on: c.fundamentalsStatements },
+    { label: 'Options', on: c.options },
     {
       label: c.events.length ? `Events: ${c.events.join(', ')}` : 'Events',
       on: c.events.length > 0,

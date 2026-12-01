@@ -178,6 +178,9 @@ class UnconfiguredProvider:
     def events(self, symbol: str) -> dict[str, Any]:
         raise self._fail()
 
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        raise self._fail()
+
     def news(self, symbol: str, limit: int) -> list[dict[str, Any]]:
         raise self._fail()
 

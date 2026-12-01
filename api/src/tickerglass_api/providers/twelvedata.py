@@ -1014,6 +1014,9 @@ class TwelveDataProvider:
 
     # -- events, fundamentals -----------------------------------------------------------
 
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        raise ProviderUnsupported("options", PROVIDER_NAME)
+
     def events(self, symbol: str) -> dict[str, Any]:
         if not self._profile.events:
             raise ProviderUnsupported("events", PROVIDER_NAME)

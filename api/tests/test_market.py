@@ -41,6 +41,7 @@ class FakeProvider:
     def __init__(self) -> None:
         self.quote_calls: list[list[str]] = []
         self.news_calls = 0
+        self.options_calls: list[tuple[str, str | None]] = []
         self.news_limits: list[int] = []
         self.extended_calls: list[list[str]] = []
         self.news_by_symbol: dict[str, list[dict[str, Any]]] | None = None
@@ -93,6 +94,21 @@ class FakeProvider:
             "dividends": [{"t": 1, "amount": 0.25}],
             "splits": [{"t": 2, "ratio": 4.0}],
             "earnings": [{"t": 3, "epsEstimate": 1.0, "epsActual": None, "surprisePercent": None}],
+        }
+
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        if symbol not in KNOWN:
+            raise SymbolNotFound(symbol)
+        self.options_calls.append((symbol, expiry))
+        chosen = expiry if expiry in ("2099-01-16", "2099-02-20") else "2099-01-16"
+        row = {"bid": 1.0, "ask": 1.2, "iv": 0.3, "volume": 10, "openInterest": 100}
+        return {
+            "symbol": symbol,
+            "spot": 100.0,
+            "expiries": ["2099-01-16", "2099-02-20"],
+            "expiry": chosen,
+            "calls": [{"strike": 100.0, **row}],
+            "puts": [{"strike": 100.0, **row}],
         }
 
     def news(self, symbol: str, limit: int) -> list[dict[str, Any]]:
@@ -227,6 +243,24 @@ def test_path_symbols_are_stripped_and_validated(client: TestClient, route: str)
         assert client.get(url + bad).status_code == 422, (route, bad)
     # BTC/USD style symbols stay valid for the query-string routes.
     assert client.get("/api/bars", params={"symbol": "BTC/USD"}).status_code != 422
+
+
+def test_options_chain_summary_and_cache(client: TestClient, fake: FakeProvider) -> None:
+    res = client.get("/api/options/aapl")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["expiry"] == "2099-01-16" and body["expiries"] == ["2099-01-16", "2099-02-20"]
+    assert body["summary"]["atmStrike"] == 100.0 and body["summary"]["atmIv"] == 0.3
+    assert body["summary"]["putCallVolume"] == 1.0
+    client.get("/api/options/AAPL")
+    assert fake.options_calls == [("AAPL", None)]  # second answer from the cache
+    other = client.get("/api/options/AAPL", params={"expiry": "2099-02-20"}).json()
+    assert other["expiry"] == "2099-02-20" and len(fake.options_calls) == 2
+
+
+def test_options_validation_and_404(client: TestClient) -> None:
+    assert client.get("/api/options/NOPE").status_code == 404
+    assert client.get("/api/options/AAPL", params={"expiry": "soon"}).status_code == 422
 
 
 def test_events_404(client: TestClient) -> None:

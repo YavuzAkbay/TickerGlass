@@ -127,10 +127,14 @@ period end) and Peers tabs, plus `GET /api/peers/{symbol}` over the screener's s
 market cap ([fundamentals.md](../fundamentals.md)). Peers are limited to symbols the screener
 tracks.
 
-### B4 Options chain and IV — `todo` (v2 4.4)
+### B4 Options chain and IV — `done` (v2 4.4)
 
 Chain by expiry, IV smile, put/call ratio, expected-move band on the chart. Yahoo provider first.
 Later: a saved options strategy builder (TradingView limits these to 3–25).
+
+Shipped: `options` provider capability (Yahoo, demo), `GET /api/options/{symbol}` with ATM IV,
+expected move and put/call summary, navigator Options section (chain, IV smile) and an
+expected-move band on the chart ([options.md](../options.md)). Not done: strategy builder.
 
 ---
 

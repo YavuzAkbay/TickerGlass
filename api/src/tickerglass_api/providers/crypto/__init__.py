@@ -505,6 +505,9 @@ class CryptoProvider:
     def events(self, symbol: str) -> dict[str, Any]:
         raise ProviderUnsupported("events", PROVIDER_NAME)
 
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        raise ProviderUnsupported("options", PROVIDER_NAME)
+
     def news(self, symbol: str, limit: int) -> list[dict[str, Any]]:
         raise ProviderUnsupported("news", PROVIDER_NAME)
 

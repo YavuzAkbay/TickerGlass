@@ -445,6 +445,32 @@ class YahooProvider:
             "earnings": _earnings(earnings),
         }
 
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        """Expiry list plus the chain of `expiry` (the nearest when None or not listed)."""
+
+        def fetch() -> tuple[list[str], str | None, Any]:
+            t = yf.Ticker(symbol)
+            expiries = [str(e) for e in (t.options or ())]
+            if not expiries:
+                return expiries, None, None
+            chosen = expiry if expiry in expiries else expiries[0]
+            return expiries, chosen, t.option_chain(chosen)
+
+        expiries, chosen, chain = self._call(fetch, cost=2)
+        if chosen is None or chain is None:
+            self._ensure_reachable()
+            raise SymbolNotFound(symbol)
+        underlying = getattr(chain, "underlying", None) or {}
+        return {
+            "symbol": symbol.upper(),
+            "currency": underlying.get("currency"),
+            "spot": _num(underlying.get("regularMarketPrice")),
+            "expiries": expiries,
+            "expiry": chosen,
+            "calls": _contracts(chain.calls),
+            "puts": _contracts(chain.puts),
+        }
+
     def news(self, symbol: str, limit: int) -> list[dict[str, Any]]:
         def fetch() -> list[dict[str, Any]]:
             items: list[dict[str, Any]] = []
@@ -741,6 +767,34 @@ def _unix(ts: Any) -> int:
     if t.tzinfo is None:
         t = t.tz_localize("UTC")
     return int(t.timestamp())
+
+
+def _contracts(df: pd.DataFrame | None) -> list[dict[str, Any]]:
+    """`OptionContract` rows of a yfinance chain frame, by strike."""
+    if df is None or df.empty:
+        return []
+    out: list[dict[str, Any]] = []
+    for _, row in df.iterrows():
+        strike = _num(row.get("strike"))
+        if strike is None:
+            continue
+        volume, interest = _num(row.get("volume")), _num(row.get("openInterest"))
+        out.append(
+            {
+                "contract": str(row.get("contractSymbol") or ""),
+                "strike": strike,
+                "last": _num(row.get("lastPrice")),
+                "bid": _num(row.get("bid")),
+                "ask": _num(row.get("ask")),
+                "change": _num(row.get("change")),
+                "volume": int(volume) if volume is not None else None,
+                "openInterest": int(interest) if interest is not None else None,
+                "iv": _num(row.get("impliedVolatility")),
+                "itm": bool(row.get("inTheMoney")),
+            }
+        )
+    out.sort(key=lambda c: c["strike"])
+    return out
 
 
 def _earnings(df: pd.DataFrame | None) -> list[dict[str, Any]]:

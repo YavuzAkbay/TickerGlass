@@ -12,6 +12,7 @@ from ..providers.base import FILINGS_UNAVAILABLE, MarketDataProvider, PartialQuo
 from ..settings import Settings
 from .bars import SessionLookup
 from .cache import BatchResult, SmartCache
+from .options import summarize
 from .sessions import METADATA_MAX_AGE, TradingHours
 from .stats import CacheStats
 
@@ -136,6 +137,7 @@ class MarketService:
             "extended", s.extended_ttl_s, negative_ttl=s.quote_negative_ttl_s
         )
         self._events: SmartCache[str, Row] = cache("events", s.events_ttl_s)
+        self._options: SmartCache[str, Row] = cache("options", s.options_ttl_s)
         self._news: SmartCache[str, _News] = cache("news", s.news_ttl_s)
         self._fundamentals_ttl = s.fundamentals_ttl_s
         self._fundamentals_partial_ttl = s.fundamentals_partial_ttl_s
@@ -148,7 +150,14 @@ class MarketService:
         fundamentals); returns the number dropped. The bars DB is not touched."""
         return sum(
             c.clear()
-            for c in (self._quotes, self._extended, self._events, self._news, self._fundamentals)
+            for c in (
+                self._quotes,
+                self._extended,
+                self._events,
+                self._options,
+                self._news,
+                self._fundamentals,
+            )
         )
 
     def quotes(
@@ -245,6 +254,16 @@ class MarketService:
     def events(self, symbol: str) -> Row:
         sym = symbol.upper()
         return self._events.get(sym, lambda: self._provider.events(sym))
+
+    def options(self, symbol: str, expiry: str | None) -> Row:
+        """Option chain of `expiry` (None: the nearest) with its `summary`."""
+        sym = symbol.upper()
+
+        def load() -> Row:
+            chain = self._provider.options(sym, expiry)
+            return {**chain, "summary": summarize(chain, datetime.now(UTC))}
+
+        return self._options.get(f"{sym}|{expiry or ''}", load)
 
     def news(self, symbol: str, limit: int) -> list[Row]:
         """Newest `limit` items. One fetch of at least `news_fetch_limit` items per symbol

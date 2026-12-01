@@ -104,6 +104,8 @@ class Capabilities:
     #: Has a live streaming source (`registry.ProviderSpec.make_live`).
     streaming: bool
     markets: frozenset[str]
+    #: `options(symbol, expiry)` serves option chains (Yahoo, demo).
+    options: bool = False
 
     @classmethod
     def full(cls) -> "Capabilities":
@@ -119,6 +121,7 @@ class Capabilities:
             fundamentals_statements=True,
             streaming=True,
             markets=MARKETS,
+            options=True,
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -134,6 +137,7 @@ class Capabilities:
             "fundamentalsStatements": self.fundamentals_statements,
             "streaming": self.streaming,
             "markets": sorted(self.markets),
+            "options": self.options,
         }
 
 
@@ -165,6 +169,8 @@ class CostModel:
     quote_per_request: int = 1
     quote_per_symbol: int = 0
     events: int = 2
+    #: Yahoo: the expiry list plus one chain.
+    options: int = 2
     news: int = 1
     #: Yahoo: summary info plus six statements, one request each.
     fundamentals: int = 7
@@ -441,6 +447,11 @@ class MarketDataProvider(Protocol):
         """Dividends, splits and earnings for a symbol (times are unix seconds UTC)."""
         ...
 
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        """Option chain of `expiry` (ISO date; None: the nearest) as an `OptionsChain`.
+        Raises `SymbolNotFound` for a symbol without listed options."""
+        ...
+
     def news(self, symbol: str, limit: int) -> list[dict[str, Any]]: ...
 
     def fundamentals(self, symbol: str) -> dict[str, Any]: ...
@@ -521,6 +532,32 @@ class Events(TypedDict, total=False):
     splits: list[dict[str, Any]]
     #: Items `{"t", "epsEstimate", "epsActual", "surprisePercent"}`.
     earnings: list[dict[str, Any]]
+
+
+class OptionContract(TypedDict, total=False):
+    contract: str
+    strike: float
+    last: float | None
+    bid: float | None
+    ask: float | None
+    change: float | None
+    volume: int | None
+    openInterest: int | None
+    #: Implied volatility as a fraction (0.25 = 25 %).
+    iv: float | None
+    itm: bool
+
+
+class OptionsChain(TypedDict, total=False):
+    symbol: str
+    currency: str | None
+    #: Underlying price the provider reports with the chain.
+    spot: float | None
+    #: ISO dates of every listed expiry, and the one `calls` / `puts` belong to.
+    expiries: list[str]
+    expiry: str
+    calls: list[OptionContract]
+    puts: list[OptionContract]
 
 
 class NewsItem(TypedDict, total=False):

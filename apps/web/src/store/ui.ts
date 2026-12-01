@@ -15,6 +15,8 @@ export const NAV_SECTIONS = [
   'calendar',
   /** Financial statements, valuation history and peers of the chart symbol. */
   'fundamentals',
+  /** Option chain and implied volatility of the chart symbol. */
+  'options',
   'notes',
   'objectTree',
   'dataWindow',

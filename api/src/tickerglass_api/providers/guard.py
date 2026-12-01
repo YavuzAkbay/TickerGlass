@@ -737,6 +737,13 @@ class GuardedProvider:
             "events", symbol, self._costs.events, lambda: self._inner.events(symbol)
         )
 
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        if not self._caps.options:
+            raise ProviderUnsupported("options")
+        return self._run_for(
+            "options", symbol, self._costs.options, lambda: self._inner.options(symbol, expiry)
+        )
+
     def news(self, symbol: str, limit: int) -> list[dict[str, Any]]:
         if not self._caps.news:
             raise ProviderUnsupported("news")

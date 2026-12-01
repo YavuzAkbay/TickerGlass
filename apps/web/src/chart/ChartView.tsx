@@ -11,6 +11,7 @@ import { PRIMARY_CHART_ID, createChartSession, type ChartSession } from './sessi
 import { getCapabilities, useCapabilities } from '../api/provider';
 import { attachAlerts } from '../alerts/attach';
 import { attachEvents } from '../events/attach';
+import { attachOptions } from '../options/attach';
 import { attachCompares } from '../compare/attach';
 import { CompareLegends } from '../compare/Legend';
 import { attachDrawings } from '../drawings/attach';
@@ -130,6 +131,7 @@ export function ChartView({ id }: { id: string }) {
       attachCompares(s, feed),
       attachAlerts(s),
       attachEvents(s),
+      attachOptions(s),
       attachReplay(s),
       attachBacktest(s),
       attachAi(s),

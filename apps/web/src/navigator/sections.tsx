@@ -11,6 +11,7 @@ import {
   NotebookPen,
   Sparkles,
   Rows3,
+  Sigma,
   TableProperties,
 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
@@ -19,6 +20,7 @@ import { StrategyPanel } from '../backtest/StrategyPanel';
 import { CalendarPanel } from '../calendar/CalendarPanel';
 import { FundamentalsPanel } from '../fundamentals/FundamentalsPanel';
 import type { MessageKey } from '../i18n';
+import { OptionsPanel } from '../options/OptionsPanel';
 import { PortfolioPanel } from '../portfolio/PortfolioPanel';
 import { ReplayTrading } from '../replay/ReplayTrading';
 import { Alerts } from '../sidebar/panels/Alerts';
@@ -55,6 +57,7 @@ export const SECTIONS: SectionDef[] = [
     icon: Landmark,
     render: () => <FundamentalsPanel />,
   },
+  { id: 'options', title: 'nav.options', icon: Sigma, render: () => <OptionsPanel /> },
   { id: 'notes', title: 'nav.notes', icon: NotebookPen, render: () => <Notes /> },
   { id: 'objectTree', title: 'nav.objectTree', icon: ListTree, render: () => <ObjectTree /> },
   {

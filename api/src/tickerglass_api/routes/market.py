@@ -18,6 +18,7 @@ MAX_QUOTE_SYMBOLS = 100
 MAX_NEWS_SYMBOLS = 10
 SLOW_MAX_AGE_S = 600  # fundamentals, events
 NEWS_MAX_AGE_S = 120
+OPTIONS_MAX_AGE_S = 60
 
 
 @router.get("/quotes")
@@ -79,6 +80,24 @@ def events(
     with guard.priority(_screen_priority(priority)):
         out = market.events(symbol)
     set_max_age(response, SLOW_MAX_AGE_S)
+    return out
+
+
+@router.get("/options/{symbol}")
+def options(
+    response: Response,
+    market: MarketServiceDep,
+    guard: UpstreamGuardDep,
+    priority: PriorityDep,
+    symbol: SymbolParam,
+    expiry: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}-\d{2}$")] = None,
+) -> dict[str, Any]:
+    """Option chain of one expiry (the nearest when `expiry` is absent or not listed) with the
+    list of every expiry and a `summary` (ATM IV, expected move, put/call ratios). 501 when the
+    provider has no options, 404 for a symbol without listed options."""
+    with guard.priority(_screen_priority(priority)):
+        out = market.options(symbol, expiry)
+    set_max_age(response, OPTIONS_MAX_AGE_S)
     return out
 
 
