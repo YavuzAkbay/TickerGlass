@@ -35,7 +35,13 @@ BASIC_TOOLS = frozenset(
         "clear_ai_drawings",
     }
 )
-STANDARD_TOOLS = BASIC_TOOLS | {"search_indicators", "draw", "screener_fields", "screener_scan"}
+STANDARD_TOOLS = BASIC_TOOLS | {
+    "search_indicators",
+    "draw",
+    "screener_fields",
+    "screener_scan",
+    "propose_alert",
+}
 FULL_TOOLS = STANDARD_TOOLS | {
     "list_drawings",
     "update_drawing",

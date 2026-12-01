@@ -37,6 +37,8 @@ import {
 } from './catalog';
 import { fundamentalsReport } from './fundamentals';
 import { FULL_SCHEMAS } from './fullSchemas';
+import { ALERT_SCHEMAS } from './alertSchemas';
+import { proposeAlertTool } from './alertTools';
 import { SCREENER_SCHEMAS } from './screenerSchemas';
 import { screenerFieldsTool, screenerScanTool } from './screenerTools';
 import { runFullTool } from './fullTools';
@@ -165,6 +167,7 @@ export const READ_ONLY_TOOLS = new Set([
   'get_news',
   'screener_fields',
   'screener_scan',
+  'propose_alert',
 ]);
 
 const TIER_RANK: Record<AiTier, number> = { basic: 0, standard: 1, full: 2 };
@@ -182,6 +185,7 @@ const MIN_TIER: Record<string, AiTier> = {
   get_news: 'full',
   screener_fields: 'standard',
   screener_scan: 'standard',
+  propose_alert: 'standard',
 };
 
 /** Tool rounds per question before the loop gives up. */
@@ -450,6 +454,7 @@ export const TOOL_SCHEMAS: ToolSchema[] = [
   },
   ...FULL_SCHEMAS.filter((t) => t.function.name !== 'get_fundamentals'),
   ...SCREENER_SCHEMAS,
+  ...ALERT_SCHEMAS,
 ];
 
 // ------------------------------------------------------------ helpers
@@ -1112,6 +1117,8 @@ async function runToolUnchecked(
         return await screenerFieldsTool(args);
       case 'screener_scan':
         return await screenerScanTool(args);
+      case 'propose_alert':
+        return proposeAlertTool(args);
       default:
         return fail(`unknown tool "${call.name}"`);
     }

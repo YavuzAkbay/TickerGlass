@@ -1,5 +1,6 @@
 /** Opens the alert dialog (docs/alerts.md §5.2, slice E "Exposes"). */
 import { useUiStore } from '../../store/ui';
+import type { FormState } from './form';
 
 /** Arguments of `alert.create` for a new alert. */
 export interface CreateArgs {
@@ -16,12 +17,17 @@ export const CREATE_OPS = ['crossing', 'crossingUp', 'crossingDown', 'greater', 
 export type CreateOp = (typeof CREATE_OPS)[number];
 
 /** What opens the dialog: a new alert from an entry point, a copy, or an edit. */
-export type AlertDialogArgs = CreateArgs | { cloneOf: string } | { editId: string };
+/** A new alert with every field filled in (a proposal from Ask AI); the user reviews and saves it. */
+export type PrefillArgs = { prefill: FormState };
+
+export type AlertDialogArgs = CreateArgs | { cloneOf: string } | { editId: string } | PrefillArgs;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 export const isCloneArgs = (a: unknown): a is { cloneOf: string } =>
   isObj(a) && typeof a['cloneOf'] === 'string';
+export const isPrefillArgs = (a: unknown): a is PrefillArgs =>
+  isObj(a) && isObj(a['prefill']) && typeof a['prefill']['symbol'] === 'string';
 export const isEditArgs = (a: unknown): a is { editId: string } =>
   isObj(a) && typeof a['editId'] === 'string';
 

@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ArrowUpRight,
   BarChart3,
+  BellRing,
   CircleAlert,
   Gauge,
   Image as ImageIcon,
@@ -21,6 +22,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { openAlertDialog } from '../alerts/dialog/open';
+import type { FormState } from '../alerts/dialog/form';
 import { useScreenerPrefs } from '../screener/screenerPrefs';
 import type { ScreenSpec } from '../screener/server/types';
 import { getActiveSession, useChartStore } from '../store/chart';
@@ -45,6 +48,7 @@ const SUGGESTIONS: { text: string; icon: LucideIcon }[] = [
   { text: 'Find the latest RSI divergence and draw it.', icon: Activity },
   { text: 'What happened in this range, and how unusual was it?', icon: ScanSearch },
   { text: 'What do the indicators on the chart say right now?', icon: Gauge },
+  { text: 'Suggest a few alerts for this chart.', icon: BellRing },
 ];
 
 /** "12 Mar – 4 Apr · 18 bars" for a selected range on the active chart. */
@@ -106,6 +110,20 @@ function OpenInScreener({ spec }: { spec: ScreenSpec }) {
   );
 }
 
+/** Open the alert dialog with the proposal filled in; nothing is saved until the user saves. */
+function ReviewAlert({ form }: { form: FormState }) {
+  return (
+    <button
+      type="button"
+      className="ai-open-screen"
+      onClick={() => openAlertDialog({ prefill: form })}
+    >
+      Review alert
+      <ArrowUpRight size={11} />
+    </button>
+  );
+}
+
 function Message({ m, chartId }: { m: UiMessage; chartId: string | null }) {
   if (m.role === 'tool') {
     return (
@@ -113,6 +131,7 @@ function Message({ m, chartId }: { m: UiMessage; chartId: string | null }) {
         {m.ok === false ? <CircleAlert size={12} /> : <Wand2 size={12} />}
         <span>{m.text}</span>
         {m.screenerSpec && <OpenInScreener spec={m.screenerSpec} />}
+        {m.alertForm && <ReviewAlert form={m.alertForm} />}
       </div>
     );
   }

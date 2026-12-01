@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isObj } from '../persist/net';
 import { getAiStatus, type AiStatus } from './api';
+import type { FormState } from '../alerts/dialog/form';
 import type { ScreenSpec } from '../screener/server/types';
 import type { AiChanges, ToolCall } from './tools';
 
@@ -146,6 +147,8 @@ export interface UiMessage {
   ok?: boolean;
   /** Tool: the screen a screener tool ran (the chip offers "Open in screener"). */
   screenerSpec?: ScreenSpec;
+  /** Tool: the alert `propose_alert` built (the chip offers "Review alert"). */
+  alertForm?: FormState;
   /** Last assistant message of a question that changed the chart: what to undo. */
   changes?: AiChanges;
   changesUndone?: boolean;

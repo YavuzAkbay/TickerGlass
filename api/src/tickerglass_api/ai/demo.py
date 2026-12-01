@@ -90,7 +90,11 @@ class DemoBackend:
     ) -> _DemoChat:
         if tools:
             names = {t.get("function", {}).get("name") for t in tools}
-            scripted = _tool_script(messages, names) or _screener_script(messages, names)
+            scripted = (
+                _tool_script(messages, names)
+                or _screener_script(messages, names)
+                or _alert_script(messages, names)
+            )
             if scripted is not None:
                 text, calls = scripted
                 return _DemoChat(text, self._delay_s, calls)
@@ -164,6 +168,42 @@ def _screener_script(
         return (
             f"**Demo reply**: ran a demo screen (stocks with RSI(14) below 40): {total} matches. "
             "A real model would explain the rules and the matches here.",
+            [],
+        )
+    return None
+
+
+def _alert_script(
+    messages: list[dict[str, Any]], names: set[Any]
+) -> tuple[str, list[dict[str, Any]]] | None:
+    """Questions that ask for an alert: one propose_alert (RSI 14 crossing down through 30),
+    then a summary of what the tool answered. None = no script."""
+    if "propose_alert" not in names:
+        return None
+    convo = [m for m in messages if m["role"] != "system"]
+    last = convo[-1] if convo else None
+    if last is None:
+        return None
+    if last["role"] == "user":
+        if "alert" not in last["content"].lower():
+            return None
+        args = {
+            "left": {"type": "indicator", "indicator": "rsi", "inputs": {"length": 14}},
+            "op": "crossingDown",
+            "right": 30,
+        }
+        return "", [{"name": "propose_alert", "arguments": args}]
+    if last["role"] == "tool" and last.get("tool_name") == "propose_alert":
+        try:
+            data = json.loads(last["content"])
+        except ValueError:
+            data = {}
+        if isinstance(data, dict) and "error" in data:
+            return f"**Demo reply**: the alert was rejected: {data['error']}", []
+        name = data.get("name") if isinstance(data, dict) else None
+        return (
+            f"**Demo reply**: proposed the alert '{name}'. Use Review alert to open it in the "
+            "alert dialog. A real model would explain it here.",
             [],
         )
     return None

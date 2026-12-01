@@ -286,7 +286,12 @@ export default function AlertDialog({ onClose, arg }: { onClose: () => void; arg
   /** The symbol is fixed when an entry point supplied it, and for edits and clones. */
   const symbolFixed = useMemo(() => {
     const a = args as Record<string, unknown>;
-    return 'cloneOf' in a || 'editId' in a || !!(a['symbol'] || a['drawingId'] || a['indicatorId']);
+    return (
+      'cloneOf' in a ||
+      'editId' in a ||
+      'prefill' in a ||
+      !!(a['symbol'] || a['drawingId'] || a['indicatorId'])
+    );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!form) {

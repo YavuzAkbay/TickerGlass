@@ -11,7 +11,13 @@ import {
   type FormState,
   type TargetForm,
 } from './form';
-import { isCloneArgs, isEditArgs, type AlertDialogArgs, type CreateArgs } from './open';
+import {
+  isCloneArgs,
+  isEditArgs,
+  isPrefillArgs,
+  type AlertDialogArgs,
+  type CreateArgs,
+} from './open';
 import {
   drawingOperand,
   firstOutputId,
@@ -44,6 +50,9 @@ function base(ctx: AlertContext, symbol: string): FormState {
     status: 'active',
   };
 }
+
+/** The plain defaults for `symbol` (used by entry points and the AI's alert proposals). */
+export const baseForm = base;
 
 const valueTarget = (n: number | undefined, decimals: number): TargetForm => ({
   kind: 'value',
@@ -131,6 +140,7 @@ export function initialForm(
     const a = find(args.editId);
     return a ? alertToForm(a) : null;
   }
+  if (isPrefillArgs(args)) return { ...args.prefill, notify: { ...args.prefill.notify } };
   if (isCloneArgs(args)) {
     const a = find(args.cloneOf);
     return a ? cloneForm(a) : null;

@@ -45,7 +45,7 @@ stocks with RSI under 30 and price above the 200-day average") into a screener r
   follow-up explanation.
 - Tests: schema validation, refusal of invalid output, golden prompts with the demo AI provider.
 
-### A2 AI alert generation — `todo`
+### A2 AI alert generation — `done` 2026-12-01 (design: [ai-alerts.md](ai-alerts.md); guide: [ai.md](../ai.md#alerts-from-a-sentence))
 
 "AI alert generations" (50–500/day) on TradingView. Ask AI turns a sentence into an alert
 ("tell me when AAPL crosses above its 50-day average on the daily").

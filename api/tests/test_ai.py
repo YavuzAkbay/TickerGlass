@@ -611,10 +611,12 @@ def test_route_enforces_tier_tools(tmp_path: Path, ollama: FakeOllama) -> None:
 def test_screener_tools_are_standard_and_up(tmp_path: Path) -> None:
     from tickerglass_api.ai.tiers import BASIC_TOOLS, FULL_TOOLS, STANDARD_TOOLS
 
-    for name in ("screener_fields", "screener_scan"):
+    for name in ("screener_fields", "screener_scan", "propose_alert"):
         assert name not in BASIC_TOOLS
         assert name in STANDARD_TOOLS and name in FULL_TOOLS
     assert "screener_scan" in system_prompt(True, "standard")
+    assert "propose_alert" in system_prompt(True, "standard")
+    assert "propose_alert" not in system_prompt(True, "basic")
     assert "screener_scan" not in system_prompt(True, "basic")
     with make(tmp_path, ai_provider="demo") as c:
         q = {"role": "user", "content": "find cheap stocks"}
@@ -765,3 +767,22 @@ def test_demo_screener_script() -> None:
     assert "12 matches" in final and none == []
     failed = [*user, {"role": "tool", "tool_name": "screener_scan", "content": '{"error": "x"}'}]
     assert "could not run" in (_screener_script(failed, names) or ("", []))[0]
+
+
+def test_demo_alert_script() -> None:
+    from tickerglass_api.ai.demo import _alert_script
+
+    names = {"propose_alert"}
+    user = [{"role": "user", "content": "Alert me when RSI drops under 30"}]
+    text, calls = _alert_script(user, names) or ("", [])
+    assert text == "" and calls[0]["name"] == "propose_alert"
+    assert calls[0]["arguments"]["op"] == "crossingDown"
+    assert _alert_script([{"role": "user", "content": "hello"}], names) is None
+    assert _alert_script(user, {"draw"}) is None
+    done = [
+        *user,
+        {"role": "tool", "tool_name": "propose_alert", "content": '{"name": "AAPL RSI"}'},
+    ]
+    assert "AAPL RSI" in (_alert_script(done, names) or ("", []))[0]
+    failed = [*user, {"role": "tool", "tool_name": "propose_alert", "content": '{"error": "x"}'}]
+    assert "rejected" in (_alert_script(failed, names) or ("", []))[0]

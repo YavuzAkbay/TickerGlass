@@ -235,6 +235,29 @@ screen in words and says how many symbols matched.
 
 Basic models do not get these tools: the field list is too long for them.
 
+## Alerts from a sentence
+
+Standard and Full models can propose alerts. Ask _"tell me when AAPL crosses above its 50-day
+average on the daily"_, _"alert me if RSI falls below 30 on the 1-hour chart"_ or **Suggest a few
+alerts for this chart**. The model calls `propose_alert`; each proposal shows under the answer as
+**Review alert**.
+
+- **Nothing is created for you.** The button opens the normal alert dialog with the proposal
+  filled in. You check it, choose delivery channels and expiry, and press save, exactly as for an
+  alert you made yourself.
+- **Same checks as the dialog.** A proposal is validated the way the server validates a saved
+  alert; a problem is sent back to the model so it can fix it and try again.
+- **What it can express.** Price crossing a level or an indicator, an indicator crossing a level
+  or another indicator, moves of N or N% over some bars, and entering or leaving a price channel.
+  Indicators need not be on the chart, but they work on the chart's own symbol only (other symbols
+  get price alerts). Repainting indicators and your scripts are not offered. Alerts on drawings
+  are made in the alert dialog.
+- **Numbers come from you.** The model uses your levels, or levels it found (support/resistance)
+  or indicators you named; it does not choose targets or entries. An alert only notifies you; it
+  is not a recommendation.
+
+Basic models do not get this tool.
+
 ## Model tiers
 
 Small models follow a strict script and a few tools well, and get lost with more. Large and cloud

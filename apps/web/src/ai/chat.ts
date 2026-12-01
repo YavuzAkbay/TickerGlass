@@ -306,6 +306,7 @@ export async function ask(question: string, opts: AskOptions): Promise<void> {
             toolName: call.name,
             ok: r.ok,
             ...('screenerSpec' in r && r.screenerSpec ? { screenerSpec: r.screenerSpec } : {}),
+            ...('alertForm' in r && r.alertForm ? { alertForm: r.alertForm } : {}),
           });
         }
       }
