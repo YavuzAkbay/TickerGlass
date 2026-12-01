@@ -43,20 +43,20 @@ TickerGlass gives you those features as free, open-source software that you run 
 
 ### Features that are usually paid add-ons
 
-| Capability                                                                 | Typical hosted charting platform | TickerGlass |
-| -------------------------------------------------------------------------- | :------------------------------: | :---------: |
-| Several charts per layout (up to 16, synced)                               |            Paid tiers            |     ✅      |
-| Server-side alerts that fire with the browser closed                       |       Limited count / paid       |     ✅      |
-| Alert delivery to Telegram, email, ntfy, Gotify, Apprise, webhooks         |           Some or none           |     ✅      |
-| Market screener with heatmap, saved screens and screen alerts              |            Often paid            |     ✅      |
-| No-code strategy tester with a full performance report                     |            Often paid            |     ✅      |
-| Intraday bar-by-bar market replay with paper trading                       |            Often paid            |     ✅      |
-| Portfolio tracker with broker CSV import and a trade journal               |     Separate product / paid      |     ✅      |
-| Custom indicators in JavaScript                                            |   Proprietary script language    |     ✅      |
-| AI analyst for charts and fundamentals, local (Ollama) or your own API key |         Cloud AI or none         |     ✅      |
-| Unlimited indicators per chart                                             |       Capped on free plans       |     ✅      |
-| Data stored on hardware you control, full backup download                  |                ❌                |     ✅      |
-| No ads, no tracking                                                        |          Varies by plan          |     ✅      |
+| Capability                                                                            | Typical hosted charting platform | TickerGlass |
+| ------------------------------------------------------------------------------------- | :------------------------------: | :---------: |
+| Several charts per layout (up to 16, synced)                                          |            Paid tiers            |     ✅      |
+| Server-side alerts that fire with the browser closed                                  |       Limited count / paid       |     ✅      |
+| Alert delivery to Telegram, email, ntfy, Gotify, Apprise, Slack, Mattermost, webhooks |           Some or none           |     ✅      |
+| Market screener with heatmap, saved screens and screen alerts                         |            Often paid            |     ✅      |
+| No-code strategy tester with a full performance report                                |            Often paid            |     ✅      |
+| Intraday bar-by-bar market replay with paper trading                                  |            Often paid            |     ✅      |
+| Portfolio tracker with broker CSV import and a trade journal                          |     Separate product / paid      |     ✅      |
+| Custom indicators in JavaScript                                                       |   Proprietary script language    |     ✅      |
+| AI analyst for charts and fundamentals, local (Ollama) or your own API key            |         Cloud AI or none         |     ✅      |
+| Unlimited indicators per chart                                                        |       Capped on free plans       |     ✅      |
+| Data stored on hardware you control, full backup download                             |                ❌                |     ✅      |
+| No ads, no tracking                                                                   |          Varies by plan          |     ✅      |
 
 <sub>The comparison describes common patterns in hosted charting services in general, not any specific product.</sub>
 
@@ -335,7 +335,7 @@ Everything else, from Docker networking to every setting, is in the
 
 ## Alert notifications
 
-Alerts are evaluated by the `alerts` service and keep running while the browser is closed. In-app, sound and browser notifications need no external service. Telegram, email, ntfy, Gotify, Apprise and webhooks are optional and need credentials or endpoints that you put in `.env`. Keep that file private and don't commit secrets. Setup details are in [the alerts guide](docs/alerts.md#4-notification-delivery).
+Alerts are evaluated by the `alerts` service and keep running while the browser is closed. In-app, sound and browser notifications need no external service. Telegram, email, ntfy, Gotify, Apprise, Slack, Mattermost and webhooks are optional and need credentials or endpoints that you put in `.env`. Keep that file private and don't commit secrets. Setup details are in [the alerts guide](docs/alerts.md#4-notification-delivery).
 
 ## Configuration
 

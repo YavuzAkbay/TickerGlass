@@ -115,15 +115,18 @@ describe('validateAlert', () => {
       ntfy: false,
       gotify: false,
       apprise: false,
+      slack: false,
+      mattermost: false,
     });
     expect('id' in r.alert).toBe(false);
   });
 
-  it('accepts the ntfy, gotify and apprise notify flags', () => {
-    const r = validateAlert({ ...base(), notify: { ntfy: true, gotify: true, apprise: true } });
+  it('accepts the ntfy, gotify, apprise, slack and mattermost notify flags', () => {
+    const flags = { ntfy: true, gotify: true, apprise: true, slack: true, mattermost: true };
+    const r = validateAlert({ ...base(), notify: flags });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.alert.notify).toMatchObject({ ntfy: true, gotify: true, apprise: true });
+    expect(r.alert.notify).toMatchObject(flags);
     const bad = validateAlert({ ...base(), notify: { ntfy: 'yes' } });
     expect(bad.ok).toBe(false);
   });

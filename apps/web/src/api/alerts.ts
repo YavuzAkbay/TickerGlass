@@ -35,6 +35,8 @@ export interface AlertChannels {
   ntfy: { configured: boolean; url: string | null };
   gotify: { configured: boolean; url: string | null };
   apprise: { configured: boolean; url: string | null };
+  slack: { configured: boolean; url: string | null };
+  mattermost: { configured: boolean; url: string | null };
 }
 
 /** `GET /alerts/service`: `{online:false}` before any heartbeat. */

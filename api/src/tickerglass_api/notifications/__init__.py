@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from ..settings import Settings
 
-CHANNELS = ("webhook", "telegram", "email", "ntfy", "gotify", "apprise")
+CHANNELS = ("webhook", "telegram", "email", "ntfy", "gotify", "apprise", "slack", "mattermost")
 
 
 class DeliveryError(Exception):
@@ -56,6 +56,14 @@ def apprise_configured(settings: Settings) -> bool:
     return bool(settings.apprise_url)
 
 
+def slack_configured(settings: Settings) -> bool:
+    return bool(settings.slack_webhook_url)
+
+
+def mattermost_configured(settings: Settings) -> bool:
+    return bool(settings.mattermost_webhook_url)
+
+
 def smtp_recipients(settings: Settings) -> list[str]:
     return [a.strip() for a in (settings.smtp_to or "").split(",") if a.strip()]
 
@@ -75,6 +83,10 @@ def channel_configured(
         return gotify_configured(settings)
     if channel == "apprise":
         return apprise_configured(settings)
+    if channel == "slack":
+        return slack_configured(settings)
+    if channel == "mattermost":
+        return mattermost_configured(settings)
     return False
 
 

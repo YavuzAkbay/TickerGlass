@@ -678,6 +678,8 @@ export const en = {
   'scr.scr.ch.ntfy': 'ntfy',
   'scr.scr.ch.gotify': 'Gotify',
   'scr.scr.ch.apprise': 'Apprise',
+  'scr.scr.ch.slack': 'Slack',
+  'scr.scr.ch.mattermost': 'Mattermost',
   'scr.uni.more': 'Lists…',
   'scr.uni.lists': 'Index lists',
   'scr.uni.watchlists': 'Watchlists',

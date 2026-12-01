@@ -131,6 +131,10 @@ def record_log_entry(
         wanted.append(("gotify", None))
     if notify.apprise:
         wanted.append(("apprise", None))
+    if notify.slack:
+        wanted.append(("slack", None))
+    if notify.mattermost:
+        wanted.append(("mattermost", None))
     t = s.now()
     for channel, target in wanted:
         ok = channel_configured(settings, channel, target)

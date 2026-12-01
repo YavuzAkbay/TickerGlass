@@ -165,6 +165,8 @@ export interface AlertNotify {
   ntfy: boolean;
   gotify: boolean;
   apprise: boolean;
+  slack: boolean;
+  mattermost: boolean;
 }
 
 export const DEFAULT_NOTIFY: Readonly<AlertNotify> = {
@@ -179,6 +181,8 @@ export const DEFAULT_NOTIFY: Readonly<AlertNotify> = {
   ntfy: false,
   gotify: false,
   apprise: false,
+  slack: false,
+  mattermost: false,
 };
 
 // ------------------------------------------------------------------ wire
@@ -215,7 +219,8 @@ export interface Alert extends Required<Omit<AlertIn, 'status'>> {
   updatedAt: string;
 }
 
-export type DeliveryChannel = 'webhook' | 'telegram' | 'email' | 'ntfy' | 'gotify' | 'apprise';
+export type DeliveryChannel =
+  'webhook' | 'telegram' | 'email' | 'ntfy' | 'gotify' | 'apprise' | 'slack' | 'mattermost';
 
 export interface AlertDelivery {
   channel: DeliveryChannel;

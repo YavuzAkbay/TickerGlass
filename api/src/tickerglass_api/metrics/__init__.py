@@ -30,7 +30,7 @@ from .middleware import MetricsMiddleware
 disable_created_metrics()  # type: ignore[no-untyped-call]
 
 #: Channels a delivery is counted under (others: `other`), and the delivery outcomes.
-CHANNELS = ("webhook", "telegram", "email", "ntfy", "gotify", "apprise")
+CHANNELS = ("webhook", "telegram", "email", "ntfy", "gotify", "apprise", "slack", "mattermost")
 DELIVERY_OUTCOMES = ("sent", "retry", "failed")
 FIRE_SOURCES = ("chart", "screener")
 HTTP_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)

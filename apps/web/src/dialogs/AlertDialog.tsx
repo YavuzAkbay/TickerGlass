@@ -928,6 +928,20 @@ function NotificationsTab({
           {testLink('apprise')}
           {hint(channels?.apprise?.configured, 'Not configured (set APPRISE_URL)')}
         </div>
+        <div className="dlg-row">
+          <Check checked={n.slack} label="Slack" onChange={(slack) => setN({ slack })} />
+          {testLink('slack')}
+          {hint(channels?.slack?.configured, 'Not configured (set SLACK_WEBHOOK_URL)')}
+        </div>
+        <div className="dlg-row">
+          <Check
+            checked={n.mattermost}
+            label="Mattermost"
+            onChange={(mattermost) => setN({ mattermost })}
+          />
+          {testLink('mattermost')}
+          {hint(channels?.mattermost?.configured, 'Not configured (set MATTERMOST_WEBHOOK_URL)')}
+        </div>
       </Section>
     </>
   );

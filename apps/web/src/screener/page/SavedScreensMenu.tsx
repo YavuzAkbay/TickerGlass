@@ -38,8 +38,19 @@ const DEFAULT_NOTIFY: ScreenNotify = {
   ntfy: false,
   gotify: false,
   apprise: false,
+  slack: false,
+  mattermost: false,
 };
-const CHANNELS = ['webhook', 'telegram', 'email', 'ntfy', 'gotify', 'apprise'] as const;
+const CHANNELS = [
+  'webhook',
+  'telegram',
+  'email',
+  'ntfy',
+  'gotify',
+  'apprise',
+  'slack',
+  'mattermost',
+] as const;
 
 /** Saved screens: save as, load, rename, delete, alert toggle; built-in presets below. */
 export function SavedScreensMenu({ draft, columns, activeId, presets, onLoad, onActive }: Props) {

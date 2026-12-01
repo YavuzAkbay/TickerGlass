@@ -216,6 +216,8 @@ test('saving a screen persists the draft and marks it active; built-in presets a
       ntfy: false,
       gotify: false,
       apprise: false,
+      slack: false,
+      mattermost: false,
     },
   });
   await page.getByTestId('scr-alert-telegram').click();

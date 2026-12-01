@@ -1027,7 +1027,10 @@ def test_ntfy_url_with_query_is_rejected() -> None:
         settings(ntfy_url="https://ntfy.sh/alerts?auth=abc")
 
 
-@pytest.mark.parametrize("field", ["ntfy_url", "gotify_url", "apprise_url"])
+@pytest.mark.parametrize(
+    "field",
+    ["ntfy_url", "gotify_url", "apprise_url", "slack_webhook_url", "mattermost_webhook_url"],
+)
 @pytest.mark.parametrize("value", ["ntfy.sh/alerts", "ftp://h/t", "http:///x", "http://h:bad/x"])
 def test_channel_urls_must_be_http_with_a_host(field: str, value: str) -> None:
     with pytest.raises(ValidationError):
@@ -1067,3 +1070,116 @@ def test_dispatcher_catch_all_stores_only_the_exception_type(
     run(d, T0)
     (row,) = deliveries(maker)
     assert row.last_error == "unexpected error: InvalidURL"
+
+
+# ------------------------------------------------------- slack / mattermost
+
+CHAT = {
+    "slack": {"slack_webhook_url": "https://hooks.slack.com/services/T0/B0/SLACKSECRET"},
+    "mattermost": {"mattermost_webhook_url": "http://mm.lan:8065/hooks/MMSECRET"},
+}
+
+
+def test_slack_request_shape_and_escaping(maker: sessionmaker[Session], net: FakeNet) -> None:
+    seed(maker, [("slack", None)], message="AAPL <b> & co > 190")
+    run(Dispatcher(maker, settings(**CHAT["slack"])), T0)
+    req = net.last
+    assert req.full_url == CHAT["slack"]["slack_webhook_url"] and req.get_method() == "POST"
+    assert req.get_header("Content-type") == "application/json"
+    assert net.timeouts == [10.0]
+    body = net.body()
+    assert set(body) == {"text"}
+    assert body["text"].startswith(f"*{TITLE}*\nAAPL &lt;b&gt; &amp; co &gt; 190\n")
+    assert deliveries(maker)[0].status == "sent"
+
+
+def test_mattermost_request_shape_and_channel_override(
+    maker: sessionmaker[Session], net: FakeNet
+) -> None:
+    seed(maker, [("mattermost", None)])
+    run(Dispatcher(maker, settings(**CHAT["mattermost"])), T0)
+    assert net.last.full_url == "http://mm.lan:8065/hooks/MMSECRET"  # private LAN host is fine
+    body = net.body()
+    assert set(body) == {"text"} and body["text"].startswith(f"**{TITLE}**\nAAPL Crossing 190.00")
+    assert deliveries(maker)[0].status == "sent"
+
+
+def test_mattermost_channel_override(maker: sessionmaker[Session], net: FakeNet) -> None:
+    seed(maker, [("mattermost", None)])
+    cfg = settings(**CHAT["mattermost"], mattermost_channel=" @alice ")
+    run(Dispatcher(maker, cfg), T0)
+    assert net.body()["channel"] == "@alice"
+
+
+@pytest.mark.parametrize("channel", ["slack", "mattermost"])
+def test_chat_4xx_is_permanent_and_never_leaks_the_url(
+    maker: sessionmaker[Session], net: FakeNet, channel: str
+) -> None:
+    seed(maker, [(channel, None)])
+    net.script = [http_error(404, {"error": "no_service SLACKSECRET MMSECRET"})]
+    run(Dispatcher(maker, settings(**CHAT[channel])), T0)
+    [row] = deliveries(maker)
+    assert row.status == "failed" and row.last_error == "HTTP 404"
+    for secret in ("SLACKSECRET", "MMSECRET"):
+        assert secret not in (row.last_error or "")
+
+
+@pytest.mark.parametrize("channel", ["slack", "mattermost"])
+def test_chat_429_honors_retry_after_and_5xx_retries(
+    maker: sessionmaker[Session], net: FakeNet, channel: str
+) -> None:
+    seed(maker, [(channel, None)])
+    net.script = [http_error(429, headers={"Retry-After": "30"})]
+    run(Dispatcher(maker, settings(**CHAT[channel])), T0)
+    [row] = deliveries(maker)
+    assert row.status == "pending" and utc(row.next_attempt_at) == T0 + timedelta(seconds=30)
+    net.script = [http_error(500)]
+    run(Dispatcher(maker, settings(**CHAT[channel])), T0 + timedelta(seconds=30))
+    [row] = deliveries(maker)
+    assert row.status == "pending" and row.attempts == 2 and row.last_error == "HTTP 500"
+
+
+def test_unconfigured_chat_channels_fail_without_retry(
+    maker: sessionmaker[Session], net: FakeNet
+) -> None:
+    seed(maker, [("slack", None), ("mattermost", None)])
+    assert run(Dispatcher(maker, settings()), T0) == 2
+    rows = deliveries(maker)
+    assert [r.status for r in rows] == ["failed"] * 2
+    assert {r.last_error for r in rows} == {"not configured"}
+    assert net.requests == []
+
+
+def test_chat_channels_endpoint_masks_and_test_route(
+    make_client: Callable[..., TestClient], net: FakeNet
+) -> None:
+    client = make_client(**CHAT["slack"], **CHAT["mattermost"], mattermost_channel="ops")
+    got = client.get("/api/alerts/channels").json()
+    assert got["slack"] == {"configured": True, "url": "https://hooks.slack.com/…"}
+    assert got["mattermost"] == {"configured": True, "url": "http://mm.lan:8065/…"}
+    text = json.dumps(got)
+    for secret in ("SLACKSECRET", "MMSECRET", "services", "hooks/"):
+        assert secret not in text
+    for channel in ("slack", "mattermost"):
+        res = client.post(f"/api/alerts/channels/{channel}/test")
+        assert res.status_code == 200 and res.json() == {"ok": True}
+        assert "Test alert" in net.body()["text"]
+    net.script = [http_error(500)]
+    bad = client.post("/api/alerts/channels/slack/test")
+    assert bad.status_code == 502 and "SLACKSECRET" not in bad.text
+    assert make_client().post("/api/alerts/channels/mattermost/test").status_code == 400
+    assert client.get("/api/alerts/log").json()["entries"] == []
+
+
+def test_chat_secrets_never_appear_in_the_settings_repr() -> None:
+    shown = repr(settings(**CHAT["slack"], **CHAT["mattermost"]))
+    assert "SLACKSECRET" not in shown and "MMSECRET" not in shown
+
+
+def test_slack_truncation_never_splits_an_escape() -> None:
+    from tickerglass_api.notifications import slack
+
+    text = slack.build_text("T", "<" * 5000)
+    assert text.startswith("*T*\n") and text.endswith("&lt;")
+    assert text.count("&") == text.count(";")  # no cut-off entity
+    assert len(text) < 40_000  # Slack's own limit, even after escaping expands the text

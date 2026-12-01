@@ -9,7 +9,16 @@ import { browserPermission, requestBrowserPermission, type NotifPermission } fro
 import { SOUND_NAMES, useAlertPrefs, type SoundName } from './prefs';
 import { playSound } from './sound';
 
-const CHANNELS = ['webhook', 'telegram', 'email', 'ntfy', 'gotify', 'apprise'] as const;
+const CHANNELS = [
+  'webhook',
+  'telegram',
+  'email',
+  'ntfy',
+  'gotify',
+  'apprise',
+  'slack',
+  'mattermost',
+] as const;
 
 const CHANNEL_LABELS: Record<(typeof CHANNELS)[number], string> = {
   webhook: 'Webhook',
@@ -18,6 +27,8 @@ const CHANNEL_LABELS: Record<(typeof CHANNELS)[number], string> = {
   ntfy: 'ntfy',
   gotify: 'Gotify',
   apprise: 'Apprise',
+  slack: 'Slack',
+  mattermost: 'Mattermost',
 };
 
 const PERMISSION_TEXT: Record<NotifPermission, string> = {

@@ -141,6 +141,7 @@ def _notify(alert: dict[str, Any] | None) -> al.AlertNotify:
     return al.AlertNotify(
         toast=True, sound=True, webhook=n.webhook, webhook_url=n.webhook_url,
         telegram=n.telegram, email=n.email, ntfy=n.ntfy, gotify=n.gotify, apprise=n.apprise,
+        slack=n.slack, mattermost=n.mattermost,
     )  # fmt: skip
 
 

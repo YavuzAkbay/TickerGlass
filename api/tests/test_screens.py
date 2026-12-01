@@ -29,6 +29,8 @@ NOTIFY_OFF = {
     "ntfy": False,
     "gotify": False,
     "apprise": False,
+    "slack": False,
+    "mattermost": False,
 }
 ALERT = {"enabled": True, "notify": dict(NOTIFY_OFF)}
 

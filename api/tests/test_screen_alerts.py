@@ -46,6 +46,8 @@ def alert(**notify: bool) -> dict[str, Any]:
             "ntfy": False,
             "gotify": False,
             "apprise": False,
+            "slack": False,
+            "mattermost": False,
             **notify,
         },
     }

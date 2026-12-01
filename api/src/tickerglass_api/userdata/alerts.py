@@ -322,6 +322,8 @@ class AlertNotify(AlertModel):
     ntfy: bool = False
     gotify: bool = False
     apprise: bool = False
+    slack: bool = False
+    mattermost: bool = False
 
 
 def dump_notify(notify: AlertNotify) -> dict[str, Any]:
@@ -502,7 +504,9 @@ class Alert(AlertModel):
 
 
 class Delivery(AlertModel):
-    channel: Literal["webhook", "telegram", "email", "ntfy", "gotify", "apprise"]
+    channel: Literal[
+        "webhook", "telegram", "email", "ntfy", "gotify", "apprise", "slack", "mattermost"
+    ]
     status: Literal["pending", "sent", "failed"]
     attempts: int
     last_error: str | None
@@ -552,7 +556,7 @@ class EmailChannel(AlertModel):
 
 
 class PushChannel(AlertModel):
-    """ntfy / gotify / apprise: `url` is masked (scheme + host only), never a token."""
+    """Push and chat channels: `url` is masked (scheme + host only), never a token."""
 
     configured: bool
     url: str | None
@@ -565,6 +569,8 @@ class Channels(AlertModel):
     ntfy: PushChannel
     gotify: PushChannel
     apprise: PushChannel
+    slack: PushChannel
+    mattermost: PushChannel
 
 
 # ------------------------------------------------------------------- bundle

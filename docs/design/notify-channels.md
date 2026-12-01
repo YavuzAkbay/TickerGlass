@@ -72,3 +72,23 @@ same as Telegram), `alerts/SettingsTab.tsx` CHANNELS, screener channel toggles +
 
 Docs: `docs/alerts.md` §4.1 env table, §4.2 request formats, §6.3 tests; README channel list;
 roadmap 1.4 → `done`.
+
+## Addendum: Slack and Mattermost
+
+Two more chat channels, same outbox and retry schedule. Names `slack`, `mattermost` (fit
+`String(16)`; no migration).
+
+| Var                      | Meaning                                                            |
+| ------------------------ | ------------------------------------------------------------------ |
+| `SLACK_WEBHOOK_URL`      | Slack incoming-webhook URL. The URL is the secret; never `repr`'d  |
+| `MATTERMOST_WEBHOOK_URL` | Mattermost incoming-webhook URL. Same                              |
+| `MATTERMOST_CHANNEL`     | Optional channel override (`town-square`, `@user`); empty = hook's |
+
+Both URLs are validated like the other channel URLs (http(s) with a host) and masked to scheme +
+host in `/api/alerts/channels`.
+
+- **Slack** - `{"text": "*<title>*\n<body>"}`; `&`, `<`, `>` are escaped (Slack mrkdwn control
+  characters), truncated to 3000 characters.
+- **Mattermost** - `{"text": "**<title>**\n<body>"}` (+ `"channel"` when set), truncated to 4000.
+- Both go through `webhook.post` with `allow_private=True` (operator-supplied URL; self-hosted
+  Mattermost is usually on a LAN) and the usual 4xx-permanent / 5xx-retry / `Retry-After` rules.

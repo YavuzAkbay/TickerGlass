@@ -172,6 +172,8 @@ export interface ScreenNotify {
   ntfy: boolean;
   gotify: boolean;
   apprise: boolean;
+  slack: boolean;
+  mattermost: boolean;
   webhookUrl?: string;
 }
 

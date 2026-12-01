@@ -68,6 +68,9 @@ services:
       APPRISE_URL: ${APPRISE_URL:-}
       APPRISE_URLS: ${APPRISE_URLS:-}
       APPRISE_TAG: ${APPRISE_TAG:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      MATTERMOST_WEBHOOK_URL: ${MATTERMOST_WEBHOOK_URL:-}
+      MATTERMOST_CHANNEL: ${MATTERMOST_CHANNEL:-}
       ALERTS_LOG_MAX: ${ALERTS_LOG_MAX:-5000}
       ALERTS_INTERNAL_TOKEN: ${ALERTS_INTERNAL_TOKEN:-}
       # Scheduled backups (docs/self-hosting.md "Back up and restore"; SQLite only): a daily

@@ -26,7 +26,9 @@ from . import (
     effective_webhook_url,
     email,
     gotify,
+    mattermost,
     ntfy,
+    slack,
     telegram,
     webhook,
     webhook_allow_private,
@@ -54,7 +56,13 @@ def _now() -> datetime:
 
 
 #: Push channels sharing `send(settings, title, body)`; title/body are `email_content`.
-PUSH_CHANNELS: dict[str, Any] = {"ntfy": ntfy, "gotify": gotify, "apprise": apprise}
+PUSH_CHANNELS: dict[str, Any] = {
+    "ntfy": ntfy,
+    "gotify": gotify,
+    "apprise": apprise,
+    "slack": slack,
+    "mattermost": mattermost,
+}
 
 
 class Dispatcher:

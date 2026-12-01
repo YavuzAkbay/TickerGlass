@@ -821,6 +821,8 @@ SECRET_ENV = {
     "TELEGRAM_BOT_TOKEN": "telegram-token-zz",
     "SMTP_PASSWORD": "smtp-password-zz",
     "APPRISE_URLS": "tgram://apprise-secret-zz/chat",
+    "SLACK_WEBHOOK_URL": "https://hooks.slack.com/services/slack-secret-zz",
+    "MATTERMOST_WEBHOOK_URL": "https://mm.example/hooks/mattermost-secret-zz",
 }
 
 

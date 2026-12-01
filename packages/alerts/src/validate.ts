@@ -117,6 +117,8 @@ const NOTIFY_BOOLS = [
   'ntfy',
   'gotify',
   'apprise',
+  'slack',
+  'mattermost',
 ] as const;
 const PARTS = ['line', 'upper', 'lower', 'middle'];
 const SCALES = ['linear', 'log'];

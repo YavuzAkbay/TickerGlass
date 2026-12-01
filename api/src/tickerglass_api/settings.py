@@ -159,6 +159,11 @@ class Settings(BaseSettings):
     #: Comma/space list of Apprise target URLs (stateless mode); secret, never returned.
     apprise_urls: str | None = Field(default=None, repr=False)
     apprise_tag: str | None = None
+    #: Slack / Mattermost incoming-webhook URLs (the URL is the secret, so never repr'd).
+    slack_webhook_url: str | None = Field(default=None, repr=False)
+    mattermost_webhook_url: str | None = Field(default=None, repr=False)
+    #: Optional Mattermost channel override (`town-square`, or `@user` for a DM).
+    mattermost_channel: str | None = None
     alerts_log_max: int = 5000
     #: When set, service-only routes require the `X-Alerts-Token` header.
     alerts_internal_token: str | None = Field(default=None, repr=False)
@@ -300,7 +305,14 @@ class Settings(BaseSettings):
     #: through one of these (other hops must be in `TRUSTED_PROXIES`).
     auth_header_proxies: Annotated[list[str], NoDecode] = []
 
-    @field_validator("ntfy_url", "gotify_url", "apprise_url", mode="before")
+    @field_validator(
+        "ntfy_url",
+        "gotify_url",
+        "apprise_url",
+        "slack_webhook_url",
+        "mattermost_webhook_url",
+        mode="before",
+    )
     @classmethod
     def _channel_url(cls, value: Any, info: ValidationInfo) -> Any:
         if not isinstance(value, str):
@@ -354,6 +366,7 @@ class Settings(BaseSettings):
         "auth_trusted_name_header",
         "auth_trusted_groups_header",
         "alerts_internal_token",
+        "mattermost_channel",
         mode="before",
     )
     @classmethod

@@ -109,7 +109,7 @@ wget -O /boot/config/plugins/dockerMan/templates-user/tickerglass.xml \
 Then **Docker -> Add Container**, choose **TickerGlass** under "User templates" and press Apply.
 The template maps port `8080`, stores data in `/mnt/user/appdata/tickerglass`, runs as `99`/`100`
 (nobody/users) and limits the container to 1.5 GB. The password, data provider, Twelve Data key and
-public URL are on the main page; notification channels (Telegram, ntfy, Gotify, Apprise, webhook,
+public URL are on the main page; notification channels (Telegram, ntfy, Gotify, Apprise, Slack, Mattermost, webhook,
 SMTP host) and single sign-on are under "Show more settings". Set a password before exposing the
 port beyond your LAN. Update with the usual **Check for updates**.
 
@@ -753,7 +753,7 @@ With `AUTH_AUTO_PROVISION=false`, an unknown OIDC / header identity is refused
 
 **Alerts and notifications.** Alerts, screens and their log belong to their creator and
 only they get the live events and the in-app toasts. Notification channels
-(webhook, Telegram, email, ntfy, Gotify, Apprise) are configured in `.env` and are
+(webhook, Telegram, email, ntfy, Gotify, Apprise, Slack, Mattermost) are configured in `.env` and are
 shared by all users.
 
 **Export and import** are per user: _Export_ contains only your data, and _Import_

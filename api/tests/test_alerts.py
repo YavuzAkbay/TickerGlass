@@ -510,13 +510,24 @@ def test_fire_creates_deliveries_for_enabled_channels(
         "ntfy": True,
         "gotify": True,
         "apprise": True,
+        "slack": True,
+        "mattermost": True,
         "webhookUrl": None,
     }
     a = create(client, id="a1", notify=notify)
     deliveries = fire(client, a).json()["deliveries"]
     by = {d["channel"]: d for d in deliveries}
-    assert set(by) == {"webhook", "telegram", "email", "ntfy", "gotify", "apprise"}
-    for ch in ("ntfy", "gotify", "apprise"):
+    assert set(by) == {
+        "webhook",
+        "telegram",
+        "email",
+        "ntfy",
+        "gotify",
+        "apprise",
+        "slack",
+        "mattermost",
+    }
+    for ch in ("ntfy", "gotify", "apprise", "slack", "mattermost"):
         assert by[ch]["status"] == "failed" and by[ch]["lastError"] == "not configured"
     assert by["telegram"]["status"] == "failed" and by["telegram"]["lastError"] == "not configured"
     assert by["email"]["status"] == "failed" and by["email"]["attempts"] == 0
@@ -794,6 +805,8 @@ def test_channels_masked(make_client: Callable[..., TestClient]) -> None:
         "ntfy": {"configured": False, "url": None},
         "gotify": {"configured": False, "url": None},
         "apprise": {"configured": False, "url": None},
+        "slack": {"configured": False, "url": None},
+        "mattermost": {"configured": False, "url": None},
     }
     client = make_client(
         alerts_webhook_url="https://hooks.example.com/services/T000/B000/SECRET",
@@ -811,7 +824,7 @@ def test_channels_masked(make_client: Callable[..., TestClient]) -> None:
 
 
 def test_channel_test_requires_configuration(client: TestClient) -> None:
-    for ch in ("webhook", "telegram", "email", "ntfy", "gotify", "apprise"):
+    for ch in ("webhook", "telegram", "email", "ntfy", "gotify", "apprise", "slack", "mattermost"):
         assert client.post(f"/api/alerts/channels/{ch}/test", json={}).status_code == 400
     assert client.post("/api/alerts/channels/sms/test", json={}).status_code == 422
 

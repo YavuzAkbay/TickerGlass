@@ -372,6 +372,14 @@ def get_channels(settings: SettingsDep) -> al.Channels:
         apprise=al.PushChannel(
             configured=channel_configured(settings, "apprise"), url=mask_url(settings.apprise_url)
         ),
+        slack=al.PushChannel(
+            configured=channel_configured(settings, "slack"),
+            url=mask_url(settings.slack_webhook_url),
+        ),
+        mattermost=al.PushChannel(
+            configured=channel_configured(settings, "mattermost"),
+            url=mask_url(settings.mattermost_webhook_url),
+        ),
     )
 
 
@@ -379,7 +387,9 @@ def get_channels(settings: SettingsDep) -> al.Channels:
 def test_channel(
     _: AdminDep,
     settings: SettingsDep,
-    channel: Literal["webhook", "telegram", "email", "ntfy", "gotify", "apprise"],
+    channel: Literal[
+        "webhook", "telegram", "email", "ntfy", "gotify", "apprise", "slack", "mattermost"
+    ],
     body: al.ChannelTest | None = None,
 ) -> dict[str, bool]:
     """Send one test message synchronously (no log entry; admins only: the channels are the
