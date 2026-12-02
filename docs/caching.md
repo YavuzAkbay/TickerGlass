@@ -173,7 +173,8 @@ are `private` (no shared proxies); there is no `ETag`. Error responses never car
 
 | Route                                                              | Header                  |
 | ------------------------------------------------------------------ | ----------------------- |
-| `/api/symbols/{symbol}`, `/api/symbols/search`                     | `private, max-age=3600` |
+| `/api/symbols/{symbol}`                                            | `private, max-age=3600` |
+| `/api/symbols/search`                                              | `private, no-cache`     |
 | `/api/fundamentals/{symbol}`, `/api/events/{symbol}`               | `private, max-age=600`  |
 | `/api/news`, `/api/news/{symbol}`                                  | `private, max-age=120`  |
 | `/api/bars` with `to` at least 2 bars in the past                  | `private, max-age=300`  |

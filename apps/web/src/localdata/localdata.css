@@ -1,0 +1,96 @@
+/* Settings → Data source: imported data (rows reuse the .usr-* list). */
+.loc-series {
+  font-family: var(--font-num);
+}
+.loc-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.loc-file {
+  min-width: 0;
+  margin-left: 10px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loc-prefix {
+  margin-right: 6px;
+  color: var(--text-muted);
+  font-family: var(--font-num);
+}
+.loc-symbol {
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
+  text-transform: uppercase;
+}
+.loc-mapping {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.loc-mapping legend {
+  padding: 8px 0 0;
+}
+.loc-warn {
+  margin: 8px 0 0;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--star) 30%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--star) 9%, transparent);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.loc-error p {
+  margin: 4px 0 8px;
+  color: var(--down);
+  font-size: 13px;
+}
+.loc-report {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.loc-report p {
+  margin: 2px 0;
+}
+.loc-errors {
+  max-height: 120px;
+  margin: 6px 0;
+  padding-left: 16px;
+  overflow-y: auto;
+  color: var(--down);
+}
+.loc-sample {
+  margin-top: 8px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.loc-sample table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.loc-sample th,
+.loc-sample td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+.loc-sample th:first-child,
+.loc-sample td:first-child {
+  text-align: left;
+}
+.loc-sample td {
+  font-family: var(--font-num);
+}
+.loc-sample tr:last-child td {
+  border-bottom: 0;
+}

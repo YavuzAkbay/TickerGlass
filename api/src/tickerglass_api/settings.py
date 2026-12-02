@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     #: Bar rows across all series; above it the least recently used series are deleted,
     #: intraday first, down to 90% (about 80 bytes per row on disk).
     bars_max_rows: int = 10_000_000
+    #: Imported (`LOCAL:`) bars of the instance; an import that would exceed it is refused.
+    #: Apart from `bars_max_rows`: imported data is never pruned.
+    local_bars_max_rows: int = Field(default=5_000_000, ge=0)
     #: Intraday series not read for this many days are deleted.
     bars_intraday_retention_days: float = 30
     #: Daily, weekly and monthly series not read for this many days are deleted.

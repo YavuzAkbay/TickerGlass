@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, field_validator
 from pydantic.alias_generators import to_camel
 
+from ...localns import is_local_symbol
 from .universe import SYMBOL_RE
 
 ScreenerClass = Literal["stocks", "etfs", "crypto", "commodities"]
@@ -66,7 +67,8 @@ class SymbolsUniverse(StrictCamel):
         out: list[str] = []
         for raw in value:
             sym = raw.strip().upper()
-            if not SYMBOL_RE.fullmatch(sym):
+            # Imported symbols are accepted and match nothing: the screener never tracks them.
+            if not (SYMBOL_RE.fullmatch(sym) or is_local_symbol(sym)):
                 raise ValueError(f"invalid symbol: {raw!r}")
             out.append(sym)
         return list(dict.fromkeys(out))

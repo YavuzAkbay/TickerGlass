@@ -123,6 +123,13 @@ export class ExpressionFeed implements DataFeed {
     this.legInfo.clear();
   }
 
+  forgetSymbol(symbol: string): void {
+    const sym = symbol.trim().toUpperCase();
+    this.legInfo.delete(sym);
+    for (const [key, legs] of [...this.tails]) if (legs.has(sym)) this.tails.delete(key);
+    this.inner.forgetSymbol?.(symbol);
+  }
+
   async resolveSymbol(symbol: string): Promise<SymbolInfo> {
     const p = this.parse(symbol);
     if (p.plain) return this.inner.resolveSymbol(p.symbols[0] as string);

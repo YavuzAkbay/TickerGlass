@@ -174,6 +174,10 @@ export class HttpDataFeed implements DataFeed {
     this.symbolCache.clear();
   }
 
+  forgetSymbol(symbol: string): void {
+    this.symbolCache.delete(symbol.trim().toUpperCase());
+  }
+
   // -- HTTP -----------------------------------------------------------------
 
   private async request(path: string): Promise<unknown> {

@@ -91,6 +91,7 @@ TickerGlass gives you those features as free, open-source software that you run 
 - [Portfolio tracker](docs/portfolio.md) with holdings, time-weighted performance against a benchmark, dividends and a trade journal
 - [Ask AI about the chart](#ask-ai-about-your-charts): technical and fundamental analysis by a local model (Ollama) or a cloud model; finds levels and divergences, draws Fibonacci and more on the chart
 - Broker CSV import for IBKR, Schwab, DEGIRO, Trading 212 and generic files
+- [Bring your own bars](docs/local-data.md): import OHLCV from CSV for symbols no provider covers, and chart, backtest and set alerts on them as `LOCAL:` symbols
 
 **🏠 Self-hosting**
 
@@ -371,7 +372,7 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [Metrics](docs/metrics.md)                 | [Ask AI (local LLM)](docs/ai.md)           |
 | [MCP server (AI clients)](docs/mcp.md)     | [Calendar](docs/calendar.md)               |
 | [Fundamentals](docs/fundamentals.md)       | [Options](docs/options.md)                 |
-| [Known limitations](docs/LIMITATIONS.md)   |                                            |
+| [Known limitations](docs/LIMITATIONS.md)   | [Imported data (CSV)](docs/local-data.md)  |
 
 ## Development
 

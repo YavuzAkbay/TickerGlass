@@ -3,7 +3,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Response
 
 from ..deps import SymbolServiceDep, UpstreamGuardDep
-from ._cache_headers import set_max_age
+from ..localns import is_local
+from ._cache_headers import set_max_age, set_no_cache
 from ._priority import PriorityDep
 from ._symbol import SymbolParam
 
@@ -20,7 +21,9 @@ def search(
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> list[dict[str, Any]]:
     found = symbols.search(q, limit)
-    set_max_age(response, SYMBOL_MAX_AGE_S)
+    # Not kept by the browser: an import or delete (the first one too) must show at once.
+    # The service caches the provider's matches.
+    set_no_cache(response)
     return found
 
 
@@ -34,5 +37,8 @@ def info(
 ) -> dict[str, Any]:
     with guard.priority(priority):
         found = symbols.info(symbol)
-    set_max_age(response, SYMBOL_MAX_AGE_S)
+    if is_local(symbol):
+        set_no_cache(response)
+    else:
+        set_max_age(response, SYMBOL_MAX_AGE_S)
     return found

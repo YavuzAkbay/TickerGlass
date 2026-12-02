@@ -48,6 +48,7 @@ from .providers.registry import (
 from .services.bars import BarService, TailPolicy
 from .services.cache_gate import CacheGate
 from .services.cache_source import ensure_cache_source
+from .services.local import LocalStore
 from .services.maintenance import CacheMaintenance
 from .services.market import MarketService
 from .services.provider_choice import ProviderChoice, SelectedBy, save_provider_choice
@@ -250,6 +251,7 @@ def build_stack(
         metadata_max_age=timedelta(seconds=eff.symbol_info_ttl_s),
         # A quote is never refreshed faster than the polls of the open symbols may be.
         quote_pacer=lambda: pace(hub().symbol_count()),
+        local=LocalStore(engine),
     )
     return MarketStack(
         runtime=runtime,

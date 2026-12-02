@@ -28,6 +28,7 @@ import {
 } from '../commands/natural';
 import { commands, formatShortcut, type Command } from '../commands/registry';
 import { addIndicator } from '../indicators/actions';
+import { isLocalSymbol, toLocalSymbol } from '../localdata/symbol';
 import { useChartView } from '../store/chartView';
 import { CHART_TYPE_MENU } from '../topbar/chartTypes';
 import { intervalLabel } from '../topbar/intervals';
@@ -194,6 +195,10 @@ function intentEntry(intent: Intent, exec: (fn: () => void) => void): Entry {
 
 const TICKER_RE = /^[A-Za-z0-9^][A-Za-z0-9.=^-]{0,14}$/;
 
+/** A fully typed imported symbol (`local:acme`). */
+const isTypedLocalSymbol = (q: string): boolean =>
+  isLocalSymbol(q.toUpperCase()) && toLocalSymbol(q) !== null;
+
 /** Mod+K palette: fuzzy search over every visible command, plus "Change symbol to X". */
 export default function CommandPalette({ onClose }: { onClose: () => void; arg?: unknown }) {
   const [query, setQuery] = useState('');
@@ -244,7 +249,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
   // Typed commands are what the user spelled out: they lead.
   const entries: Entry[] = [...intents, ...commandEntries];
 
-  if (TICKER_RE.test(q)) {
+  if (TICKER_RE.test(q) || isTypedLocalSymbol(q)) {
     const ticker = q.toUpperCase();
     const symbolEntry: Entry = {
       key: `symbol:${ticker}`,

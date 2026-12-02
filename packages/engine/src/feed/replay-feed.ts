@@ -741,6 +741,11 @@ export class ReplayFeed implements DataFeed {
     return this.inner.searchSymbols(query, limit);
   }
 
+  /** Replay buffers are left alone: they go with the next start, seek or stop. */
+  forgetSymbol(symbol: string): void {
+    this.inner.forgetSymbol?.(symbol);
+  }
+
   async getBars(req: GetBarsRequest): Promise<GetBarsResult> {
     if (this._mode === 'live') return this.inner.getBars(req);
     await this.settled;

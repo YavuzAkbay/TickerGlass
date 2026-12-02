@@ -4,6 +4,7 @@ import { fetchEvents } from '../events/api';
 import { syncScriptDefinitions } from '../scripts/definitions';
 import { useScriptsStore } from '../scripts/store';
 import { computeTimesOf, perfEnabled } from '../chart/perf';
+import { localDataEpoch } from '../localdata/epoch';
 import type { ChartSession } from '../chart/session';
 import { runInSession, scopedOn } from '../store/chart';
 import { useUiStore } from '../store/ui';
@@ -39,7 +40,8 @@ export function attachIndicators(session: ChartSession, feed: DataFeed): () => v
     runtime: session.indicatorRuntime,
     prepost: () => session.view.getState().prepost,
     chartType: () => session.view.getState().chartType,
-    dataEpoch: () => replayFeed.epoch,
+    // Both only count up, so any change of either gives a new epoch.
+    dataEpoch: () => replayFeed.epoch + localDataEpoch(),
     loadEvents: fetchEvents,
     loadFundamentals,
     profile: perfEnabled(),

@@ -107,10 +107,12 @@ export class ResamplingFeed implements DataFeed {
     const key = symbolKey(symbol);
     let p = this.infoCache.get(key);
     if (p === undefined) {
-      p = this.inner.resolveSymbol(symbol).then((info) => {
-        this.infoResolved.set(key, info);
+      const request: Promise<SymbolInfo> = this.inner.resolveSymbol(symbol).then((info) => {
+        // Not if the symbol was forgotten while this was under way.
+        if (this.infoCache.get(key) === request) this.infoResolved.set(key, info);
         return info;
       });
+      p = request;
       this.infoCache.set(key, p);
       // Do not cache failures; a later call retries.
       p.catch(() => {
@@ -124,6 +126,12 @@ export class ResamplingFeed implements DataFeed {
   clearSymbolCache(): void {
     this.infoCache.clear();
     this.infoResolved.clear();
+  }
+
+  forgetSymbol(symbol: string): void {
+    this.infoCache.delete(symbolKey(symbol));
+    this.infoResolved.delete(symbolKey(symbol));
+    this.inner.forgetSymbol?.(symbol);
   }
 
   searchSymbols(query: string, limit?: number): Promise<SymbolSearchResult[]> {

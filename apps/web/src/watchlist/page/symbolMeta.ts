@@ -157,6 +157,17 @@ export function wantSymbolMetas(owner: string, symbols: readonly string[] | null
   if (wantedPending()) scheduleDrain();
 }
 
+/** Look `symbol` up again next time (its data was imported or deleted). */
+export function forgetSymbolMeta(symbol: string): void {
+  load();
+  failed.delete(symbol);
+  netFailed.delete(symbol);
+  if (!cache.delete(symbol)) return;
+  version++;
+  emit();
+  persist();
+}
+
 /** Resolved metadata, or null while unknown/blank. Blank name = lookup failed. */
 export function peekSymbolMeta(symbol: string): SymbolMeta | null {
   load();

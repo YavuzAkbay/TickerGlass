@@ -115,4 +115,9 @@ export interface DataFeed {
     onBar: BarListener,
     onResync?: ResyncListener,
   ): Unsubscribe;
+  /**
+   * Drop everything cached about the plain symbol `symbol`: its history or metadata changed
+   * (bars were imported or deleted). Feeds without caches leave it out; wrappers pass it on.
+   */
+  forgetSymbol?(symbol: string): void;
 }

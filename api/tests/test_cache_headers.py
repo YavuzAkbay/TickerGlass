@@ -61,7 +61,7 @@ def cc(client: TestClient, url: str, **params: Any) -> tuple[int, str | None]:
     ("url", "params", "expected"),
     [
         ("/api/symbols/AAPL", {}, "private, max-age=3600"),
-        ("/api/symbols/search", {"q": "app"}, "private, max-age=3600"),
+        ("/api/symbols/search", {"q": "app"}, "private, no-cache"),
         ("/api/fundamentals/AAPL", {}, "private, max-age=600"),
         ("/api/events/AAPL", {}, "private, max-age=600"),
         ("/api/news", {"symbols": "AAPL,MSFT"}, "private, max-age=120"),

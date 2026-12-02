@@ -140,9 +140,14 @@ expected-move band on the chart ([options.md](../options.md)). Not done: strateg
 
 ## Tier C: Data independence and order flow (carried over)
 
-### C1 Bring your own bars — `todo` (v2 3.2)
+### C1 Bring your own bars — `done` 2026-12-02 (v2 3.2) (design: [local-bars.md](local-bars.md); guide: [local-data.md](../local-data.md))
 
 CSV / file import of bars for symbols no provider covers, stored per symbol and interval.
+
+Shipped: CSV import into instance-wide `LOCAL:` symbols (`/api/local`, own tables, admins write),
+coarser intervals derived from the stored ones, an Imported data block under Settings → Data source
+with preview and column mapping, and `LOCAL:` symbols in formulas and watchlists
+([local-data.md](../local-data.md)). Not done: Parquet, per-user datasets.
 
 ### C2 Local history archive — `todo` (v2 3.4)
 

@@ -10,6 +10,7 @@ from .notifications.dispatcher import Dispatcher
 from .ownership import scope_to_owner, scope_to_system
 from .providers.guard import UpstreamGuard
 from .services.bars import BarService
+from .services.local import LocalStore
 from .services.market import MarketService
 from .services.stats import CacheStats
 from .services.symbols import SymbolService
@@ -31,6 +32,11 @@ def get_market_service(request: Request) -> MarketService:
     return svc
 
 
+def get_local_store(request: Request) -> LocalStore:
+    store: LocalStore = request.app.state.local_store
+    return store
+
+
 def get_cache_stats(request: Request) -> CacheStats:
     stats: CacheStats = request.app.state.cache_stats
     return stats
@@ -44,6 +50,7 @@ def get_upstream_guard(request: Request) -> UpstreamGuard:
 BarServiceDep = Annotated[BarService, Depends(get_bar_service)]
 SymbolServiceDep = Annotated[SymbolService, Depends(get_symbol_service)]
 MarketServiceDep = Annotated[MarketService, Depends(get_market_service)]
+LocalStoreDep = Annotated[LocalStore, Depends(get_local_store)]
 CacheStatsDep = Annotated[CacheStats, Depends(get_cache_stats)]
 UpstreamGuardDep = Annotated[UpstreamGuard, Depends(get_upstream_guard)]
 

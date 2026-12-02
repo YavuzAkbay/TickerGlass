@@ -45,6 +45,12 @@ export function clearSparklines(): void {
   timer = null;
 }
 
+/** Drop the cached closes of `symbol` (its data changed). */
+export function forgetSparklines(symbol: string): void {
+  const prefix = `${symbol.trim().toUpperCase()}|`;
+  for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
+}
+
 function remember(key: string, value: Closes): void {
   cache.delete(key);
   cache.set(key, { expires: Date.now() + (value ? TTL_MS : NEGATIVE_TTL_MS), value });

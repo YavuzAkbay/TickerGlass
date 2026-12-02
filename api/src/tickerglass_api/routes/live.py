@@ -7,6 +7,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from ..accounts import CurrentUser
 from ..live import KICK_FRAME, LiveClient, LiveHub
+from ..localns import is_local_symbol
 
 router = APIRouter(tags=["live"])
 
@@ -17,7 +18,11 @@ MAX_FRAME_CHARS = 64 * 1024
 def _parse_symbols(value: Any) -> list[str]:
     if not isinstance(value, list) or not value:
         raise ValueError("'symbols' must be a non-empty list of strings")
-    bad = [s for s in value if not isinstance(s, str) or not SYMBOL_RE.fullmatch(s)]
+    bad = [
+        s
+        for s in value
+        if not isinstance(s, str) or not (SYMBOL_RE.fullmatch(s) or is_local_symbol(s.upper()))
+    ]
     if bad:
         shown = ", ".join(repr(s) for s in bad[:5])
         raise ValueError(f"invalid symbol(s): {shown}")

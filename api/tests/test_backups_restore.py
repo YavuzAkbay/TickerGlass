@@ -338,6 +338,8 @@ def test_startup_applies_the_restore_then_migrates(
     older = tmp_path / "older.db"
     shutil.copyfile(template_db, older)
     con = sqlite3.connect(older)
+    con.execute("DROP TABLE local_bars")
+    con.execute("DROP TABLE local_symbols")
     con.execute("DROP TABLE api_tokens")
     con.execute("DROP TABLE backup_runs")
     con.execute("ALTER TABLE screener_fundamentals DROP COLUMN ex_dividend_ts")

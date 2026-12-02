@@ -10,7 +10,7 @@ export type Token =
 const NUMBER_RE = /^([0-9]+)(?:\.([0-9]+))?$/;
 const MAX_SIGNIFICANT_DIGITS = 15;
 /** Charset allowed inside quotes (a leading '.' is rejected separately). */
-const QUOTED_RE = /^[A-Z0-9^_.=&/ -]+$/;
+const QUOTED_RE = /^[A-Z0-9^_.=&:/ -]+$/;
 
 const isUpper = (c: string): boolean => c >= 'A' && c <= 'Z';
 const isDigit = (c: string): boolean => c >= '0' && c <= '9';
@@ -111,7 +111,8 @@ function lexRun(input: string, start: number, out: Token[]): number {
       i++;
       continue;
     }
-    if (c === '-' && hasLetter && i + 1 < n) {
+    // Both join only when more symbol follows: `BRK-B`, and a namespace as in `LOCAL:ACME`.
+    if ((c === '-' || c === ':') && hasLetter && i + 1 < n) {
       const next = upperAscii(input.charAt(i + 1));
       if (isUpper(next) || isDigit(next)) {
         run += c;

@@ -58,6 +58,7 @@ from .routes import (
     hotlists,
     layouts,
     live,
+    local,
     market,
     mcp_tokens,
     notes,
@@ -79,6 +80,7 @@ from .routes import health as health_routes
 from .routes import metrics as metrics_routes
 from .services.cache_gate import CacheGate, CacheRetired
 from .services.cache_source import ensure_cache_source
+from .services.local import LocalStore
 from .services.provider_choice import SelectedBy, env_choice, resolve_startup_provider
 from .services.screener.universe import seed_bundle
 from .services.stats import CacheStats
@@ -152,6 +154,8 @@ def create_app(
             raise
         engine = make_engine(db_url)
         app.state.engine = engine
+        # Imported bars: independent of the provider, so not part of the market stack.
+        app.state.local_store = LocalStore(engine)
         app.state.sessionmaker = sessionmaker(engine, expire_on_commit=False)
         accounts = Accounts(app.state.sessionmaker, settings)
         accounts.startup()
@@ -365,6 +369,7 @@ def create_app(
     api.include_router(cache.router)
     api.include_router(symbols.router)
     api.include_router(market.router)
+    api.include_router(local.router)
     api.include_router(providers.router)
     api.include_router(layouts.router)
     api.include_router(drawings.router)

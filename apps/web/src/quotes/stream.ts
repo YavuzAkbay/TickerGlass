@@ -7,6 +7,7 @@
 import { errorMessage, getJson, isUnsupported } from '../api/client';
 import { getCapabilities } from '../api/provider';
 import type { Quote } from '../api/types';
+import { isLocalSymbol } from '../localdata/symbol';
 import { FRESH_EXT_TICK_MS, FRESH_TICK_MS, mergeExtended, mergeSnapshot, mergeTick } from './merge';
 import { useQuoteStore } from './store';
 import type { ExtendedQuote, LiveQuote, StreamStatus, TickFrame } from './types';
@@ -191,6 +192,22 @@ export class QuoteStream {
   onProviderChanged(fn: (frame: ProviderChangedFrame) => void): () => void {
     this.providerFns.add(fn);
     return () => void this.providerFns.delete(fn);
+  }
+
+  /** Drop what is known about `symbol` (its data changed) and fetch it again if subscribed. */
+  forget(symbol: string): void {
+    this.flushTicks();
+    for (const m of [this.snapAt, this.extAt, this.tickAt, this.extTickAt]) m.delete(symbol);
+    useQuoteStore.setState((s) => {
+      const quotes = { ...s.quotes };
+      const missing = { ...s.missing };
+      delete quotes[symbol];
+      delete missing[symbol];
+      return { quotes, missing };
+    });
+    if (!this.refs.has(symbol)) return;
+    this.pendingSnap.add(symbol);
+    this.scheduleBatch();
   }
 
   /** Stop everything (tests / teardown). */
@@ -617,7 +634,9 @@ export class QuoteStream {
     return this.opts.extendedQuotes ? this.opts.extendedQuotes() : getCapabilities().extendedQuotes;
   }
 
-  private async fetchExtended(symbols: string[]): Promise<void> {
+  private async fetchExtended(requested: string[]): Promise<void> {
+    // Imported symbols have no pre/post-market: asking could only look like a provider 501.
+    const symbols = requested.filter((s) => !isLocalSymbol(s));
     if (!symbols.length || !this.extendedSupported) return;
     await Promise.all(
       chunks(symbols, HTTP_CHUNK).map(async (c) => {

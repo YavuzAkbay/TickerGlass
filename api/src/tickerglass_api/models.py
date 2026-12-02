@@ -92,6 +92,43 @@ class SymbolMeta(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class LocalSymbol(Base):
+    """An imported symbol, `LOCAL:<NAME>` (docs/design/local-bars.md). Instance-wide market
+    data like the cache, but never wiped, pruned or left out of backups."""
+
+    __tablename__ = "local_symbols"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    #: equity | index | crypto | forex | future | etf
+    type: Mapped[str] = mapped_column(String(16))
+    currency: Mapped[str] = mapped_column(String(10))
+    #: IANA time zone: daily and longer bars are stamped at its local midnight.
+    timezone: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LocalBar(Base):
+    """Imported OHLCV bar; `ts` follows the convention of `Bar.ts`."""
+
+    __tablename__ = "local_bars"
+    # Clustered on the primary key, like `bars`.
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    symbol: Mapped[str] = mapped_column(
+        String(32), ForeignKey("local_symbols.symbol", ondelete="CASCADE"), primary_key=True
+    )
+    interval: Mapped[str] = mapped_column(String(8), primary_key=True)
+    ts: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    open: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+    adj_close: Mapped[float] = mapped_column(Float)
+    volume: Mapped[float] = mapped_column(Float)
+
+
 class AppMeta(Base):
     """Internal bookkeeping (e.g. which provider filled the market data cache). Not user
     data: it is never exported."""

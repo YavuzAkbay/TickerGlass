@@ -120,7 +120,7 @@ CCXT for crypto exchanges (Binance, Kraken, Coinbase; WebSocket live). Each behi
 registry, guard and pacing. Finnhub is deferred to 3.3 (its free plan has no candle history, so it only
 fits as a secondary quotes / live / fundamentals source).
 
-### 3.2 Bring your own bars — `todo`
+### 3.2 Bring your own bars — `done` 2026-12-02 (CSV only; design: [local-bars.md](local-bars.md); guide: [local-data.md](../local-data.md))
 
 Import OHLCV from CSV / Parquet into a local "file" provider (symbol namespace `LOCAL:`), with a
 mapper for column names and timezone. Makes fully offline instances useful beyond demo data.

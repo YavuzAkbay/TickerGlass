@@ -40,6 +40,7 @@ import {
   templateData,
 } from '../persist/chartTemplates';
 import { useT, type MessageKey } from '../i18n';
+import { LocalDataSection } from '../localdata/LocalDataSection';
 import { chartTemplates, type TemplateRow } from '../persist/templateCache';
 import { confirmDialog, promptName } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
@@ -610,10 +611,13 @@ export default function SettingsDialog({ onClose, arg }: { onClose: () => void; 
     content = <EventsTab />;
   } else if (tab === 'dataSource') {
     content = (
-      <Section title={t('settings.dataSource.title')}>
-        <p className="dlg-note">{t('settings.dataSource.note')}</p>
-        <DataSourcePicker beforeSwitch={cancel} />
-      </Section>
+      <>
+        <Section title={t('settings.dataSource.title')}>
+          <p className="dlg-note">{t('settings.dataSource.note')}</p>
+          <DataSourcePicker beforeSwitch={cancel} />
+        </Section>
+        <LocalDataSection beforeOpen={cancel} />
+      </>
     );
   } else if (tab === 'server') {
     content = <ServerTab />;

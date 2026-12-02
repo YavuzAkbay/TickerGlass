@@ -709,3 +709,19 @@ describe('HttpDataFeed delayed ticks', () => {
     });
   });
 });
+
+describe('HttpDataFeed and symbols without a live stream', () => {
+  it('never subscribes a LOCAL: symbol on the socket', () => {
+    FakeWebSocket.instances.length = 0;
+    const feed = makeFeed();
+    const off = feed.subscribe(
+      { symbol: 'LOCAL:ACME', interval: parseInterval('1D'), timezone: 'UTC', session: null },
+      null,
+      () => undefined,
+    );
+    FakeWebSocket.last().open();
+    off();
+    expect(FakeWebSocket.last().sent).toEqual([]);
+    feed.dispose();
+  });
+});

@@ -5,7 +5,7 @@ longer bars at exchange-local midnight) and aggregate open first, high max, low 
 close last, adj_close last, volume sum.
 """
 
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -14,7 +14,8 @@ import pandas as pd
 
 from .base import BAR_COLUMNS
 
-Rule = Literal["epoch", "session", "quarter"]
+Rule = Literal["epoch", "session", "quarter", "day", "week"]
+_EPOCH_DAY = date(1970, 1, 1)
 
 _AGG = {
     "open": "first",
@@ -35,13 +36,17 @@ def resample_bars(df: pd.DataFrame, rule: Rule, factor: int, tz: str) -> pd.Data
       The last bucket of a day may be shorter.
     - `"quarter"`: `factor` calendar months counted from January in `tz`, stamped at the
       local midnight of the bucket's first day (1mo -> 3mo, `factor=3`).
+    - `"day"` / `"week"` (`factor=1`): exchange-local calendar days / weeks starting
+      Monday in `tz`, stamped at the local midnight of the day / Monday.
 
     Buckets without source bars are absent. Returns an empty BAR_COLUMNS frame for no input.
     """
     if factor < 1:
         raise ValueError(f"factor must be positive, got {factor}")
-    if rule not in ("epoch", "session", "quarter"):
+    if rule not in ("epoch", "session", "quarter", "day", "week"):
         raise ValueError(f"unknown resample rule {rule!r}")
+    if rule in ("day", "week") and factor != 1:
+        raise ValueError(f"rule {rule!r} takes factor 1, got {factor}")
     if df.empty:
         return pd.DataFrame(columns=BAR_COLUMNS)
     frame = df.sort_values("ts").drop_duplicates("ts", keep="last").reset_index(drop=True)
@@ -55,6 +60,21 @@ def resample_bars(df: pd.DataFrame, rule: Rule, factor: int, tz: str) -> pd.Data
         day = pd.Series(local.date, index=frame.index)
         anchor = pd.Series(ts, index=frame.index).groupby(day).transform("min").to_numpy()
         start = anchor + (ts - anchor) // step * step
+    elif rule in ("day", "week"):
+        zone = ZoneInfo(tz)
+        local = pd.to_datetime(ts, unit="s", utc=True).tz_convert(zone)
+        days = local.tz_localize(None).to_numpy().astype("datetime64[D]").astype("int64")
+        if rule == "week":
+            days = days - (days + 3) % 7  # 1970-01-01 was a Thursday
+        unique, inverse = np.unique(days, return_inverse=True)
+        stamps = np.array(
+            [
+                datetime.combine(_EPOCH_DAY + timedelta(days=int(d)), time(0), zone).timestamp()
+                for d in unique
+            ],
+            dtype="int64",
+        )
+        start = stamps[inverse]
     else:
         zone = ZoneInfo(tz)
         local = pd.to_datetime(ts, unit="s", utc=True).tz_convert(zone)

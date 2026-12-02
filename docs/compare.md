@@ -31,7 +31,9 @@ parser is recursive descent and never evaluates text.
 ### Symbols, numbers and the hyphen rule
 
 An unquoted run starts with a letter, digit, `^` or `_` and continues with letters, digits, `_`, `.`, `=` and `&`.
-This covers `^GSPC`, `EURUSD=X`, `GC=F`, `7203.T`, `0700.HK` and `M&M.NS`.
+This covers `^GSPC`, `EURUSD=X`, `GC=F`, `7203.T`, `0700.HK` and `M&M.NS`. A `:` followed by a letter or digit
+also continues a run that contains a letter, so an [imported symbol](local-data.md) such as `LOCAL:ACME` is one
+symbol and `LOCAL:A/LOCAL:B` is a formula.
 
 Yahoo symbols such as `BRK-B` and `BTC-USD` contain a hyphen, and a hyphen is also the minus operator. The lexer
 resolves it with one rule: a `-` continues the current run only if the next character is a letter or digit **and**
@@ -51,7 +53,7 @@ So a spread needs spaces around the minus. If a symbol like `AAPL-MSFT` is unkno
 leg and repeats the hint to put spaces around the minus. If the leg contains `/` the error suggests quoting it
 (`"BRK/B"`).
 
-A symbol with characters outside the run alphabet is quoted: `"BRK/B"`. A quoted symbol is 1 to 32 characters from `A-Z 0-9 ^ _ . = & / space -` (letters are upper-cased), cannot start with `.`
+A symbol with characters outside the run alphabet is quoted: `"BRK/B"`. A quoted symbol is 1 to 32 characters from `A-Z 0-9 ^ _ . = & : / space -` (letters are upper-cased), cannot start with `.`
 and cannot contain `"`.
 
 A run that matches `^[0-9]+(\.[0-9]+)?$` is a number (at most 15 significant digits). Any other run must contain a

@@ -19,8 +19,9 @@ export const SYMBOL_TABS: { id: SymbolTab; label: string }[] = [
 const TAB_TYPES: Record<Exclude<SymbolTab, 'all'>, string[]> = {
   stocks: ['equity'],
   funds: ['etf', 'mutualfund'],
-  crypto: ['cryptocurrency'],
-  forex: ['currency'],
+  // `crypto` and `forex` are how imported (LOCAL:) symbols are typed.
+  crypto: ['cryptocurrency', 'crypto'],
+  forex: ['currency', 'forex'],
   indices: ['index'],
   futures: ['future'],
 };

@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from ..accounts import CurrentUser
 from ..deps import AdminDep, SessionDep, SettingsDep, UserDep
+from ..localns import is_local_symbol
 from ..models import Bar, ScreenerFundamental, ScreenerRun, ScreenerSnapshot, ScreenerSymbol
 from ..ownership import session_owner, system_session
 from ..services.screener import universe as uv
@@ -452,7 +453,10 @@ def snapshot(
     # Like the other bulk symbol lists: invalid symbols are skipped, the rest still answers.
     parsed = list(
         dict.fromkeys(
-            u for s in symbols.split(",") if uv.SYMBOL_RE.fullmatch(u := s.strip().upper())
+            u
+            for s in symbols.split(",")
+            # Imported symbols are never tracked, so they get no row.
+            if uv.SYMBOL_RE.fullmatch(u := s.strip().upper()) or is_local_symbol(u)
         )
     )
     if not parsed:

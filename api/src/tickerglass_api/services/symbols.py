@@ -10,11 +10,13 @@ from typing import Any
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from ..localns import is_local
 from ..models import SymbolMeta
 from ..providers.base import MarketDataProvider, ProviderError, SymbolNotFound
 from ..settings import Settings
 from .cache import SmartCache
 from .cache_gate import CacheGate, CacheRetired
+from .local import LocalStore
 from .sessions import StoredInfo
 from .stats import CacheStats
 
@@ -37,7 +39,9 @@ class _Search:
 
 
 class SymbolService:
-    """Symbol metadata (persisted) and search (cached in memory, see `SmartCache`)."""
+    """Symbol metadata (persisted) and search (cached in memory, see `SmartCache`).
+    Imported symbols (`LOCAL:...`) are answered from their own tables; searches list them
+    beside the provider's matches."""
 
     def __init__(
         self,
@@ -54,6 +58,7 @@ class SymbolService:
     ) -> None:
         self._engine = engine
         self._provider = provider
+        self._local = LocalStore(engine)
         # With a gate, commits of this service stop once its `generation` is retired.
         self._gate = gate
         self._generation = generation
@@ -90,6 +95,8 @@ class SymbolService:
 
     def info(self, symbol: str) -> dict[str, Any]:
         symbol = symbol.upper()
+        if is_local(symbol):
+            return self._local.info(symbol)
         now = datetime.now(UTC)
         with Session(self._engine) as s:
             row = s.get(SymbolMeta, symbol)
@@ -141,17 +148,32 @@ class SymbolService:
     def cached_info(self, symbol: str) -> StoredInfo | None:
         """Stored metadata of `symbol` whatever its age (`fetched_at` tells it), or None;
         never calls upstream."""
+        if is_local(symbol):
+            return self._local.cached_info(symbol)
         with Session(self._engine) as s:
             row = s.get(SymbolMeta, symbol.upper())
             return None if row is None else StoredInfo(row.data, fetched_at=row.fetched_at)
 
     def search(self, query: str, limit: int) -> list[dict[str, Any]]:
         """Best `limit` matches. Queries differing in case or surrounding spaces share one
-        entry, and one fetch serves every smaller limit; a larger one fetches again."""
+        entry, and one fetch serves every smaller limit; a larger one fetches again.
+
+        Imported symbols starting with the query come before the provider's matches, those
+        merely containing it after. A `LOCAL:` query never reaches the provider, and a
+        failing provider search still answers with the imported matches."""
         text = query.strip()
-        found = self._search.get(
-            text.casefold(),
-            lambda: _Search(limit, self._provider.search(text, limit)),
-            accept=lambda r: r.limit >= limit,
-        )
-        return found.rows[:limit]
+        first, rest = self._local.search(text)
+        if is_local(text):
+            return [*first, *rest][:limit]
+        try:
+            found = self._search.get(
+                text.casefold(),
+                lambda: _Search(limit, self._provider.search(text, limit)),
+                accept=lambda r: r.limit >= limit,
+            ).rows[:limit]
+        except ProviderError as exc:
+            if not (first or rest):
+                raise
+            log.warning("symbol search failed, answering with imported symbols: %s", exc)
+            found = []
+        return [*first, *found, *rest][:limit]

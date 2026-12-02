@@ -1,6 +1,7 @@
 import type { ChartState, DataFeed, PriceScaleMode } from '@tickerglass/engine';
 import { replayFeed } from '../chart/feed';
 import type { ChartSession } from '../chart/session';
+import { localDataEpoch } from '../localdata/epoch';
 import { runInSession, scopedOn } from '../store/chart';
 import { toast } from '../ui/Toast';
 import { onMainScaleMode, removeCompares } from './actions';
@@ -21,7 +22,8 @@ export function attachCompares(session: ChartSession, feed: DataFeed): () => voi
     runtime: session.compareRuntime,
     prepost: () => session.view.getState().prepost,
     chartType: () => session.view.getState().chartType,
-    dataEpoch: () => replayFeed.epoch,
+    // Both only count up, so any change of either gives a new epoch.
+    dataEpoch: () => replayFeed.epoch + localDataEpoch(),
   });
   ctl.sync(session.compares.getState().items);
   let mode = mainMode(chart.getState());

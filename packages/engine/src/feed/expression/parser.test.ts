@@ -302,3 +302,50 @@ describe('round-trip', () => {
     }
   });
 });
+
+describe('namespaced symbols (LOCAL:)', () => {
+  it.each([
+    ['local:acme', 'LOCAL:ACME'],
+    ['LOCAL:BRK.B', 'LOCAL:BRK.B'],
+    ['LOCAL:ES_1-DAY', 'LOCAL:ES_1-DAY'],
+    ['LOCAL:123', 'LOCAL:123'],
+    ['"local:acme"', 'LOCAL:ACME'],
+  ])('%s is the plain symbol %s', (input, symbol) => {
+    const p = parseSymbolExpression(input);
+    expect(p.plain).toBe(true);
+    expect(p.symbols).toEqual([symbol]);
+    expect(p.canonical).toBe(symbol);
+    expect(isExpressionSymbol(input)).toBe(false);
+  });
+
+  it.each([
+    ['local:a/local:b', 'LOCAL:A/LOCAL:B', ['LOCAL:A', 'LOCAL:B']],
+    ['(LOCAL:A+AAPL)/2', '(LOCAL:A+AAPL)/2', ['LOCAL:A', 'AAPL']],
+    ['LOCAL:A - LOCAL:B', 'LOCAL:A - LOCAL:B', ['LOCAL:A', 'LOCAL:B']],
+    ['"LOCAL:A"*2', 'LOCAL:A*2', ['LOCAL:A']],
+  ])('%s is a formula', (input, canonical, symbols) => {
+    expect(isExpressionSymbol(input)).toBe(true);
+    const p = parseSymbolExpression(input);
+    expect(p.canonical).toBe(canonical);
+    expect(p.symbols).toEqual(symbols);
+    expect(canonicalSymbol(p.canonical)).toBe(canonical);
+  });
+
+  it('quotes a namespaced symbol only when it would not read back bare', () => {
+    expect(formatExpression({ kind: 'sym', symbol: 'LOCAL:A' })).toBe('LOCAL:A');
+    expect(formatExpression({ kind: 'sym', symbol: 'LOCAL:' })).toBe('"LOCAL:"');
+    expect(canonicalSymbol('"1:A"')).toBe('"1:A"');
+  });
+
+  it.each([
+    ['LOCAL:', "Unexpected character ':'", 5],
+    [':ACME', "Unexpected character ':'", 0],
+    ['LOCAL: ACME', "Unexpected character ':'", 5],
+    ['LOCAL::A', "Unexpected character ':'", 5],
+    ['1:2', "Unexpected character ':'", 1],
+  ])('rejects %j', (input, message, pos) => {
+    const e = errorOf(input);
+    expect(e.message).toBe(message);
+    expect(e.pos).toBe(pos);
+  });
+});

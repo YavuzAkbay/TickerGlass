@@ -113,6 +113,8 @@ export class CoalescingFeed implements DataFeed {
   /** Same order rule as `entries`. */
   private readonly series = new Map<string, Series>();
   private readonly searches = new Map<string, SearchEntry>();
+  /** Upper-case symbol -> `fetchSeq` when it was forgotten: older fetches must not be kept. */
+  private readonly forgotten = new Map<string, number>();
   private useSeq = 0;
   private fetchSeq = 0;
 
@@ -133,6 +135,18 @@ export class CoalescingFeed implements DataFeed {
 
   resolveSymbol(symbol: string): Promise<SymbolInfo> {
     return this.inner.resolveSymbol(symbol);
+  }
+
+  forgetSymbol(symbol: string): void {
+    const sym = symbol.trim().toUpperCase();
+    // Cache keys start with the requested symbol.
+    const matches = (key: string): boolean => key.split('|', 1)[0]?.trim().toUpperCase() === sym;
+    for (const key of [...this.entries.keys()]) if (matches(key)) this.entries.delete(key);
+    for (const key of [...this.series.keys()]) if (matches(key)) this.series.delete(key);
+    this.forgotten.set(sym, ++this.fetchSeq);
+    // Any search may or may not list the symbol now.
+    this.searches.clear();
+    this.inner.forgetSymbol?.(symbol);
   }
 
   searchSymbols(query: string, limit?: number): Promise<SymbolSearchResult[]> {
@@ -259,6 +273,8 @@ export class CoalescingFeed implements DataFeed {
   private storeSeries(key: string, result: GetBarsResult, fullAt: number, seq: number): void {
     const prev = this.series.get(key);
     if (prev !== undefined && prev.seq > seq) return; // a newer fetch already landed
+    const sym = key.split('|', 1)[0]?.trim().toUpperCase() ?? '';
+    if ((this.forgotten.get(sym) ?? 0) > seq) return; // started before the symbol changed
     this.series.delete(key);
     this.series.set(key, { result, fullAt, seq, used: ++this.useSeq });
     while (this.series.size > this.maxEntries) {

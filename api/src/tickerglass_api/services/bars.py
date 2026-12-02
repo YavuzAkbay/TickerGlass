@@ -23,6 +23,9 @@ A series the provider has no bars for is remembered as unknown for
 `TailPolicy.unknown_symbol_ttl_s`; a chunked backfill stops after an empty newest chunk
 unless the symbol is known (stored metadata).
 
+Imported symbols (`LOCAL:...`) are read from their own tables (`services.local`): never
+synced, cached or pruned, and the provider is never asked about them.
+
 With a `session_lookup` the tail TTL follows the market session (see
 `services.sessions`): refreshes at the TTL while open, one final refresh after the
 close, none until the next open, and a growing pause for series that stop receiving
@@ -49,6 +52,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from ..intervals import INTERVALS, IntervalSpec
+from ..localns import is_local
 from ..models import Bar, SeriesMeta
 from ..providers.base import (
     BAR_COLUMNS,
@@ -60,6 +64,7 @@ from ..providers.base import (
 )
 from ..settings import Settings
 from .cache_gate import CacheGate, CacheRetired
+from .local import LocalStore
 from .sessions import (
     METADATA_MAX_AGE,
     QUIET_STREAK_MAX,
@@ -192,6 +197,7 @@ class BarService:
     ) -> None:
         self._engine = engine
         self._provider = provider
+        self._local = LocalStore(engine)
         # With a gate, commits of this service stop once its `generation` is retired.
         self._gate = gate
         self._generation = generation
@@ -269,10 +275,10 @@ class BarService:
             self._stats.incr("bars.retired_read")
             raise CacheRetired("bars")
 
-    def effective_prepost(self, spec: IntervalSpec, prepost: bool) -> bool:
+    def effective_prepost(self, symbol: str, spec: IntervalSpec, prepost: bool) -> bool:
         """Whether a `prepost` request is served as pre/post-market bars: only intraday
-        series, and only when the provider has them."""
-        return prepost and spec.intraday and self._extended_history
+        series, only when the provider has them, never for imported symbols."""
+        return prepost and spec.intraday and self._extended_history and not is_local(symbol)
 
     def get_bars(
         self,
@@ -288,7 +294,10 @@ class BarService:
     ) -> BarsResult:
         """Return up to `limit` most recent bars with start <= ts < end."""
         symbol = symbol.upper()
-        prepost = self.effective_prepost(spec, prepost)
+        if is_local(symbol):
+            df, more = self._local.bars(symbol, spec, start=start, end=end, limit=limit)
+            return BarsResult(_adjusted(df) if adjusted else df, more)
+        prepost = self.effective_prepost(symbol, spec, prepost)
         self.sync(symbol, spec, prepost, now=now, end=end)
         with Session(self._engine) as s:
             q = select(Bar).where(
@@ -308,11 +317,7 @@ class BarService:
             [(r.ts, r.open, r.high, r.low, r.close, r.adj_close, r.volume) for r in rows],
             columns=BAR_COLUMNS,
         )
-        if adjusted and not df.empty:
-            factor = (df["adj_close"] / df["close"]).where(df["close"] != 0, 1.0)
-            for col in ("open", "high", "low", "close"):
-                df[col] = df[col] * factor
-        return BarsResult(df, has_more)
+        return BarsResult(_adjusted(df) if adjusted else df, has_more)
 
     def sync(
         self,
@@ -325,7 +330,10 @@ class BarService:
         """Bring the cached series up to date for a request ending before `end`.
 
         Raises only when nothing is cached; a failed tail refresh leaves the cache as is.
+        Imported symbols have nothing to sync.
         """
+        if is_local(symbol):
+            return
         now = (now or datetime.now(UTC)).astimezone(UTC)
         self._last_request_at = now
         key = (symbol, spec.name, prepost)
@@ -922,6 +930,15 @@ class BarService:
             .where(Bar.symbol == symbol, Bar.interval == interval, Bar.prepost == prepost)
         )
         return bool(n)
+
+
+def _adjusted(df: pd.DataFrame) -> pd.DataFrame:
+    """`df` with dividend-adjusted OHLC, scaled by adj_close / close (in place)."""
+    if not df.empty:
+        factor = (df["adj_close"] / df["close"]).where(df["close"] != 0, 1.0)
+        for col in ("open", "high", "low", "close"):
+            df[col] = df[col] * factor
+    return df
 
 
 def _aware(dt: datetime) -> datetime:

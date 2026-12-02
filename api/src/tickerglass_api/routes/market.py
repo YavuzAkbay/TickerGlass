@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from ..deps import BarServiceDep, MarketServiceDep, SymbolServiceDep, UpstreamGuardDep
 from ..intervals import resolve_interval
+from ..localns import is_local
 from ..providers.base import Capabilities, ProviderError, ProviderUnsupported
 from ..providers.guard import Priority
 from ..services.performance import compute_performance
@@ -109,12 +110,14 @@ def news_multi(
     symbols: Annotated[str, Query(min_length=1, max_length=500)],
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ) -> list[dict[str, Any]]:
-    """Merged news of up to 10 symbols, newest first, tagged with the source symbol."""
+    """Merged news of up to 10 symbols, newest first, tagged with the source symbol. Imported
+    symbols have none."""
     capabilities: Capabilities = request.app.state.capabilities
     if not capabilities.news:
         # Not per symbol: an unsupported feature must not read as "no news".
         raise ProviderUnsupported("news")
-    wanted = list(dict.fromkeys(s.upper() for s in _parse_symbols(symbols, MAX_NEWS_SYMBOLS)))
+    parsed = dict.fromkeys(s.upper() for s in _parse_symbols(symbols, MAX_NEWS_SYMBOLS))
+    wanted = [s for s in parsed if not is_local(s)]
     merged: dict[str, dict[str, Any]] = {}
     failure: ProviderError | None = None
     ok = False

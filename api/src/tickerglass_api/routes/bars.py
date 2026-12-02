@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from ..deps import BarServiceDep, UpstreamGuardDep
 from ..intervals import IntervalSpec, resolve_interval
+from ..localns import is_local
 from ..providers.guard import Priority, UpstreamGuard
 from ..services.bars import BarService
 from ._cache_headers import set_max_age, set_no_cache
@@ -89,7 +90,9 @@ def get_bars(
         adjusted=adjusted,
         prepost=prepost,
     )
-    if end is not None and end <= time.time() - SETTLED_BARS * spec.seconds:
+    # Imported history changes with a re-import, however old.
+    settled = end is not None and end <= time.time() - SETTLED_BARS * spec.seconds
+    if settled and not is_local(symbol):
         set_max_age(response, HISTORY_MAX_AGE_S)
     else:
         set_no_cache(response)
@@ -119,7 +122,7 @@ def load_bars(
         symbol=symbol.upper(),
         interval=spec.name,
         adjusted=adjusted,
-        prepost=bars.effective_prepost(spec, prepost),
+        prepost=bars.effective_prepost(symbol, spec, prepost),
         t=df["ts"].astype("int64").tolist(),
         o=df["open"].tolist(),
         h=df["high"].tolist(),
@@ -176,8 +179,9 @@ def get_sparklines(
     # Worker threads start with an empty context; run each in a copy of this one.
     futures = [_SPARKLINE_POOL.submit(contextvars.copy_context().run, load, s) for s in parsed]
     out = {s: f.result() for s, f in zip(parsed, futures, strict=True)}
-    if any(v is None for v in out.values()):
+    if any(v is None for v in out.values()) or any(is_local(s) for s in parsed):
         # A null may be a transient failure (rate limit, outage): the browser must retry it.
+        # Imported bars change with a re-import.
         set_no_cache(response)
     else:
         set_max_age(response, SPARKLINE_MAX_AGE_S)
