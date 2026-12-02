@@ -288,6 +288,8 @@ export function resolveOutputs(
           valueArea: val(o.valueArea),
           widthPercent: val(o.widthPercent),
           placement: val(o.placement),
+          ...(o.bracket === undefined ? {} : { bracket: val(o.bracket) }),
+          ...(o.ibBrackets === undefined ? {} : { ibBrackets: val(o.ibBrackets) }),
           colors: ov.colors ?? VOLUME_PROFILE_COLOR_KEYS.map((k) => o[k]),
         };
     }

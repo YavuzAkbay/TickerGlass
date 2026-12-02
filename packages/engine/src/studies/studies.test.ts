@@ -8,6 +8,7 @@ import { hitTestStudy, segmentDistance } from './hit';
 import { dataRange, drawSpan, drawStudy, type StudyDrawContext } from './render';
 import { diffTail, snapshotSeries } from './series-diff';
 import { Study, studyValueRange } from './study';
+import { clearTpoProfileCache, studyTpoProfiles } from './tpo-profile';
 import { clearVolumeProfileCache } from '../drawings/tools/volume-profile';
 import { sessionPeriods, studyProfiles } from './volume-profile';
 import { StudySeries, type StudyHost } from './study-series';
@@ -1327,5 +1328,131 @@ describe('volume profile output', () => {
     ]);
     s.setStyle('vp', { visible: false });
     expect(s.output('vp')!.visible).toBe(false);
+  });
+});
+
+describe('TPO profile output', () => {
+  const COLORS = ['#cell', '#ib', '#va', '#unused', '#poc'];
+  const tpo = (extra: Partial<StudyVolumeProfileMeta> = {}): StudyVolumeProfileMeta => ({
+    type: 'volumeProfile',
+    id: 'tpo',
+    title: 'TPO',
+    visible: true,
+    mode: 'tpo',
+    rowsLayout: 'size',
+    rows: 24,
+    rowSize: 10,
+    valueArea: 70,
+    widthPercent: 100,
+    placement: 'left',
+    bracket: 30,
+    ibBrackets: 1,
+    colors: COLORS,
+    ...extra,
+  });
+
+  /** 30 minute bars: bar 0 spans [100, 129], the others [110, 119]. */
+  function bars(n: number): OhlcvSource {
+    const mk = (f: (i: number) => number) => Float64Array.from({ length: n }, (_, i) => f(i));
+    return {
+      time: mk((i) => i * 1800),
+      open: mk(() => 112),
+      high: mk((i) => (i === 0 ? 129 : 119)),
+      low: mk((i) => (i === 0 ? 100 : 110)),
+      close: mk(() => 115),
+      volume: mk(() => 0),
+      length: n,
+    };
+  }
+
+  function marks(n: number, at: number[]): Float64Array {
+    const v = new Float64Array(n).fill(NaN);
+    for (const i of at) v[i] = 1;
+    return v;
+  }
+
+  function draw(n: number, spacing: number, o = tpo(), at = [0]) {
+    const s = withData([o], { tpo: marks(n, at) });
+    const set = setup(n, n, spacing);
+    set.dc.bars = bars(n);
+    drawStudy(set.dc, s);
+    return { ...set, s };
+  }
+
+  beforeEach(() => clearTpoProfileCache());
+
+  it('draws a lettered cell per mark in bracket order from the first bar', () => {
+    const { ctx, ts } = draw(6, 20, tpo({ valueArea: 80 }));
+    // Rows 100-110, 110-120 (all six brackets) and 120-130.
+    expect(ctx.texts).toEqual(['A', 'A', 'B', 'C', 'D', 'E', 'F', 'A']);
+    const rects = ctx.of('fillRect');
+    const cells = rects.filter((c) => c.args[2] === 15);
+    expect(cells).toHaveLength(8);
+    expect(cells[0]!.args[0]).toBe(ts.indexToX(0) + 1);
+    // Cells grow right: 100 px session over 6 marks, capped at 16 px.
+    expect(cells[2]!.args[0]! - cells[1]!.args[0]!).toBe(16);
+    expect(cells.map((c) => c.fillStyle)).toEqual([
+      '#cell',
+      ...new Array<string>(6).fill('#poc'),
+      '#va',
+    ]);
+  });
+
+  it('draws the initial balance at the left edge and the POC line past the cells', () => {
+    const { ctx, ts } = draw(20, 20);
+    const ib = ctx.of('fillRect').filter((c) => c.fillStyle === '#ib');
+    expect(ib).toHaveLength(1);
+    // Bracket 0 spans 100..129 on a 1 px per unit scale (0 at the bottom).
+    expect(ib[0]!.args).toEqual([ts.indexToX(0) - 3, 71, 3, 29]);
+    const none = draw(20, 20, tpo({ ibBrackets: 0 }));
+    expect(none.ctx.of('fillRect').filter((c) => c.fillStyle === '#ib')).toHaveLength(0);
+    const short = draw(6, 20);
+    const lines = (c: RecCtx) => c.of('fillRect').filter((r) => r.args[3] === 1);
+    expect(lines(short.ctx).map((c) => c.fillStyle)).toEqual(['#poc']);
+  });
+
+  it('draws plain blocks when cells are too small for letters, merged when tiny', () => {
+    const small = draw(40, 5);
+    expect(small.ctx.texts).toEqual([]);
+    expect(small.ctx.of('fillRect').filter((c) => c.fillStyle === '#poc').length).toBeGreaterThan(
+      30,
+    );
+    const tiny = draw(40, 1);
+    // One block per row, plus the initial balance.
+    expect(tiny.ctx.of('fillRect')).toHaveLength(4);
+  });
+
+  it('only profiles periods starting at a marked bar', () => {
+    const n = 20;
+    const o = tpo();
+    const run = (at: number[]) => {
+      const s = withData([o], { tpo: marks(n, at) });
+      const { dc } = setup(n);
+      dc.bars = bars(n);
+      return studyTpoProfiles(s, o, dc, 0, n - 1).map((p) => [p.from, p.to]);
+    };
+    expect(run([])).toEqual([]);
+    expect(run([0, 10])).toEqual([
+      [0, 9],
+      [10, 19],
+    ]);
+    expect(run([10])).toEqual([[10, 19]]);
+    expect(draw(n, 20, o, []).ctx.calls).toEqual([]);
+  });
+
+  it('a live tick recomputes only the last session', () => {
+    const n = 20;
+    const o = tpo();
+    const s = withData([o], { tpo: marks(n, [0, 10]) });
+    const { dc } = setup(n);
+    const data = bars(n);
+    dc.bars = data;
+    const a = studyTpoProfiles(s, o, dc, 0, n - 1);
+    expect(studyTpoProfiles(s, o, dc, 0, n - 1)[1]).toBe(a[1]);
+    (data.high as Float64Array)[n - 1] = 150;
+    const b = studyTpoProfiles(s, o, dc, 0, n - 1);
+    expect(b[0]).toBe(a[0]);
+    expect(b[1]!.high).toBe(150);
+    expect(studyTpoProfiles(s, { ...o, bracket: 60 }, dc, 0, n - 1)[0]).not.toBe(a[0]);
   });
 });

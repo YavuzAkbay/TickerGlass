@@ -307,8 +307,11 @@ export interface ShapeDef<
   offset?: FromInputs<S, number>;
 }
 
-/** 'visible': one profile of the bars in view; 'session': one per session period. */
-export type VolumeProfileMode = 'visible' | 'session';
+/**
+ * 'visible': one volume profile of the bars in view; 'session': one per session period;
+ * 'tpo': one time-price-opportunity (market) profile per session period.
+ */
+export type VolumeProfileMode = 'visible' | 'session' | 'tpo';
 /** Same values as the engine's volume profile drawings: row count or row size in price. */
 export type VolumeProfileRowsLayout = 'count' | 'size';
 export type VolumeProfilePlacement = 'left' | 'right';
@@ -316,8 +319,14 @@ export type VolumeProfilePlacement = 'left' | 'right';
 /**
  * Volume profile computed and drawn by the engine from the chart's own bars
  * (visible-bars / session volume profile). Its values array marks period
- * starts in 'session' mode (non-NaN = a new period begins at that bar) and is
- * unused (all NaN) in 'visible' mode. Not autoscaled, no legend value, not an
+ * starts in 'session' and 'tpo' mode (non-NaN = a new period begins at that bar)
+ * and is unused (all NaN) in 'visible' mode. 'tpo' draws no profile before the
+ * first marked bar, so marking none draws nothing.
+ *
+ * 'tpo' profiles count the brackets that traded at each price instead of volume,
+ * one cell per bracket growing right from the period's first bar (`placement` is
+ * ignored); the colours are cells (`upColor`), initial balance (`downColor`),
+ * value area cells (`valueAreaUpColor`) and POC (`valueAreaDownColor` unused). Not autoscaled, no legend value, not an
  * alert operand. Numeric settings may come from inputs (like hline values).
  */
 export interface VolumeProfileDef<
@@ -331,11 +340,15 @@ export interface VolumeProfileDef<
   rows: FromInputs<S, number>;
   /** Row height in price units ('size' layout). */
   rowSize: FromInputs<S, number>;
-  /** Value area, % of the profile's volume. */
+  /** Value area, % of the profile's volume ('tpo': of its marks). */
   valueArea: FromInputs<S, number>;
   /** Histogram width in % of the profile's range (session) or pane (visible). */
   widthPercent: FromInputs<S, number>;
   placement: FromInputs<S, VolumeProfilePlacement>;
+  /** 'tpo' only: bracket length in minutes (default 30). */
+  bracket?: FromInputs<S, number>;
+  /** 'tpo' only: brackets forming the initial balance (default 2, 0 hides it). */
+  ibBrackets?: FromInputs<S, number>;
   upColor: string;
   downColor: string;
   valueAreaUpColor: string;
@@ -437,6 +450,8 @@ export interface ResolvedVolumeProfile {
   valueArea: number;
   widthPercent: number;
   placement: VolumeProfilePlacement;
+  bracket?: number;
+  ibBrackets?: number;
   /** Up, down, value-area up, value-area down, POC (VOLUME_PROFILE_COLOR_KEYS). */
   colors: string[];
 }

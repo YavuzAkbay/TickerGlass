@@ -531,6 +531,8 @@ export function NumberInput({
 // ------------------------------------------------------------------- style
 
 const VP_COLOR_LABELS = ['up volume', 'down volume', 'value area up', 'value area down', 'POC'];
+/** TPO profiles use the same colour slots; an empty label hides an unused one. */
+const TPO_COLOR_LABELS = ['TPOs', 'initial balance', 'value area TPOs', '', 'POC'];
 
 function StyleTab({
   outputs,
@@ -627,19 +629,23 @@ function StyleTab({
           case 'bgcolor':
             rest = swatches(o);
             break;
-          case 'volumeProfile':
+          case 'volumeProfile': {
             // Colours in VOLUME_PROFILE_COLOR_KEYS order.
-            rest = o.colors.map((c, i) => (
-              <ColorSwatch
-                key={i}
-                value={c}
-                label={`${o.title} ${VP_COLOR_LABELS[i] ?? `colour ${i + 1}`}`}
-                onChange={(color) =>
-                  set(o.id, { colors: o.colors.map((x, j) => (j === i ? color : x)) })
-                }
-              />
-            ));
+            const labels = o.mode === 'tpo' ? TPO_COLOR_LABELS : VP_COLOR_LABELS;
+            rest = o.colors.map((c, i) =>
+              labels[i] === '' ? null : (
+                <ColorSwatch
+                  key={i}
+                  value={c}
+                  label={`${o.title} ${labels[i] ?? `colour ${i + 1}`}`}
+                  onChange={(color) =>
+                    set(o.id, { colors: o.colors.map((x, j) => (j === i ? color : x)) })
+                  }
+                />
+              ),
+            );
             break;
+          }
           case 'shape':
             rest = (
               <>

@@ -160,11 +160,16 @@ backfill fails, split and re-adjustment rescaling, copying the existing cache at
 status and delete (`/api/server/archive`, Settings → Server). Not done: filling holes from another
 provider, export of the archive.
 
-### C3 TPO / market profile and footprint — `todo` (v2 4.3 remainder)
+### C3 TPO / market profile — `done` 2026-12-02; footprint `dropped` (v2 4.3 remainder) (design: [market-profile.md](market-profile.md); guide: [indicators.md](../indicators.md#10-market-profile-tpo))
 
 Fixed-range VP drawing already exists; TPO is the next step. Footprint needs tick or 1-second
 data, so it ships only for providers that offer it and is hidden otherwise. Last in the order
 because of effort and data limits.
+
+Shipped: the `tpo-session` indicator (Market Profile / TPO), a profile per session of bracket
+letters with point of control, value area and initial balance, computed from the chart's intraday
+bars, newest 48 sessions. Dropped: footprint, since no provider offers tick or 1-second data with
+volume per price, and estimating it from 1m bars would invent data.
 
 ---
 

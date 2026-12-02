@@ -7,6 +7,7 @@ import { HIGH_LOW_52W } from '../high-low-52w';
 import { LINREG_CHANNEL } from '../linreg-channel';
 import { SWING_HL } from '../swing-hl';
 import { SEASONALITY } from '../seasonality';
+import { TPO_SESSION } from '../tpo-session';
 import { VP_SESSION } from '../vp-session';
 import { VP_VISIBLE } from '../vp-visible';
 import { ZIGZAG } from '../zigzag';
@@ -20,6 +21,7 @@ export {
   LINREG_CHANNEL,
   SWING_HL,
   SEASONALITY,
+  TPO_SESSION,
   VP_SESSION,
   VP_VISIBLE,
   ZIGZAG,
@@ -45,4 +47,5 @@ export const OTHER: readonly AnyIndicatorDefinition[] = [
   // volume
   VP_VISIBLE,
   VP_SESSION,
+  TPO_SESSION,
 ];

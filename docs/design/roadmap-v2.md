@@ -150,11 +150,11 @@ EV/EBITDA), peer table. Builds on the existing financials indicators and the sym
 Earnings calendar across watchlists and the screener universe; economic calendar (provider
 permitting) with impact level; both as a navigator section and as chart events.
 
-### 4.3 Volume / market profile — partly `done`
+### 4.3 Volume / market profile — `done` 2026-12-02; footprint `dropped`
 
-Volume profile (visible range, session) already exists (`vp-visible`, `vp-session`). Remaining:
-fixed-range VP drawing tool, TPO / market profile, footprint (needs tick or 1s data — only with
-providers that offer it).
+Volume profile (visible range, session; `vp-visible`, `vp-session`), the fixed-range and anchored VP
+drawing tools and the TPO / market profile (`tpo-session`, [market-profile.md](market-profile.md))
+exist. Footprint is dropped: it needs tick or 1s data, which no provider offers.
 
 ### 4.4 Options chain and IV — `todo`
 

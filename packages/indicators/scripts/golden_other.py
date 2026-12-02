@@ -433,6 +433,9 @@ def vp_cases(out: Cases):
     starts = np.where(np.concatenate([[True], days[1:] != days[:-1]]), 1.0, NAN)
     out.add("vp-session", {}, "numpy", {"vp": starts})
     out.add("vp-session-size", size, "numpy", {"vp": starts})
+    # TPO: the same session starts, only when the (hourly) bars fit the bracket.
+    out.add("tpo-session", {}, "numpy", {"tpo": nans()})
+    out.add("tpo-session-60", {"bracket": 60}, "numpy", {"tpo": starts})
 
 
 # ------------------------------------------------------------ chart patterns

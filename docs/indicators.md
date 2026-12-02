@@ -67,11 +67,12 @@ export const SMA = defineIndicator({
   uses entry 0.
 - Additive output options (Phase 12): plot `connectGaps` (line/step drawn straight across NaN bars, line vs broken-line style; default false); shape `textFromValue` (label text = the bar's value formatted
   with the indicator's format; with aboveBar/belowBar the value marks presence and gives the text); new output
-  type `volumeProfile` (`mode: 'visible' | 'session'`, `rowsLayout: 'count' | 'size'`, `rows`, `rowSize`,
+  type `volumeProfile` (`mode: 'visible' | 'session' | 'tpo'`, `rowsLayout: 'count' | 'size'`, `rows`, `rowSize`,
   `valueArea` %, `widthPercent`, `placement: 'left' | 'right'` — each may be a function of inputs — and
   `upColor`, `downColor`, `valueAreaUpColor`, `valueAreaDownColor`, `pocColor`). The engine computes and draws
   the profile from the chart bars; the output's values array marks period starts in session mode (non-NaN = a
-  new period starts at that bar; all NaN in visible mode). Resolved as `ResolvedVolumeProfile` with
+  new period starts at that bar; all NaN in visible mode; `tpo` mode takes optional `bracket` and `ibBrackets`,
+  see section 10). Resolved as `ResolvedVolumeProfile` with
   `colors` in `VOLUME_PROFILE_COLOR_KEYS` order (a `colors` style override uses the same order). Value outputs
   (`isValueOutput`): plot, shape, bgcolor, volumeProfile.
 - `resolveOutputs(def, inputs, overrides)` produces concrete `ResolvedOutput[]` (defaults + user style
@@ -546,3 +547,29 @@ Recipes:
   not want to trade.
 - Goldens: `scripts/golden_candles.py` re-implements the rules independently of the TypeScript detector and
   runs on `bars-candles.csv` (seeded series with canonical motifs) and the hourly series.
+
+## 10. Market profile (TPO)
+
+`tpo-session` (category `volume`, overlay): a time-price-opportunity profile per session, showing how long
+price stayed at each level, next to `vp-session`, which shows how much traded there. It uses no volume.
+
+- **Sessions** are those of `vp-session` (symbol timezone and session string). Each is cut into brackets of
+  `Bracket (Minutes)` (default 30) counted in time from its first bar, so a gap in the data skips letters.
+- **Rows**: the session's price range, cut as for the volume profiles (`Row Layout`, `Number Of Rows`,
+  `Price Per Row`). A bracket marks every row its high-low range touches, once, however many bars it has.
+  A price on a row boundary belongs to the row starting there.
+- **POC**: the row with most marks, nearest the middle of the range on a tie, then the lower one.
+  **Value area**: grown from the POC until it holds `Value Area TPO %` (default 70) of all marks, with the
+  volume profile's growth rule.
+- **Initial balance**: the high-low range of the first `Initial Balance Brackets` (default 2, 0 hides it).
+- **Drawing**: from the session's first bar, growing right, one cell per mark in bracket order. The widest
+  row spans `Width (%)` of the session (cells at most 16 px wide). Large enough cells show the bracket's
+  letter (`A`-`Z`, then `a`-`z`, then repeating); smaller ones are plain blocks. Value area cells use the
+  stronger colour, the POC row its own colour with a line to the session's last bar, and the initial balance
+  is a thin bar left of the profile. Like the volume profiles it is not autoscaled, has no legend value and
+  is not an alert, export or strategy operand.
+- **Intervals**: intraday bars no longer than the bracket. On other charts nothing is drawn.
+- **Output**: `volumeProfile` with `mode: 'tpo'`; the values array marks session starts and nothing is drawn
+  before the first mark, which is how the indicator turns itself off on unsuitable intervals. `placement` is
+  ignored; the colour slots are cells, initial balance, value area cells, unused, POC. The pure computation
+  is `computeTpoProfile` (`packages/engine/src/studies/tpo-profile.ts`).

@@ -4,6 +4,7 @@ import type { PriceScale } from '../scale/price-scale';
 import type { TimeScale } from '../scale/time-scale';
 import { formatStudyValue } from './format';
 import { paletteColor, plotBase, type Study } from './study';
+import { drawTpoProfile } from './tpo-profile';
 import { drawVolumeProfile } from './volume-profile';
 import {
   STUDY_COLOR_NONE,
@@ -106,7 +107,8 @@ export function drawStudy(dc: StudyDrawContext, study: Study): void {
         drawShapes(dc, study, o);
         break;
       case 'volumeProfile':
-        drawVolumeProfile(dc, study, o);
+        if (o.mode === 'tpo') drawTpoProfile(dc, study, o);
+        else drawVolumeProfile(dc, study, o);
         break;
     }
   }

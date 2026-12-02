@@ -118,14 +118,17 @@ export interface StudyShapeMeta {
  * Volume profile computed by the engine from the displayed bars (never from
  * `values`). 'visible': one profile of the visible bars. 'session': one per
  * period overlapping the view; `values[id][i]` non-NaN marks the first bar of
- * a period. Not part of autoscale, legends, magnet or hit testing.
+ * a period. 'tpo': one time-price-opportunity profile per period, as 'session'
+ * but only from the first marked bar on, one cell per bracket growing right;
+ * `placement` is ignored and the colours are cells, initial balance, value area
+ * cells, unused, POC. Not part of autoscale, legends, magnet or hit testing.
  */
 export interface StudyVolumeProfileMeta {
   type: 'volumeProfile';
   id: string;
   title: string;
   visible: boolean;
-  mode: 'visible' | 'session';
+  mode: 'visible' | 'session' | 'tpo';
   rowsLayout: 'count' | 'size';
   rows: number;
   /** Row height in price units ('size' layout). */
@@ -135,6 +138,10 @@ export interface StudyVolumeProfileMeta {
   /** Histogram width in % of the profile's width. */
   widthPercent: number;
   placement: 'left' | 'right';
+  /** 'tpo': bracket length in minutes (default 30). */
+  bracket?: number;
+  /** 'tpo': brackets forming the initial balance (default 2, 0 hides it). */
+  ibBrackets?: number;
   /** Up, down, value-area up, value-area down, POC. */
   colors: string[];
 }

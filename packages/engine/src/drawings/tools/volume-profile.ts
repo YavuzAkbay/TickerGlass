@@ -57,7 +57,7 @@ export function rowVolume(p: VolumeProfile, i: number): number {
 }
 
 /** Bottom price of row `i` (`i = rows` gives the top of the profile). */
-export function rowPrice(p: VolumeProfile, i: number): number {
+export function rowPrice(p: Pick<VolumeProfile, 'start' | 'rowSize'>, i: number): number {
   return p.start + i * p.rowSize;
 }
 
@@ -68,6 +68,68 @@ export function profileLevels(p: VolumeProfile): { poc: number; vah: number; val
     vah: rowPrice(p, p.vah + 1),
     val: rowPrice(p, p.val),
   };
+}
+
+/** Rows over [low, high] per the layout: bottom price of row 0, row height (0 when flat) and count. */
+export function profileRows(
+  low: number,
+  high: number,
+  o: Pick<VolumeProfileOptions, 'rowsLayout' | 'rows' | 'rowSize'>,
+): { start: number; rowSize: number; rows: number } {
+  const span = high - low;
+  if (span <= 0) return { start: low, rowSize: 0, rows: 1 };
+  if (o.rowsLayout === 'size' && o.rowSize > 0) {
+    const start = Math.floor(low / o.rowSize + 1e-9) * o.rowSize;
+    const rows = Math.max(1, Math.ceil((high - start) / o.rowSize - 1e-9));
+    if (rows <= MAX_VP_ROWS) return { start, rowSize: o.rowSize, rows };
+    return { start: low, rowSize: span / MAX_VP_ROWS, rows: MAX_VP_ROWS };
+  }
+  const rows = Math.min(MAX_VP_ROWS, Math.max(1, Math.round(o.rows) || 1));
+  return { start: low, rowSize: span / rows, rows };
+}
+
+/** Point of control of per-row totals: the largest, ties nearest the middle, then lower. */
+export function pointOfControl(totals: ArrayLike<number>): number {
+  const mid = (totals.length - 1) / 2;
+  let poc = 0;
+  let max = -1;
+  for (let r = 0; r < totals.length; r++) {
+    const t = totals[r]!;
+    if (t > max || (t === max && Math.abs(r - mid) < Math.abs(poc - mid))) {
+      max = t;
+      poc = r;
+    }
+  }
+  return poc;
+}
+
+/** Value area rows, grown from `poc` until holding `percent` % of `total` (see the file header). */
+export function valueAreaRows(
+  totals: ArrayLike<number>,
+  poc: number,
+  total: number,
+  percent: number,
+): { val: number; vah: number } {
+  const rows = totals.length;
+  const target = (total * Math.min(100, Math.max(0, percent))) / 100;
+  let val = poc;
+  let vah = poc;
+  let acc = totals[poc]!;
+  const at = (r: number) => (r >= 0 && r < rows ? totals[r]! : 0);
+  while (acc < target && (val > 0 || vah < rows - 1)) {
+    const nUp = Math.min(2, rows - 1 - vah);
+    const nDown = Math.min(2, val);
+    const above = at(vah + 1) + (nUp > 1 ? at(vah + 2) : 0);
+    const below = at(val - 1) + (nDown > 1 ? at(val - 2) : 0);
+    if (nUp > 0 && (nDown === 0 || above >= below)) {
+      vah += nUp;
+      acc += above;
+    } else {
+      val -= nDown;
+      acc += below;
+    }
+  }
+  return { val, vah };
 }
 
 const finite = (v: number) => v === v && v !== Infinity && v !== -Infinity;
@@ -100,26 +162,7 @@ export function computeVolumeProfile(
   }
   if (!any) return null;
 
-  let start = low;
-  let size: number;
-  let rows: number;
-  const span = high - low;
-  if (span <= 0) {
-    rows = 1;
-    size = 0;
-  } else if (o.rowsLayout === 'size' && o.rowSize > 0) {
-    size = o.rowSize;
-    start = Math.floor(low / size + 1e-9) * size;
-    rows = Math.max(1, Math.ceil((high - start) / size - 1e-9));
-    if (rows > MAX_VP_ROWS) {
-      rows = MAX_VP_ROWS;
-      start = low;
-      size = span / rows;
-    }
-  } else {
-    rows = Math.min(MAX_VP_ROWS, Math.max(1, Math.round(o.rows) || 1));
-    size = span / rows;
-  }
+  const { start, rowSize: size, rows } = profileRows(low, high, o);
 
   const up = new Float64Array(rows);
   const down = new Float64Array(rows);
@@ -146,37 +189,10 @@ export function computeVolumeProfile(
     }
   }
 
-  // Point of control: largest row, ties nearest the middle, then lower.
-  const mid = (rows - 1) / 2;
-  let poc = 0;
-  let maxRow = -1;
-  for (let r = 0; r < rows; r++) {
-    const t = up[r]! + down[r]!;
-    if (t > maxRow || (t === maxRow && Math.abs(r - mid) < Math.abs(poc - mid))) {
-      maxRow = t;
-      poc = r;
-    }
-  }
-
-  // Value area: grow from the POC by the larger of the next two rows above/below.
-  const target = (total * Math.min(100, Math.max(0, o.valueArea))) / 100;
-  let val = poc;
-  let vah = poc;
-  let acc = maxRow;
-  const vol = (r: number) => (r >= 0 && r < rows ? up[r]! + down[r]! : 0);
-  while (acc < target && (val > 0 || vah < rows - 1)) {
-    const nUp = Math.min(2, rows - 1 - vah);
-    const nDown = Math.min(2, val);
-    const above = vol(vah + 1) + (nUp > 1 ? vol(vah + 2) : 0);
-    const below = vol(val - 1) + (nDown > 1 ? vol(val - 2) : 0);
-    if (nUp > 0 && (nDown === 0 || above >= below)) {
-      vah += nUp;
-      acc += above;
-    } else {
-      val -= nDown;
-      acc += below;
-    }
-  }
+  const totals = up.map((v, r) => v + down[r]!);
+  const poc = pointOfControl(totals);
+  const maxRow = totals[poc]!;
+  const { val, vah } = valueAreaRows(totals, poc, total, o.valueArea);
 
   return {
     from: lo,

@@ -367,13 +367,15 @@ const OUTPUT_READERS: Record<OutputDef['type'], Record<string, Reader>> = {
     offset: int,
   },
   volumeProfile: {
-    mode: oneOf(['visible', 'session'] as const),
+    mode: oneOf(['visible', 'session', 'tpo'] as const),
     rowsLayout: oneOf(['count', 'size'] as const),
     rows: num,
     rowSize: num,
     valueArea: num,
     widthPercent: num,
     placement: oneOf(['left', 'right'] as const),
+    bracket: num,
+    ibBrackets: num,
     upColor: color,
     downColor: color,
     valueAreaUpColor: color,
@@ -387,7 +389,9 @@ const OUTPUT_REQUIRED: Record<OutputDef['type'], readonly string[]> = {
   fill: ['between', 'color'],
   bgcolor: ['color'],
   shape: ['shape', 'location', 'color'],
-  volumeProfile: Object.keys(OUTPUT_READERS.volumeProfile),
+  volumeProfile: Object.keys(OUTPUT_READERS.volumeProfile).filter(
+    (k) => k !== 'bracket' && k !== 'ibBrackets',
+  ),
 };
 const OUTPUT_TYPES = Object.keys(OUTPUT_READERS) as OutputDef['type'][];
 

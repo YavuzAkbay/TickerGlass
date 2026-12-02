@@ -218,18 +218,24 @@ interface ShapeDef<O extends string = string> extends OutputBase<O> {
 }
 
 /**
- * Volume profile drawn by the chart from its own bars. Every field is required
- * and fixed. Not covered by the guide's examples.
+ * Volume profile drawn by the chart from its own bars. Every field is fixed, and
+ * required except `bracket` and `ibBrackets`. Not covered by the guide's
+ * examples. 'tpo' is a market profile per period (indicators.md section 10):
+ * set a value on the first bar of each period; nothing is drawn before one.
  */
 interface VolumeProfileDef<O extends string = string> extends OutputBase<O> {
   type: 'volumeProfile';
-  mode: 'visible' | 'session';
+  mode: 'visible' | 'session' | 'tpo';
   rowsLayout: 'count' | 'size';
   rows: number;
   rowSize: number;
   valueArea: number;
   widthPercent: number;
   placement: 'left' | 'right';
+  /** 'tpo' only: bracket length in minutes (default 30). */
+  bracket?: number;
+  /** 'tpo' only: brackets forming the initial balance (default 2, 0 hides it). */
+  ibBrackets?: number;
   upColor: string;
   downColor: string;
   valueAreaUpColor: string;

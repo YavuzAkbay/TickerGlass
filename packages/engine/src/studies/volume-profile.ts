@@ -19,7 +19,7 @@ import type { StudyVolumeProfileMeta } from './types';
 /** Profiles drawn per output (the shared profile cache holds 64). */
 export const MAX_SESSION_PROFILES = 48;
 /** Sessions narrower than this many px are skipped (zoomed far out). */
-const MIN_SESSION_PX = 4;
+export const MIN_SESSION_PX = 4;
 
 /** Drawing style of an output; VAH/VAL lines and the background are off. */
 export function profileStyle(o: StudyVolumeProfileMeta): VpStyle {
@@ -79,19 +79,39 @@ export function studyProfiles(
   if (limit <= 0) return [];
   const opts: VolumeProfileOptions = o;
   const key = `study:${study.id}:${o.id}`;
-  const out: VolumeProfile[] = [];
   if (o.mode === 'visible') {
     const p = cachedVolumeProfile(key, dc.bars, Math.max(0, v0), Math.min(limit - 1, v1), opts);
-    if (p) out.push(p);
-    return out;
+    return p ? [p] : [];
   }
-  const periods = sessionPeriods(study.values[o.id], limit);
+  return periodProfiles(
+    sessionPeriods(study.values[o.id], limit),
+    v0,
+    v1,
+    minPx,
+    barSpacing,
+    (a, b) => cachedVolumeProfile(`${key}:${a}`, dc.bars, a, b, opts),
+  );
+}
+
+/**
+ * `profile` of the newest MAX_SESSION_PROFILES periods overlapping [v0, v1] and
+ * at least `minPx` wide, oldest first.
+ */
+export function periodProfiles<P>(
+  periods: readonly [number, number][],
+  v0: number,
+  v1: number,
+  minPx: number,
+  barSpacing: number,
+  profile: (from: number, to: number) => P | null,
+): P[] {
+  const out: P[] = [];
   for (let k = periods.length - 1; k >= 0 && out.length < MAX_SESSION_PROFILES; k--) {
     const [a, b] = periods[k]!;
     if (a > v1) continue;
     if (b < v0) break;
     if ((b - a + 1) * barSpacing < minPx) continue;
-    const p = cachedVolumeProfile(`${key}:${a}`, dc.bars, a, b, opts);
+    const p = profile(a, b);
     if (p) out.unshift(p);
   }
   return out;

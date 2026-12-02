@@ -25,4 +25,6 @@ export const OTHER_FIXTURES: GroupFixtures = {
   'vp-visible': { noValues: true },
   // Session starts only.
   'vp-session': { sparse: true },
+  // Session starts only, and only on bars no longer than the bracket.
+  'tpo-session': { sparse: true, context: { intervalSeconds: 900 } },
 };

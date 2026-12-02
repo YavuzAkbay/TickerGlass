@@ -159,7 +159,11 @@ export function vpLayoutOf(g: VpGeometry, s: VpStyle, p: VolumeProfile): VpLayou
 }
 
 /** Row `r` top/bottom y (at least 1 px tall). */
-function rowYs(g: VpGeometry, p: VolumeProfile, r: number): [number, number] {
+export function rowYs(
+  g: Pick<VpGeometry, 'priceToY'>,
+  p: Pick<VolumeProfile, 'start' | 'rowSize' | 'low'>,
+  r: number,
+): [number, number] {
   if (p.rowSize <= 0) {
     const y = g.priceToY(p.low);
     return [y - 1, y + 1];
