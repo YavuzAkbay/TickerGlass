@@ -78,6 +78,7 @@ from .routes import (
 )
 from .routes import health as health_routes
 from .routes import metrics as metrics_routes
+from .services.archive import HistoryArchive
 from .services.cache_gate import CacheGate, CacheRetired
 from .services.cache_source import ensure_cache_source
 from .services.local import LocalStore
@@ -179,6 +180,11 @@ def create_app(
             source = env_cache_source(spec)
             if source is not None:
                 ensure_cache_source(engine, source)
+        # Bars kept permanently (ARCHIVE_ENABLED); like the imported ones, instance-wide.
+        archive = HistoryArchive(
+            engine, enabled=settings.archive_enabled, max_rows=settings.archive_max_rows
+        )
+        app.state.archive = archive
         stack = build_stack(
             spec,
             settings,
@@ -190,8 +196,16 @@ def create_app(
             selected_by=selected_by,
             provider=provider,
             live_source=live_source,
+            archive=archive,
         )
         install(app, stack)
+        if stack.archive is not None:
+            # Before anything runs (pruning included): what is cached already is kept too.
+            try:
+                stack.archive.seed()
+            except Exception:
+                # The server works without the copy; new fetches are still archived.
+                log.exception("could not copy the cached bars into the history archive")
         app.state.live_hub = LiveHub(**live_config(stack, live_poller))
         app.state.live_hub.bind_loop(asyncio.get_running_loop())
         app.state.alerts_service = alerts.ServiceState()
@@ -211,6 +225,7 @@ def create_app(
             live_poller=live_poller,
             switching_enabled=settings.provider_switching,
             cooldown_s=settings.provider_switch_cooldown_s,
+            archive=archive,
         )
         app.state.switcher = switcher
         await switcher.start_current()

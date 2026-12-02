@@ -1209,6 +1209,11 @@
 .srv-warn {
   color: var(--down);
 }
+/* Settings > Server > History archive: many series scroll within the section. */
+.arch-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
 .srv-inline-icon {
   vertical-align: -2px;
   margin-right: 4px;

@@ -9,9 +9,9 @@ import tempfile
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
@@ -21,8 +21,10 @@ from .. import __version__
 from .. import models as m
 from ..backups.snapshot import sqlite_copy
 from ..deps import AdminDep, SettingsDep, UserDep
+from ..intervals import ALIASES
 from ..ownership import system_session
 from ..providers.registry import is_configured
+from ..services.archive import HistoryArchive
 from ..services.cache_source import CACHE_SOURCE_KEY, LEGACY_SOURCE, clear_market_tables
 from ..userdata.alerts import ServiceHeartbeat
 from .backups import summary as backup_summary
@@ -32,6 +34,10 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/server", tags=["server"])
 
 ONLINE_WITHIN = timedelta(seconds=90)  # same rule as GET /alerts/service
+#: Filters of `DELETE /server/archive`.
+ARCHIVE_FILTERS = frozenset({"source", "symbol", "interval"})
+
+ArchiveFilter = Annotated[str | None, Query(min_length=1, max_length=64)]
 
 
 def _alerts_service(request: Request) -> dict[str, Any]:
@@ -142,6 +148,37 @@ def cache_clear(_: AdminDep, request: Request) -> dict[str, Any]:
         "generation": generation,
         "deletedRows": deleted,
         "memoryEntries": cleared,
+    }
+
+
+@router.get("/archive")
+def archive_status(_: AdminDep, request: Request) -> dict[str, Any]:
+    """The local history archive: whether it is on, its size and the series in it."""
+    archive: HistoryArchive = request.app.state.archive
+    return archive.status()
+
+
+@router.delete("/archive")
+def archive_delete(
+    _: AdminDep,
+    request: Request,
+    source: ArchiveFilter = None,
+    symbol: ArchiveFilter = None,
+    interval: ArchiveFilter = None,
+) -> dict[str, int]:
+    """Delete archived bars matching the given filters; without any, the whole archive.
+    Cached bars are not touched."""
+    unknown = sorted(set(request.query_params) - ARCHIVE_FILTERS)
+    if unknown:
+        # A misspelt filter must not widen the delete.
+        raise HTTPException(422, f"unknown parameter(s): {', '.join(unknown)}")
+    archive: HistoryArchive = request.app.state.archive
+    return {
+        "deleted": archive.delete(
+            source=source,
+            symbol=symbol.upper() if symbol is not None else None,
+            interval=ALIASES.get(interval, interval) if interval is not None else None,
+        )
     }
 
 

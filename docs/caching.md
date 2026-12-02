@@ -10,6 +10,7 @@ Code:
 - `api/src/tickerglass_api/services/cache.py`: `SmartCache`. `services/market.py`, `services/symbols.py`: its users.
 - `api/src/tickerglass_api/services/bars.py`, `services/sessions.py`: bars database, tail refresh schedule, pruning.
 - `api/src/tickerglass_api/services/maintenance.py`: periodic upkeep.
+- `api/src/tickerglass_api/services/archive.py`: the optional [history archive](#6-history-archive).
 - `api/src/tickerglass_api/routes/_cache_headers.py`: `Cache-Control` helpers. `routes/cache.py`: `/api/cache/stats`.
 - `api/src/tickerglass_api/services/stats.py`: counters behind the stats endpoint.
 - `packages/engine/src/feed/coalescing-feed.ts`, `http-feed.ts`; `apps/web/src/quotes/stream.ts`, `apps/web/src/api/client.ts`: client caches.
@@ -133,8 +134,9 @@ skipped, as it may still have been forming):
 
 - Unchanged: the new bars are stored.
 - Daily and longer intervals (full history in one request) changed: the series is deleted and backfilled again.
-- Intraday, every compared bar scaled by one ratio (a split or re-adjustment): all stored bars of the series are
-  rescaled locally (prices by the close ratio, adjusted close by its own, volume inversely) with no extra request.
+- Intraday, every compared bar scaled by one ratio more than 0.01% away from 1 (a split or re-adjustment): all stored
+  bars of the series are rescaled locally (prices by the close ratio, adjusted close by its own, volume inversely) with
+  no extra request.
 - Intraday, any other change (Yahoo revised recent bars): the fresh bars overwrite the stored ones and nothing else is
   touched.
 
@@ -149,7 +151,8 @@ an hour; for older series, when it was cached).
 3. While the bar rows exceed `BARS_MAX_ROWS` (10,000,000, about 800 MB), the least recently used series are deleted,
    intraday first, down to 90% of the budget.
 
-A series used within the last 24 hours is never deleted, nor one a request is syncing at that moment.
+A series used within the last 24 hours is never deleted, nor one a request is syncing at that moment. Pruning never
+touches the [history archive](#6-history-archive).
 
 ### 1.5 Maintenance
 
@@ -163,6 +166,8 @@ thread so requests keep being served. A failed run is logged and the next one ha
    while it runs, so it waits for a run with no bar request in the last 10 minutes (`maintenance.vacuum_deferred`
    counts the put-off ones). SQLite connections wait up to 60 s for a busy database before failing.
 4. Log one INFO line with what was pruned and the upstream and bar counters (skipped when identical to the previous run's).
+
+With the [history archive](#6-history-archive) enabled, a run also recounts its rows.
 
 `CACHE_MAINTENANCE_ENABLED=false` turns it off. On Postgres only steps 1 and 2 apply.
 
@@ -265,6 +270,8 @@ All times are in seconds unless the name says otherwise. The defaults suit a sin
 | `BARS_DAILY_RETENTION_DAYS`       | `365`      | Daily, weekly and monthly series not read for this many days are deleted                  |
 | `CACHE_MAINTENANCE_ENABLED`       | `true`     | Run the periodic upkeep                                                                   |
 | `CACHE_MAINTENANCE_INTERVAL_S`    | `21600`    | Time between upkeep runs                                                                  |
+| `ARCHIVE_ENABLED`                 | `false`    | Keep fetched bars permanently ([history archive](#6-history-archive))                     |
+| `ARCHIVE_MAX_ROWS`                | `20000000` | Archived bar rows; at the limit no new bars are added                                     |
 
 ## 4. `GET /api/cache/stats`
 
@@ -276,7 +283,9 @@ request. The body is a tree built from dotted counter names, with these top-leve
   `refused` (stopped by the guard), `not_found`, `rate_limited`, `unavailable`, `partial`, `errors`.
 - `bars`: `backfill`, `rebackfill`, `tail_refresh`, `tail_skipped_fresh`, `tail_skipped_closed`, `tail_quiet`,
   `covered`, `stale_retry_wait`, `stale_error`, `overlap_same`, `overlap_rescaled`, `overlap_revised`, `pruned_series`,
-  `pruned_rows`, and the `rows` gauge after the last maintenance run.
+  `pruned_rows`, `archive_restored`, `archive_rescaled`, `archive_not_restored`, and the `rows` gauge after the last
+  maintenance run.
+- `archive`: the `rows` gauge of the history archive after the last maintenance run.
 - `cache`: per cache (`quotes`, `extended`, `events`, `news`, `fundamentals`, `search`, `symbol_info`): `hit`, `miss`,
   `coalesced` (joined another caller's load), `stale` (served while reloading), `refresh`, `refresh_error`, `stale_on_error`,
   `evicted`, and the `size` gauge.
@@ -337,3 +346,45 @@ sqlite3 data/tickerglass.db 'VACUUM;'
 
 `VACUUM` rewrites the whole file, so it needs free disk space about the size of the database and takes longer the larger
 it is. It is optional: free pages are reused by new bars either way.
+
+## 6. History archive
+
+Providers serve only a window of intraday history (Yahoo about 30 days of 1m bars), and the bars database is a cache:
+retention, a cache clear or a provider switch delete from it. With `ARCHIVE_ENABLED=true` every fetched bar is also kept
+permanently in a table of its own (`archive_bars`). It is off by default. Design:
+[history-archive.md](design/history-archive.md).
+
+- **Writing.** What a fetch stores in the cache is stored in the archive too, in the same transaction. Only closed bars
+  are archived: never the newest bar of a response (a delayed feed may still be forming it), and intraday bars only once
+  their interval has passed. A tail refresh writes only from the oldest compared bar on, not the whole refetched window
+  (unless it rescaled the series).
+- **Reading.** The app still reads the bars database only. When a series is backfilled again, the archived bars older
+  than the fetched ones are copied back into it, so charts, backtests, the screener and alerts see them. When the first
+  backfill of a series fails (provider down, symbol no longer known) and the archive has it, the archived bars are served
+  and the backfill is retried: after an outage or rate limit like a failed tail refresh, for an unknown (or empty) or
+  unsupported symbol after `CACHE_NEGATIVE_TTL_S`, also across restarts.
+- **Splits and re-adjustments.** When the cache rescales a series, the archive is rescaled by the same ratio. Before a
+  backfill is mirrored, its oldest bars that the archive also has are compared. A ratio shared by the oldest two or more
+  rescales the archived series (up to the last bar sharing it). If the oldest differ by more than 1% in no common ratio
+  and the archive has older bars, those are not restored and the disagreeing rows are not overwritten
+  (`bars.archive_not_restored`). Smaller differences leave the older bars as they are.
+- **Per data source.** Bars are filed under the cache source (provider, plus its feed or exchange). One provider never
+  fills the gaps of another; switching back finds the old bars again.
+- **Size.** At `ARCHIVE_MAX_ROWS` (20,000,000, about 1.6 GB on SQLite) no new bars are added; existing ones are still
+  updated and rescaled. Nothing is deleted automatically, and the row limit is independent of `BARS_MAX_ROWS` (copied
+  bars are in both tables).
+- **Backups.** The archive is part of every backup, also those made without the market-data cache, so backups grow with
+  it: allow for the time and space of copying and compressing it. A cache clear leaves it alone.
+- **Enabling.** At the next start the cached series are copied into the archive (bars already archived stay as they
+  are). On a large cache that start takes noticeably longer. Disabling it stops all reading and writing; the stored bars
+  stay.
+- **Deleting.** Admins see the series under **Settings → Server → History archive** and can delete one or everything.
+  This does not remove cached bars, so a series still in the cache is archived again as it is refreshed, and copied
+  whole at the next start. To drop it for good, clear the cached market data as well.
+
+| Method | Path                  | Answer                                                                                          |
+| ------ | --------------------- | ----------------------------------------------------------------------------------------------- |
+| GET    | `/api/server/archive` | `{enabled, rows, maxRows, full, series: [{source, symbol, interval, prepost, bars, from, to}]}` |
+| DELETE | `/api/server/archive` | `?source=&symbol=&interval=` (any subset; none: everything); `{deleted}`                        |
+
+Both are admin only. [Known limits](LIMITATIONS.md#history-archive).

@@ -12,6 +12,7 @@ import { useT } from '../i18n';
 import { confirmDialog } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
 import { Section } from '../dialogs/controls';
+import { ArchiveSection } from './ArchiveSection';
 import { BackupsSection } from './BackupsSection';
 import { formatBytes } from './serverFormat';
 import { StatusRow } from './StatusRow';
@@ -228,6 +229,7 @@ export function ServerTab() {
           </p>
         ) : null}
       </Section>
+      {admin ? <ArchiveSection /> : null}
       {admin ? <BackupsSection /> : null}
     </>
   );

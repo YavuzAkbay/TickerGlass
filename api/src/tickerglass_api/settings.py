@@ -129,6 +129,12 @@ class Settings(BaseSettings):
     #: Daily, weekly and monthly series not read for this many days are deleted.
     bars_daily_retention_days: float = 365
 
+    # Local history archive (services/archive.py): fetched bars kept permanently, per cache
+    # source; never pruned or cleared with the cache.
+    archive_enabled: bool = False
+    #: Archived bar rows of the instance; at the limit no new ones are added.
+    archive_max_rows: int = Field(default=20_000_000, ge=0)
+
     # Periodic cache upkeep (services/maintenance.py): prune bars, purge stale symbol
     # metadata, compact the SQLite file.
     cache_maintenance_enabled: bool = True

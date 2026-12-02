@@ -45,6 +45,7 @@ from .providers.registry import (
     load_config,
     missing_config,
 )
+from .services.archive import HistoryArchive, SeriesArchive
 from .services.bars import BarService, TailPolicy
 from .services.cache_gate import CacheGate
 from .services.cache_source import ensure_cache_source
@@ -190,6 +191,20 @@ class MarketStack:
     pace: Callable[[int], float]
     #: Nightly screener snapshots (services/screener/job.py).
     screener: ScreenerJob
+    #: The history archive of the provider's cache source; None: disabled, or nothing is
+    #: fetched (required settings missing).
+    archive: SeriesArchive | None = None
+
+
+def _archive_source(runtime: ProviderRuntime) -> str | None:
+    """The cache source the history archive files this provider's bars under: the cache
+    marker (`cache_source`), "custom" for a provider without a spec. None for a provider
+    with required settings missing, whose cache may still be another provider's."""
+    if runtime.spec is None:
+        return "custom"
+    if isinstance(runtime.provider.inner, UnconfiguredProvider):
+        return None
+    return cache_source(runtime.spec, runtime.config)
 
 
 def build_stack(
@@ -205,6 +220,7 @@ def build_stack(
     provider: MarketDataProvider | None = None,
     live_source: LiveSource | None = None,
     runtime: ProviderRuntime | None = None,
+    archive: HistoryArchive | None = None,
 ) -> MarketStack:
     """Build the provider (unless `runtime`, one built already, is given) and wire the
     services on it. `hub` is looked up lazily: the live hub is created after the stack
@@ -227,6 +243,7 @@ def build_stack(
         gate=gate,
         generation=generation,
     )
+    series_archive = archive.for_source(_archive_source(runtime)) if archive is not None else None
     # Bar tails follow the market session of the symbol's stored metadata.
     bar_service = BarService(
         engine,
@@ -239,6 +256,7 @@ def build_stack(
         metadata_max_age=timedelta(seconds=eff.symbol_info_ttl_s),
         gate=gate,
         generation=generation,
+        archive=series_archive,
     )
     pace = _poll_pacer(guard, runtime.costs)
     market_service = MarketService(
@@ -261,7 +279,7 @@ def build_stack(
         symbol_service=symbol_service,
         bar_service=bar_service,
         market_service=market_service,
-        maintenance=CacheMaintenance(engine, bar_service, eff, stats),
+        maintenance=CacheMaintenance(engine, bar_service, eff, stats, archive=archive),
         pace=pace,
         screener=ScreenerJob(
             engine,
@@ -277,6 +295,7 @@ def build_stack(
             generation=generation,
             session_lookup=symbol_service.cached_info,
         ),
+        archive=series_archive,
     )
 
 
@@ -359,6 +378,7 @@ class ProviderSwitcher:
         live_poller: Poller | None,
         switching_enabled: bool,
         cooldown_s: float = 0.0,
+        archive: HistoryArchive | None = None,
     ) -> None:
         self._app = app
         self._engine = engine
@@ -367,6 +387,8 @@ class ProviderSwitcher:
         self._live_poller = live_poller
         self.switching_enabled = switching_enabled
         self._cooldown_s = cooldown_s
+        #: The instance's history archive; each stack files under its own cache source.
+        self._archive = archive
         #: Monotonic time the last switch to another provider finished.
         self._last_switch: float | None = None
         self.lock = asyncio.Lock()
@@ -513,6 +535,7 @@ class ProviderSwitcher:
             hub=self._hub,
             selected_by=selected_by,
             runtime=runtime,
+            archive=self._archive,
         )
         install(self._app, stack)
         await self._retire(old)

@@ -131,7 +131,7 @@ Ordered providers per data kind (intraday, daily, quotes, fundamentals); on upst
 cooldown, fall back (e.g. Yahoo → Stooq for daily). Response says which provider served it.
 Finnhub joins here as quotes / live / fundamentals source.
 
-### 3.4 Local history archive — `todo`
+### 3.4 Local history archive — `done` 2026-12-02 (design: [history-archive.md](history-archive.md); guide: [caching.md](../caching.md#6-history-archive))
 
 Keep fetched bars permanently (opt-in, size cap), so intraday history grows past the provider
 window (Yahoo 1m ≈ 30 days). Archive feeds charts and backtests.

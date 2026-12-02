@@ -4,7 +4,8 @@ Each run (first one shortly after start, then every `cache_maintenance_interval_
 
 1. `BarService.prune`: bound the bar storage by age and by row budget;
 2. delete symbol metadata that has not been refreshed for 30 days and that no cached
-   series refers to any more;
+   series refers to any more; with the history archive enabled, recount its rows (it is
+   never pruned);
 3. SQLite only: `PRAGMA optimize`, and `VACUUM` when the file holds mostly free pages
    (deleted bars leave free pages behind but never shrink the file by themselves) and
    no bar request came in for `VACUUM_IDLE`: VACUUM blocks writers while it runs;
@@ -26,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from ..models import SeriesMeta, SymbolMeta
 from ..settings import Settings
+from .archive import HistoryArchive
 from .bars import BarService, PruneReport
 from .stats import CacheStats
 
@@ -91,11 +93,13 @@ class CacheMaintenance:
         *,
         first_delay_s: float = FIRST_RUN_DELAY_S,
         interval_s: float | None = None,
+        archive: HistoryArchive | None = None,
     ) -> None:
         self._engine = engine
         self._bars = bars
         self._settings = settings
         self._stats = stats
+        self._archive = archive
         self._first_delay_s = first_delay_s
         self._interval_s = (
             settings.cache_maintenance_interval_s if interval_s is None else interval_s
@@ -137,6 +141,8 @@ class CacheMaintenance:
         report.prune = self._bars.prune_with_settings(self._settings, now)
         self._stats.set_gauge("bars.rows", report.prune.rows_remaining)
         report.symbols_purged = self.purge_orphan_symbols(now)
+        if self._archive is not None and self._archive.enabled:
+            self._stats.set_gauge("archive.rows", self._archive.resync())
         if self._engine.dialect.name == "sqlite":
             self._sqlite_upkeep(report, now)
         self._stats.incr("maintenance.runs")

@@ -99,6 +99,7 @@ TickerGlass gives you those features as free, open-source software that you run 
 - Optional password, [single sign-on (OIDC)](docs/self-hosting.md#single-sign-on-oidc) or [auth proxy](docs/self-hosting.md#behind-an-auth-proxy) sign-in
 - [Multiple users](docs/self-hosting.md#users), each with their own data
 - Backups from the UI, SQLite or PostgreSQL, and [Prometheus metrics](docs/metrics.md)
+- Optional [history archive](docs/caching.md#6-history-archive) that keeps fetched bars past the provider's intraday window
 - Installable PWA for desktop and mobile
 
 </td>

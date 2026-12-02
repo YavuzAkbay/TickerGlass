@@ -33,11 +33,14 @@ bars. The schedule is stored in `SeriesMeta.next_check_at`.
 
 `BarService.prune` bounds storage: it deletes series unused past a retention period
 and, over a row budget, the least recently used series (intraday first).
+
+With a history archive (`services.archive`) the fetched bars are mirrored into it and a
+backfill gets older archived bars back. A series whose first backfill fails is restored
+from it, and that backfill is retried like a failed tail refresh; when the provider does
+not know or cannot serve the symbol, only after `TailPolicy.unknown_symbol_ttl_s`.
 """
 
 import logging
-import math
-import statistics
 import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -47,8 +50,6 @@ from typing import Any, cast
 
 import pandas as pd
 from sqlalchemy import CursorResult, Engine, Result, delete, func, or_, select, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from ..intervals import INTERVALS, IntervalSpec
@@ -63,6 +64,16 @@ from ..providers.base import (
     SymbolNotFound,
 )
 from ..settings import Settings
+from .archive import NEVER_FETCHED, Incompatible, SeriesArchive
+from .barops import (
+    Overlap,
+    Same,
+    Uniform,
+    bar_records,
+    classify_closed,
+    scaled_values,
+    upsert_records,
+)
 from .cache_gate import CacheGate, CacheRetired
 from .local import LocalStore
 from .sessions import (
@@ -78,13 +89,6 @@ log = logging.getLogger(__name__)
 
 # Bars refetched before the newest cached bar, to detect retroactive adjustments.
 TAIL_OVERLAP_BARS = 3
-#: Two prices closer than this (relative) are the same price.
-REL_TOLERANCE = 1e-6
-#: Per-bar price ratios closer than this (relative) are one ratio (prices are rounded).
-RATIO_TOLERANCE = 1e-4
-#: Closed overlapping bars that must agree on a ratio before history is rescaled.
-MIN_UNIFORM_BARS = 2
-UPSERT_BATCH = 2000
 # Pause before retrying a failed tail refresh (cached bars are served meanwhile).
 TAIL_RETRY_AFTER = timedelta(seconds=30)
 # `SeriesMeta.last_accessed_at` is written at most this often per series.
@@ -93,6 +97,9 @@ ACCESS_TOUCH_EVERY = timedelta(hours=1)
 BUDGET_TARGET = 0.9
 #: Unknown series remembered at most (expired ones are dropped first, then the oldest).
 UNKNOWN_MAX_ENTRIES = 4096
+
+#: Fetch failures that asking again soon cannot change.
+LASTING_ERRORS = (SymbolNotFound, ProviderUnsupported)
 
 #: Stored metadata of a symbol (`SymbolService.cached_info`), None when unknown.
 SessionLookup = Callable[[str], dict[str, Any] | None]
@@ -124,28 +131,6 @@ class TailPolicy:
             quiet_backoff_max_s=settings.bars_quiet_backoff_max_s,
             unknown_symbol_ttl_s=settings.cache_negative_ttl_s,
         )
-
-
-@dataclass(frozen=True)
-class Same:
-    """The refetched closed bars match the cached ones."""
-
-
-@dataclass(frozen=True)
-class Uniform:
-    """Every refetched closed bar is the cached one scaled: `close` (and open, high, low)
-    by `rc`, `adj_close` by `ra`. A split or a re-adjustment of the whole history."""
-
-    rc: float
-    ra: float
-
-
-@dataclass(frozen=True)
-class Mixed:
-    """The refetched closed bars changed in no common way: revised bars."""
-
-
-Overlap = Same | Uniform | Mixed
 
 
 @dataclass
@@ -194,6 +179,7 @@ class BarService:
         metadata_max_age: timedelta = METADATA_MAX_AGE,
         gate: CacheGate | None = None,
         generation: int = 0,
+        archive: SeriesArchive | None = None,
     ) -> None:
         self._engine = engine
         self._provider = provider
@@ -201,6 +187,8 @@ class BarService:
         # With a gate, commits of this service stop once its `generation` is retired.
         self._gate = gate
         self._generation = generation
+        # The history archive of the provider's cache source; None: neither read nor written.
+        self._archive = archive
         # False: the provider has no pre/post-market bars; `prepost` requests are served
         # (and stored) as regular-session series.
         self._extended_history = extended_history
@@ -259,15 +247,21 @@ class BarService:
         delete-only paths (`_evict`, the maintenance purge) are intentionally ungated, see
         `cache_gate`."""
         if self._gate is None:
-            s.commit()
+            self._write_through(s)
             return
         with self._gate.writing(self._generation) as current:
             if current:
-                s.commit()
+                self._write_through(s)
                 return
             s.rollback()
         self._stats.incr("bars.retired_write")
         raise CacheRetired("bars")
+
+    def _write_through(self, s: Session) -> None:
+        if self._archive is None:
+            s.commit()
+        else:
+            self._archive.commit(s)
 
     def _ensure_current(self) -> None:
         """Raise `CacheRetired` when this service's generation is retired."""
@@ -356,12 +350,17 @@ class BarService:
                 self._stats.incr("bars.backfill")
                 try:
                     self._backfill(s, symbol, spec, prepost, now, known=info is not None)
-                except SymbolNotFound:
+                except SymbolNotFound as exc:
+                    if self._restore_archived(s, key, now, exc):
+                        return
                     self._remember_unknown(key, now)
                     raise
-                except ProviderUnsupported as exc:
-                    # Like an unknown symbol: asking again cannot change the answer.
-                    self._remember_unknown(key, now, exc)
+                except ProviderError as exc:
+                    if self._restore_archived(s, key, now, exc):
+                        return
+                    if isinstance(exc, ProviderUnsupported):
+                        # Like an unknown symbol: asking again cannot change the answer.
+                        self._remember_unknown(key, now, exc)
                     raise
                 if self._session_lookup is not None:
                     self._schedule(s, key, spec, info, hours, now, newest_before=None)
@@ -386,19 +385,19 @@ class BarService:
                     if self._session_lookup is not None
                     else None
                 )
+                # Restored from the archive: the first backfill is still owed.
+                restored = _never_fetched(meta)
                 try:
                     self._refresh_tail(s, meta, spec, now)
-                except SymbolNotFound:
-                    raise
                 except ProviderError as exc:
+                    if isinstance(exc, SymbolNotFound) and not restored:
+                        raise
                     s.rollback()
                     if not self._has_bars(s, symbol, spec.name, prepost):
                         raise
-                    pause = TAIL_RETRY_AFTER
-                    if isinstance(exc, RateLimited):
-                        pause = max(pause, timedelta(seconds=exc.retry_after))
-                    with self._maps_guard:
-                        self._retry_at[key] = now + pause
+                    lasting = restored and isinstance(exc, LASTING_ERRORS)
+                    if not lasting:
+                        self._pause_retry(key, now, exc)
                     self._stats.incr("bars.stale_error")
                     log.warning(
                         "tail refresh failed for %s %s prepost=%s, serving cached bars: %s",
@@ -409,6 +408,8 @@ class BarService:
                     )
                     meta = s.get(SeriesMeta, key)
                     if meta is not None:
+                        if lasting:
+                            meta.next_check_at = now + self._unknown_ttl()
                         self._touch(s, meta, now)
                     self._commit(s)
                     return
@@ -418,6 +419,57 @@ class BarService:
                     self._schedule(s, key, spec, info, hours, now, newest_before=newest_before)
             self._touch(s, meta, now)
             self._commit(s)
+
+    def _pause_retry(self, key: tuple[str, str, bool], now: datetime, exc: Exception) -> None:
+        """Hold off the next attempt after the failed fetch `exc`."""
+        pause = TAIL_RETRY_AFTER
+        if isinstance(exc, RateLimited):
+            pause = max(pause, timedelta(seconds=exc.retry_after))
+        with self._maps_guard:
+            self._retry_at[key] = now + pause
+
+    def _restore_archived(
+        self, s: Session, key: tuple[str, str, bool], now: datetime, exc: Exception
+    ) -> bool:
+        """After a failed first backfill (`exc`): put the archived bars of the series into
+        the cache, to be served until a retried backfill succeeds. False when there are
+        none."""
+        if self._archive is None:
+            return False
+        s.rollback()
+        symbol, interval, prepost = key
+        restored = self._archive.restore(s, symbol, interval, prepost)
+        if not restored:
+            s.rollback()
+            return False
+        # A lasting refusal is paused for in the database, so a restart respects it; other
+        # failures get the short in-memory pause of a failed tail refresh.
+        lasting = isinstance(exc, LASTING_ERRORS)
+        s.merge(
+            SeriesMeta(
+                symbol=symbol,
+                interval=interval,
+                prepost=prepost,
+                backfilled_at=now,
+                tail_fetched_at=NEVER_FETCHED,
+                next_check_at=now + self._unknown_ttl() if lasting else now,
+                quiet_streak=0,
+                last_accessed_at=now,
+            )
+        )
+        self._commit(s)
+        if not lasting:
+            self._pause_retry(key, now, exc)
+        self._stats.incr("bars.archive_restored")
+        log.warning(
+            "backfill failed for %s %s prepost=%s, serving %d archived bars: %s",
+            symbol,
+            interval,
+            prepost,
+            restored,
+            exc,
+        )
+        return True
 
     def _retry_pending(self, key: tuple[str, str, bool], now: datetime) -> bool:
         """True while a failed tail refresh waits for its retry; drops expired pauses."""
@@ -444,9 +496,8 @@ class BarService:
     def _remember_unknown(
         self, key: tuple[str, str, bool], now: datetime, refusal: ProviderUnsupported | None = None
     ) -> None:
-        p = self._policy if self._policy is not None else TailPolicy()
         with self._maps_guard:
-            self._unknown[key] = now + timedelta(seconds=p.unknown_symbol_ttl_s)
+            self._unknown[key] = now + self._unknown_ttl()
             if refusal is not None:
                 self._unsupported[key] = refusal
             else:
@@ -456,6 +507,10 @@ class BarService:
             while len(self._unknown) > UNKNOWN_MAX_ENTRIES:
                 del self._unknown[next(iter(self._unknown))]
             self._unsupported = {k: v for k, v in self._unsupported.items() if k in self._unknown}
+
+    def _unknown_ttl(self) -> timedelta:
+        p = self._policy if self._policy is not None else TailPolicy()
+        return timedelta(seconds=p.unknown_symbol_ttl_s)
 
     def _ttl(self, spec: IntervalSpec) -> timedelta:
         if self._policy is None:
@@ -472,6 +527,8 @@ class BarService:
     ) -> datetime:
         """When the series' tail is next due for a refresh."""
         fetched = _aware(meta.tail_fetched_at)
+        if _never_fetched(meta) and meta.next_check_at is not None:
+            return _aware(meta.next_check_at)
         if self._session_lookup is None:
             return fetched + self._ttl(spec)
         if meta.next_check_at is not None:
@@ -653,6 +710,8 @@ class BarService:
         df: pd.DataFrame,
     ) -> None:
         _upsert(s, symbol, spec.name, prepost, df)
+        if self._archive is not None:
+            self._mirror_backfill(s, self._archive, symbol, spec, prepost, now, df)
         s.merge(
             SeriesMeta(
                 symbol=symbol,
@@ -666,10 +725,56 @@ class BarService:
         )
         log.info("backfilled %s %s prepost=%s: %d bars", symbol, spec.name, prepost, len(df))
 
+    def _mirror_backfill(
+        self,
+        s: Session,
+        archive: SeriesArchive,
+        symbol: str,
+        spec: IntervalSpec,
+        prepost: bool,
+        now: datetime,
+        df: pd.DataFrame,
+    ) -> None:
+        """Archive the backfilled `df` (rescaling the archived series first when it missed an
+        adjustment) and copy the archived bars older than it into the cache. When those
+        cannot be reconciled with `df`, they are not copied, and the archived bars that
+        show it are not overwritten, so a later backfill sees it too."""
+        found = archive.adjustment(s, symbol, spec, prepost, now, df)
+        if isinstance(found, Incompatible):
+            self._stats.incr("bars.archive_not_restored")
+            log.warning(
+                "%s %s prepost=%s: archived bars disagree with the fetched ones in no common "
+                "ratio; not restoring the older ones",
+                symbol,
+                spec.name,
+                prepost,
+            )
+            archive.mirror(s, symbol, spec, prepost, now, df, insert_only=True)
+            return
+        if found is not None:
+            by = found.by
+            self._stats.incr("bars.archive_rescaled")
+            log.info(
+                "%s %s prepost=%s adjusted since it was archived (close x%g, adj_close x%g); "
+                "rescaling archived bars",
+                symbol,
+                spec.name,
+                prepost,
+                by.rc,
+                by.ra,
+            )
+            archive.rescale(s, symbol, spec.name, prepost, by, found.until)
+        archive.mirror(s, symbol, spec, prepost, now, df)
+        oldest = None if df.empty else int(cast(int, df["ts"].iat[0]))
+        archive.restore(s, symbol, spec.name, prepost, before=oldest)
+
     def _refresh_tail(
         self, s: Session, meta: SeriesMeta, spec: IntervalSpec, now: datetime
     ) -> None:
         symbol, prepost = meta.symbol, meta.prepost
+        if _never_fetched(meta):
+            self._rebackfill(s, symbol, spec, prepost, now, restored=True)
+            return
         tail = s.scalars(
             select(Bar)
             .where(Bar.symbol == symbol, Bar.interval == spec.name, Bar.prepost == prepost)
@@ -712,20 +817,37 @@ class BarService:
                 overlap.ra,
             )
             _rescale(s, symbol, spec.name, prepost, overlap)
+            if self._archive is not None:
+                self._archive.rescale(s, symbol, spec.name, prepost, overlap)
         else:
             self._stats.incr("bars.overlap_revised")
         _upsert(s, symbol, spec.name, prepost, fresh)
+        if self._archive is not None:
+            # The refetched bars before the compared ones are archived already, unless a
+            # rescale changed them. From there on: revisions, new bars, and the previous
+            # response's newest bar, which was not archived then.
+            changed = fresh if isinstance(overlap, Uniform) else fresh[fresh["ts"] >= tail[-1].ts]
+            self._archive.mirror(s, symbol, spec, prepost, now, changed)
         meta.tail_fetched_at = now
 
     def _rebackfill(
-        self, s: Session, symbol: str, spec: IntervalSpec, prepost: bool, now: datetime
+        self,
+        s: Session,
+        symbol: str,
+        spec: IntervalSpec,
+        prepost: bool,
+        now: datetime,
+        *,
+        restored: bool = False,
     ) -> None:
+        """Replace the cached series with a fresh backfill. A `restored` series (from the
+        archive) was never fetched: its symbol is not known to exist."""
         self._stats.incr("bars.rebackfill")
         # Fetch before the DELETE: that takes the SQLite write lock, which must not be held
         # across network I/O, and an empty answer must not wipe the cached bars.
-        df = self._fetch_full(symbol, spec, prepost, now, known=True)
+        df = self._fetch_full(symbol, spec, prepost, now, known=not restored)
         if df.empty:
-            if self._has_bars(s, symbol, spec.name, prepost):
+            if not restored and self._has_bars(s, symbol, spec.name, prepost):
                 # The series exists: a transient upstream glitch, served stale by `sync`.
                 raise ProviderError(f"re-backfill of {symbol} {spec.name} returned no bars")
             raise SymbolNotFound(symbol)
@@ -946,6 +1068,11 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
+def _never_fetched(meta: SeriesMeta) -> bool:
+    """True for a series restored from the archive that no backfill has succeeded for."""
+    return _aware(meta.tail_fetched_at) == NEVER_FETCHED
+
+
 def _last_used(accessed: datetime | None, backfilled: datetime) -> datetime:
     """When a series was last read; series cached before access tracking: when cached."""
     return _aware(accessed if accessed is not None else backfilled)
@@ -971,65 +1098,18 @@ def _concat(frames: list[pd.DataFrame]) -> pd.DataFrame:
 
 
 def _classify_overlap(cached: Sequence[Bar], fresh: pd.DataFrame) -> Overlap:
-    """How the cached closed bars changed in the refetched `fresh` frame.
-
-    `cached` is newest first; its newest bar may still be forming and is skipped. Only
-    `close` and `adj_close` are compared. A single changed bar is `Mixed`: one bar
-    cannot tell a split from a revision.
-    """
-    if fresh.empty:
-        return Same()
-    by_ts: dict[int, tuple[float, float]] = dict(
-        zip(
-            fresh["ts"].astype("int64").tolist(),
-            zip(fresh["close"].tolist(), fresh["adj_close"].tolist(), strict=True),
-            strict=True,
-        )
-    )
-    pairs = [((bar.close, bar.adj_close), by_ts[bar.ts]) for bar in cached[1:] if bar.ts in by_ts]
-    if all(
-        math.isclose(old, new, rel_tol=REL_TOLERANCE)
-        for olds, news in pairs
-        for old, new in zip(olds, news, strict=True)
-    ):
-        return Same()
-    if len(pairs) < MIN_UNIFORM_BARS:
-        return Mixed()
-    ratios: list[tuple[float, float]] = []
-    for (old_c, old_a), (new_c, new_a) in pairs:
-        if old_c == 0 or old_a == 0:
-            return Mixed()
-        rc, ra = new_c / old_c, new_a / old_a
-        if not (math.isfinite(rc) and math.isfinite(ra) and rc > 0 and ra > 0):
-            return Mixed()
-        ratios.append((rc, ra))
-    rc = statistics.fmean(r[0] for r in ratios)
-    ra = statistics.fmean(r[1] for r in ratios)
-    if all(
-        math.isclose(c, rc, rel_tol=RATIO_TOLERANCE)
-        and math.isclose(a, ra, rel_tol=RATIO_TOLERANCE)
-        for c, a in ratios
-    ):
-        return Uniform(rc, ra)
-    return Mixed()
+    """How the cached closed bars changed in the refetched `fresh` frame. `cached` is newest
+    first; its newest bar may still be forming and is skipped."""
+    return classify_closed(cached[1:], fresh)
 
 
 def _rescale(s: Session, symbol: str, interval: str, prepost: bool, by: Uniform) -> None:
-    """Scale every stored bar of the series as `by` describes; the refetched bars are
-    upserted over theirs afterwards. Prices scale by the close ratio and `adj_close` by
-    its own (adjusted OHLC is derived from adj_close / close at read time); volume scales
-    inversely, as a split multiplies the share count."""
+    """Scale every stored bar of the series as `by` describes (see `scaled_values`); the
+    refetched bars are upserted over theirs afterwards."""
     s.execute(
         update(Bar)
         .where(Bar.symbol == symbol, Bar.interval == interval, Bar.prepost == prepost)
-        .values(
-            open=Bar.open * by.rc,
-            high=Bar.high * by.rc,
-            low=Bar.low * by.rc,
-            close=Bar.close * by.rc,
-            adj_close=Bar.adj_close * by.ra,
-            volume=Bar.volume / by.rc,
-        )
+        .values(scaled_values(Bar, by))
         .execution_options(synchronize_session=False)
     )
 
@@ -1037,21 +1117,5 @@ def _rescale(s: Session, symbol: str, interval: str, prepost: bool, by: Uniform)
 def _upsert(s: Session, symbol: str, interval: str, prepost: bool, df: pd.DataFrame) -> None:
     if df.empty:
         return
-    insert = pg_insert if s.get_bind().dialect.name == "postgresql" else sqlite_insert
-    cols = ("open", "high", "low", "close", "adj_close", "volume")
     key = {"symbol": symbol, "interval": interval, "prepost": prepost}
-    values = zip(
-        df["ts"].astype("int64").tolist(),
-        *(df[c].astype(float).tolist() for c in cols),
-        strict=True,
-    )
-    records = [{**key, "ts": row[0], **dict(zip(cols, row[1:], strict=True))} for row in values]
-    for i in range(0, len(records), UPSERT_BATCH):
-        stmt = insert(Bar).values(records[i : i + UPSERT_BATCH])
-        stmt = stmt.on_conflict_do_update(
-            index_elements=["symbol", "interval", "prepost", "ts"],
-            set_={
-                c: stmt.excluded[c] for c in ("open", "high", "low", "close", "adj_close", "volume")
-            },
-        )
-        s.execute(stmt)
+    upsert_records(s, Bar, ("symbol", "interval", "prepost", "ts"), bar_records(df, key))

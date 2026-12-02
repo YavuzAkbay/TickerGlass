@@ -13,6 +13,9 @@ services:
       DATABASE_URL: ${DATABASE_URL:-sqlite:////data/tickerglass.db}
       # Imported (LOCAL:) bars the instance may hold (docs/local-data.md).
       LOCAL_BARS_MAX_ROWS: ${LOCAL_BARS_MAX_ROWS:-5000000}
+      # Keep fetched bars permanently (docs/caching.md); at the limit no new bars are added.
+      ARCHIVE_ENABLED: ${ARCHIVE_ENABLED:-false}
+      ARCHIVE_MAX_ROWS: ${ARCHIVE_MAX_ROWS:-20000000}
       MARKET_PROVIDER: ${MARKET_PROVIDER:-yahoo}
       PROVIDER_SWITCHING: ${PROVIDER_SWITCHING:-true}
       PROVIDER_SWITCH_COOLDOWN_S: ${PROVIDER_SWITCH_COOLDOWN_S:-10}

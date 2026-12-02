@@ -149,10 +149,16 @@ coarser intervals derived from the stored ones, an Imported data block under Set
 with preview and column mapping, and `LOCAL:` symbols in formulas and watchlists
 ([local-data.md](../local-data.md)). Not done: Parquet, per-user datasets.
 
-### C2 Local history archive — `todo` (v2 3.4)
+### C2 Local history archive — `done` 2026-12-02 (v2 3.4) (design: [history-archive.md](history-archive.md); guide: [caching.md](../caching.md#6-history-archive))
 
 Keep fetched bars permanently so history does not depend on a provider's lookback. This is how we
 beat TradingView's bar caps (5K on Basic, 40K on Ultimate).
+
+Shipped: opt-in `ARCHIVE_ENABLED` / `ARCHIVE_MAX_ROWS`, a per-data-source `archive_bars` table
+written through from the bar cache, older bars copied back on every backfill and served when a first
+backfill fails, split and re-adjustment rescaling, copying the existing cache at startup, and admin
+status and delete (`/api/server/archive`, Settings → Server). Not done: filling holes from another
+provider, export of the archive.
 
 ### C3 TPO / market profile and footprint — `todo` (v2 4.3 remainder)
 

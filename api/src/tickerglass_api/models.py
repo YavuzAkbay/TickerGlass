@@ -129,6 +129,28 @@ class LocalBar(Base):
     volume: Mapped[float] = mapped_column(Float)
 
 
+class ArchiveBar(Base):
+    """A bar kept permanently (docs/design/history-archive.md), per cache source
+    (`services/cache_source.py`). Mirrors what is written to `bars`; instance-wide market data
+    that the cache wipes and pruning leave alone and backups include."""
+
+    __tablename__ = "archive_bars"
+    # Clustered on the primary key, like `bars`.
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    source: Mapped[str] = mapped_column(String(64), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    interval: Mapped[str] = mapped_column(String(8), primary_key=True)
+    prepost: Mapped[bool] = mapped_column(Boolean, primary_key=True)
+    ts: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    open: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+    adj_close: Mapped[float] = mapped_column(Float)
+    volume: Mapped[float] = mapped_column(Float)
+
+
 class AppMeta(Base):
     """Internal bookkeeping (e.g. which provider filled the market data cache). Not user
     data: it is never exported."""

@@ -34,6 +34,38 @@ export function fetchServerStatus(): Promise<ServerStatus> {
   return requestJson('GET', '/server/status');
 }
 
+export interface ArchiveSeries {
+  /** Cache source the bars came from: provider id, plus its feed or exchange. */
+  source: string;
+  symbol: string;
+  interval: string;
+  prepost: boolean;
+  bars: number;
+  /** First and last bar, unix seconds. */
+  from: number;
+  to: number;
+}
+
+/** The local history archive (admin only). */
+export interface ArchiveStatus {
+  enabled: boolean;
+  rows: number;
+  maxRows: number;
+  full: boolean;
+  series: ArchiveSeries[];
+}
+
+export function fetchArchive(): Promise<ArchiveStatus> {
+  return requestJson('GET', '/server/archive');
+}
+
+/** Delete the archived bars matching every given filter; without any, the whole archive. */
+export function deleteArchive(
+  filter: { source?: string; symbol?: string; interval?: string } = {},
+): Promise<{ deleted: number }> {
+  return requestJson('DELETE', '/server/archive', undefined, { query: filter });
+}
+
 /** Wipe cached market data (bars DB rows + in-memory caches); user data is untouched. */
 export function clearMarketCache(): Promise<{ cleared: boolean }> {
   return requestJson('POST', '/server/cache/clear');

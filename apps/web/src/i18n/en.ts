@@ -319,6 +319,32 @@ export const en = {
   'srv.method.password': 'password',
   'srv.method.oidc': 'single sign-on',
   'srv.method.header': 'authentication proxy',
+  'arch.title': 'History archive',
+  'arch.status': 'Archive',
+  'arch.on': 'On',
+  'arch.off': 'Off',
+  'arch.rows': 'Archived bars',
+  'arch.rowsValue': '{rows} of {max}',
+  'arch.intro': 'Fetched bars are kept permanently, also after a cache clear or a provider switch.',
+  'arch.offNote':
+    'Set ARCHIVE_ENABLED=true in the server environment and restart to keep fetched bars permanently.',
+  'arch.offStored': 'The bars archived earlier are kept but not used.',
+  'arch.full':
+    'The archive is full: no new bars are added. Delete series or raise ARCHIVE_MAX_ROWS.',
+  'arch.empty': 'No bars archived yet.',
+  'arch.series': '{interval}: {bars} bars, {from} to {to}',
+  'arch.prepost': 'extended hours',
+  'arch.delete': 'Delete',
+  'arch.deleteOf': 'Delete the archived {interval} bars of {symbol} ({source})',
+  'arch.deleteAll': 'Delete the whole archive',
+  'arch.deleteTitle': 'Delete archived bars?',
+  'arch.deleteText':
+    'Delete the archived {interval} bars of {symbol} ({source})? Bars older than the provider serves cannot be fetched again.',
+  'arch.deleteAllText':
+    'Delete all {rows} archived bars? Bars older than the providers serve cannot be fetched again.',
+  'arch.deleted': '{count} archived bars deleted',
+  'arch.deleteFail': 'Could not delete archived bars: {error}',
+  'arch.loadFail': 'Could not load the history archive: {error}',
   'bak.title': 'Backups',
   'bak.unsupported':
     'Scheduled backups work with SQLite only. With PostgreSQL, back up the database with pg_dump (see the self-hosting guide).',
