@@ -5,8 +5,9 @@ bar and market services, the refresher pool, the cache maintenance and the scree
 `build_stack` wires it, `install` publishes it on `app.state`, and `ProviderSwitcher`
 replaces the installed one at runtime: the new stack's services write the cache under a
 new generation of the `CacheGate`, so requests still running on the old stack cannot put
-its provider's data into the cache the switch has just wiped. The live hub, dispatcher,
-alerts state and user data are not part of the stack and survive a switch.
+its provider's data into the cache the switch has just wiped. Clearing the cache rebuilds
+the stack on the same provider in the same way. The live hub, dispatcher, alerts state and
+user data are not part of the stack and survive both.
 """
 
 import asyncio
@@ -23,6 +24,7 @@ from typing import Any, Literal
 from fastapi import FastAPI
 from pydantic_settings import BaseSettings
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from .live import LiveHub, LiveSource, Poller, market_poller
 from .providers.base import (
@@ -48,7 +50,7 @@ from .providers.registry import (
 from .services.archive import HistoryArchive, SeriesArchive
 from .services.bars import BarService, TailPolicy
 from .services.cache_gate import CacheGate
-from .services.cache_source import ensure_cache_source
+from .services.cache_source import clear_market_tables, ensure_cache_source
 from .services.local import LocalStore
 from .services.maintenance import CacheMaintenance
 from .services.market import MarketService
@@ -339,7 +341,7 @@ def live_config(stack: MarketStack, poller: Poller | None) -> dict[str, Any]:
 
 
 class SwitchRefused(Exception):
-    """A switch that was not carried out, with the HTTP answer for it."""
+    """A switch or cache clear that was not carried out, with the HTTP answer for it."""
 
     def __init__(
         self,
@@ -360,7 +362,8 @@ class SwitchRefused(Exception):
 
 
 class ProviderSwitcher:
-    """Replaces the installed `MarketStack` with another provider's, at runtime.
+    """Replaces the installed `MarketStack` at runtime: with another provider's (`switch`),
+    or with a fresh one on the same provider after wiping the cache (`clear_cache`).
 
     One switch at a time (`lock`), and not within `cooldown_s` of the previous one (each
     switch wipes the cache and costs credits). A switch builds the new provider first (a
@@ -456,6 +459,34 @@ class ProviderSwitcher:
             self._last_switch = time.monotonic()
             log.warning("market data provider switched from %s to %s", previous.id, provider_id)
             return stack
+
+    async def clear_cache(self) -> tuple[MarketStack, dict[str, int], int]:
+        """Wipe the cached market data and rebuild the stack on the same provider; returns
+        the stack now installed, the rows deleted per table and the in-memory entries
+        dropped. A failed wipe raises, with a working stack installed all the same."""
+        async with self.lock:
+            if self._closed:
+                raise SwitchRefused(503, "shutting_down", "the API is shutting down")
+            current = self.current
+            # Same order as a switch: writes still in flight are refused before the wipe.
+            generation = await asyncio.to_thread(self._gate.advance)
+            try:
+                deleted = await asyncio.to_thread(self._wipe)
+            finally:
+                # `advance` retired the installed stack, whether or not the wipe worked.
+                stack = await self._activate(
+                    current,
+                    current.runtime,
+                    generation,
+                    current.selected_by,
+                    reset_hub=False,
+                )
+            dropped = current.market_service.clear_caches() + current.symbol_service.clear_caches()
+            return stack, deleted, dropped
+
+    def _wipe(self) -> dict[str, int]:
+        with Session(self._engine) as session, session.begin():
+            return clear_market_tables(session)
 
     def _check(self, provider_id: str, current: MarketStack) -> ProviderSpec | None:
         """The spec to switch to; None when it is the active one. Raises `SwitchRefused`."""

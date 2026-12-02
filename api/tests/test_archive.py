@@ -664,6 +664,24 @@ def test_each_provider_files_under_its_own_source(start: Callable[..., TestClien
     ]
 
 
+def test_archived_history_returns_after_a_cache_clear(
+    start: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = start(archive_enabled=True)
+    before = fetch(client)
+    inner = client.app.state.provider.inner  # type: ignore[attr-defined]
+    history = inner.history
+
+    def newest_only(*args: Any, **kwargs: Any) -> pd.DataFrame:
+        """An upstream that no longer reaches the older bars."""
+        found: pd.DataFrame = history(*args, **kwargs)
+        return found[found["ts"] >= before[-10]].reset_index(drop=True)
+
+    monkeypatch.setattr(inner, "history", newest_only)
+    assert client.post("/api/server/cache/clear").status_code == 200
+    assert fetch(client) == before
+
+
 def test_admin_delete(start: Callable[..., TestClient]) -> None:
     client = start(archive_enabled=True)
     fetch(client)

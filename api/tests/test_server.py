@@ -6,6 +6,9 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tickerglass_api.app import create_app
+from tickerglass_api.settings import Settings
+
 
 def test_status_shape(make_client: Callable[..., TestClient]) -> None:
     client = make_client(auth_password="sesame")
@@ -35,6 +38,33 @@ def test_cache_clear_empties_bars(make_client: Callable[..., TestClient]) -> Non
     again = client.post("/api/server/cache/clear")
     assert again.status_code == 200
     assert again.json()["generation"] == body["generation"] + 1
+
+
+def test_the_app_keeps_serving_after_a_cache_clear(tmp_path: Path) -> None:
+    app = create_app(
+        settings_override=Settings(_env_file=None, market_provider="demo"),
+        database_url=f"sqlite:///{tmp_path}/demo.db",
+    )
+    with TestClient(app) as client:
+        _fetch_clear_fetch(client)
+
+
+def _fetch_clear_fetch(client: TestClient) -> None:
+    def fetch() -> None:
+        bars = client.get("/api/bars", params={"symbol": "AAPL", "interval": "1d"})
+        assert bars.status_code == 200, bars.text
+        assert bars.json()["t"]
+        info = client.get("/api/symbols/AAPL")
+        assert info.status_code == 200, info.text
+
+    fetch()
+    for _ in range(2):
+        res = client.post("/api/server/cache/clear")
+        assert res.status_code == 200
+        assert res.json()["deletedRows"]["bars"] > 0
+        assert res.json()["deletedRows"]["symbol_meta"] > 0
+        # Both need to write the cache again.
+        fetch()
 
 
 def test_cache_clear_keeps_user_data(make_client: Callable[..., TestClient]) -> None:

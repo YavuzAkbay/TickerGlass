@@ -416,6 +416,71 @@ def test_a_failed_wipe_does_not_reset_the_live_hub(
             assert hub._tasks == tasks and not any(t.done() for t in tasks)
 
 
+def test_a_cache_clear_fences_requests_in_flight_and_keeps_subscriptions(
+    make_app: Callable[..., TestClient], blocking: BlockingDemo
+) -> None:
+    client = make_app()
+    state = client.app.state  # type: ignore[attr-defined]
+    params = {"symbol": "AAPL", "interval": "1d"}
+    old = state.market_stack
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"op": "subscribe", "symbols": ["AAPL"]})
+        frames_until(ws, lambda f: f["type"] == "tick")
+        blocking.block = True
+        late: list[Any] = []
+        request = threading.Thread(
+            target=lambda: late.append(client.get("/api/bars", params=params))
+        )
+        request.start()
+        assert blocking.in_history.wait(10)
+        blocking.block = False
+
+        assert client.post("/api/server/cache/clear").status_code == 200
+        blocking.release.set()
+        request.join(10)
+
+        # What was fetched before the clear is refused, not written after the wipe.
+        assert late[0].status_code == 503 and late[0].json()["code"] == "provider_switched"
+        assert counts(client)["bars"] == 0
+        new = state.market_stack
+        assert new is not old and new.generation == 1 and new.runtime is old.runtime
+        assert new.selected_by == old.selected_by
+        assert state.bar_service is new.bar_service
+        assert new.screener is not old.screener and old.screener.stopping
+        # The subscription is still there and still gets ticks, through the new services.
+        frames_until(ws, lambda f: f["type"] == "tick")
+        assert state.live_hub.symbol_count() == 1
+        assert state.live_hub._session_lookup == new.symbol_service.cached_info
+    assert client.get("/api/bars", params=params).status_code == 200
+    assert counts(client)["bars"] > 0
+
+
+def test_a_failed_cache_clear_still_leaves_a_working_stack(
+    make_app: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = make_app()
+    fill(client)
+    before = counts(client)
+
+    def boom(*_: Any) -> dict[str, int]:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("tickerglass_api.stack.clear_market_tables", boom)
+    with pytest.raises(OSError, match="disk full"):
+        client.post("/api/server/cache/clear")
+    assert counts(client) == before
+    assert client.get("/api/bars", params={"symbol": "MSFT", "interval": "1d"}).status_code == 200
+
+
+def test_a_cache_clear_after_shutdown_began_is_refused(
+    make_app: Callable[..., TestClient],
+) -> None:
+    client = make_app()
+    client.portal.call(switcher_of(client).close)  # type: ignore[union-attr]
+    res = client.post("/api/server/cache/clear")
+    assert res.status_code == 503 and res.json()["code"] == "shutting_down"
+
+
 def test_a_switch_after_shutdown_began_is_refused_as_shutting_down(
     make_app: Callable[..., TestClient],
 ) -> None:

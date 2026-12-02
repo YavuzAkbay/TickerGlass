@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
@@ -25,7 +25,8 @@ from ..intervals import ALIASES
 from ..ownership import system_session
 from ..providers.registry import is_configured
 from ..services.archive import HistoryArchive
-from ..services.cache_source import CACHE_SOURCE_KEY, LEGACY_SOURCE, clear_market_tables
+from ..services.cache_source import CACHE_SOURCE_KEY, LEGACY_SOURCE
+from ..stack import SwitchRefused
 from ..userdata.alerts import ServiceHeartbeat
 from .backups import summary as backup_summary
 
@@ -123,29 +124,25 @@ def status(request: Request, settings: SettingsDep, who: UserDep) -> dict[str, A
     }
 
 
-@router.post("/cache/clear")
-def cache_clear(_: AdminDep, request: Request) -> dict[str, Any]:
+@router.post("/cache/clear", response_model=None)
+async def cache_clear(_: AdminDep, request: Request) -> dict[str, Any] | JSONResponse:
     """Wipe cached market data: the bars DB (bars, series bookkeeping, symbol
-    metadata) and the in-memory caches of the installed stack. Everything is
-    refetched from the provider on demand. User data is never touched."""
-    gate = request.app.state.cache_gate
-    stack = request.app.state.market_stack
-    engine: Engine = request.app.state.engine
-    # Retire the current generation first: writes of requests in flight are
-    # refused, so none can land after the wipe (same order as a provider switch).
-    generation = gate.advance()
-    with Session(engine) as session, session.begin():
-        deleted = clear_market_tables(session)
-    cleared = stack.market_service.clear_caches() + stack.symbol_service.clear_caches()
+    metadata) and the in-memory caches (the market stack is rebuilt; requests still
+    running on the old one cannot write). Everything is refetched from the provider
+    on demand. User data is never touched."""
+    try:
+        stack, deleted, cleared = await request.app.state.switcher.clear_cache()
+    except SwitchRefused as exc:
+        return JSONResponse({"detail": exc.detail, "code": exc.code}, status_code=exc.status)
     log.warning(
         "market data cache cleared (generation %s): %s, %s in-memory entries",
-        generation,
+        stack.generation,
         deleted,
         cleared,
     )
     return {
         "cleared": True,
-        "generation": generation,
+        "generation": stack.generation,
         "deletedRows": deleted,
         "memoryEntries": cleared,
     }
