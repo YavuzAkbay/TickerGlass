@@ -79,9 +79,10 @@ test('options expected move: the cone draws right of the last bar from mocked li
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
-    // (The app's settings-migration probe answers 404 in every e2e run.)
-    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource'))
-      errors.push(m.text());
+    // (The app's settings-migration probe answers 404 in every e2e run, and CI has no api
+    // behind the live-quote socket.)
+    const expected = /^(Failed to load resource|WebSocket connection to '[^']*\/ws' failed)/;
+    if (m.type() === 'error' && !expected.test(m.text())) errors.push(m.text());
   });
   const calls: string[] = [];
   const state: { body: unknown } = { body: null };
