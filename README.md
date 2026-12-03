@@ -85,6 +85,7 @@ TickerGlass gives you those features as free, open-source software that you run 
 **🔎 Research and trading tools**
 
 - [Screener](docs/screener.md) for stocks, ETFs, commodities and crypto, with a rule builder, saved screens, hotlists and a sector heatmap
+- [Options](docs/options.md): option chains, IV smile, put/call ratio, and an **expected move cone** indicator that draws the options-implied 1σ range for every listed expiry right on the chart
 - [Watchlists](docs/watchlists.md) with sections, sparklines, flags and plain-text import and export
 - [Alerts](docs/alerts.md) on price, indicators, drawings or scripts, evaluated on the server around the clock
 - [Strategy tester](docs/backtest.md) for entry and exit rules, with stops and targets, commission, slippage and an equity curve
