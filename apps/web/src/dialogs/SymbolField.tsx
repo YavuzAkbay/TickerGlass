@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SymbolRow, useSymbolSearch } from './symbolSearch';
+import { SymbolRow, enterChoice, useDeferredEnter, useSymbolSearch } from './symbolSearch';
 import './symbolField.css';
 
 /**
@@ -45,6 +45,16 @@ export function SymbolField({
     if (symbol !== value) onCommit(symbol);
   };
 
+  const pick = () =>
+    commit(
+      enterChoice(
+        search.items.map((r) => r.symbol),
+        text,
+        active,
+      ),
+    );
+  const deferEnter = useDeferredEnter<void>(search.fresh, query, pick);
+
   return (
     <div className="sym-field">
       <input
@@ -73,7 +83,8 @@ export function SymbolField({
             if (n) setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
           } else if (e.key === 'Enter') {
             e.preventDefault();
-            commit(text);
+            if (search.fresh) pick();
+            else deferEnter();
           } else if (e.key === 'Escape' && open) {
             e.stopPropagation();
             setText(value);

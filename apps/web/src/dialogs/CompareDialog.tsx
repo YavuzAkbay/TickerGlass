@@ -16,6 +16,8 @@ import {
   SYMBOL_TABS,
   SymbolRow,
   matchesTab,
+  enterChoice,
+  useDeferredEnter,
   useSymbolSearch,
   type SymbolTab,
 } from './symbolSearch';
@@ -142,6 +144,16 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
     input.current?.focus();
   };
 
+  const deferEnter = useDeferredEnter<ComparePlacement>(search.fresh, query, (p) =>
+    add(
+      enterChoice(
+        rows.map((r) => r.symbol),
+        q,
+      ),
+      p,
+    ),
+  );
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
     const n = rows.length;
@@ -149,10 +161,10 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
     else if (e.key === 'ArrowUp') setActive(n ? (idx - 1 + n) % n : 0);
     else if (e.key === 'Enter') {
       if (q !== '' && kind.kind !== 'error') {
-        // While results are loading the typed symbol wins, so fast typists get what they typed.
-        const row = kind.kind === 'expression' || search.fresh ? rows[idx] : undefined;
-        if (row) add(row.symbol, placementOf(e));
-        else if (!search.fresh) add(q, placementOf(e));
+        if (kind.kind === 'expression' || search.fresh) {
+          const row = rows[idx];
+          if (row) add(row.symbol, placementOf(e));
+        } else deferEnter(placementOf(e));
       }
     } else return;
     e.preventDefault();

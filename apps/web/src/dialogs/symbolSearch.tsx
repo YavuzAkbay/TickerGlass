@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SymbolSearchResult } from '@tickerglass/engine';
 import { useMetered } from '../api/provider';
 import { feed } from '../chart/feed';
@@ -117,6 +117,37 @@ export function useSymbolSearch(query: string, limit = 30): SymbolSearch {
     fresh,
     tooShort: false,
     minChars,
+  };
+}
+
+/**
+ * What Enter picks once results that were still loading arrive: the typed ticker when it is
+ * listed, else the highlighted row, else (nothing found) the text as typed.
+ */
+export function enterChoice(symbols: string[], typed: string, active = 0): string {
+  const exact = typed.trim().toUpperCase();
+  return symbols.find((s) => s.toUpperCase() === exact) ?? symbols[active] ?? typed;
+}
+
+/**
+ * Holds an Enter pressed while results are loading, so `btcusd` or `bitcoin` typed fast opens
+ * what the search finds and not the raw text. The returned function arms it; `run` is called
+ * with its argument when the results are fresh. Editing the query drops it.
+ */
+export function useDeferredEnter<T>(
+  fresh: boolean,
+  query: string,
+  run: (arg: T) => void,
+): (arg: T) => void {
+  const waiting = useRef<{ query: string; arg: T } | null>(null);
+  useEffect(() => {
+    const w = waiting.current;
+    if (!w || (w.query === query && !fresh)) return;
+    waiting.current = null;
+    if (w.query === query) run(w.arg);
+  });
+  return (arg) => {
+    waiting.current = { query, arg };
   };
 }
 

@@ -19,6 +19,7 @@ from .cache_gate import CacheGate, CacheRetired
 from .local import LocalStore
 from .sessions import StoredInfo
 from .stats import CacheStats
+from .symbol_query import candidates
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +27,8 @@ log = logging.getLogger(__name__)
 SYMBOL_TTL = timedelta(hours=24)
 # Distinct search queries remembered (least recently used dropped first).
 SEARCH_MAX_ENTRIES = 1024
+# Rows fetched to confirm a guessed symbol, even when the caller wants fewer.
+GUESS_MIN_ROWS = 5
 # Symbols whose metadata fetch is remembered (only "unknown" outcomes are kept long).
 INFO_MAX_ENTRIES = 1024
 
@@ -157,6 +160,7 @@ class SymbolService:
     def search(self, query: str, limit: int) -> list[dict[str, Any]]:
         """Best `limit` matches. Queries differing in case or surrounding spaces share one
         entry, and one fetch serves every smaller limit; a larger one fetches again.
+        A loosely typed symbol (`btcusd`, `bitcoin`) also lists what it means, see `_widen`.
 
         Imported symbols starting with the query come before the provider's matches, those
         merely containing it after. A `LOCAL:` query never reaches the provider, and a
@@ -166,14 +170,39 @@ class SymbolService:
         if is_local(text):
             return [*first, *rest][:limit]
         try:
-            found = self._search.get(
-                text.casefold(),
-                lambda: _Search(limit, self._provider.search(text, limit)),
-                accept=lambda r: r.limit >= limit,
-            ).rows[:limit]
+            found = self._widen(text, self._provider_search(text, limit), limit)
         except ProviderError as exc:
             if not (first or rest):
                 raise
             log.warning("symbol search failed, answering with imported symbols: %s", exc)
             found = []
         return [*first, *found, *rest][:limit]
+
+    def _provider_search(self, text: str, limit: int) -> list[dict[str, Any]]:
+        return self._search.get(
+            text.casefold(),
+            lambda: _Search(limit, self._provider.search(text, limit)),
+            accept=lambda r: r.limit >= limit,
+        ).rows[:limit]
+
+    def _widen(self, text: str, rows: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+        """`rows` with the symbol `text` loosely means moved or added to the front: the first
+        of `candidates` found in `rows` or by searching for it. A row whose ticker is exactly
+        `text` stays ahead of it. A failing confirmation leaves `rows` as they are."""
+        for guess in candidates(text):
+            hit = _row_of(rows, guess)
+            if hit is None:
+                try:
+                    hit = _row_of(self._provider_search(guess, max(limit, GUESS_MIN_ROWS)), guess)
+                except ProviderError as exc:
+                    log.info("could not confirm %s for search %r: %s", guess, text, exc)
+                    return rows
+            if hit is not None:
+                exact = _row_of(rows, text.upper())
+                first = [hit] if exact is None else [exact, hit]
+                return [*first, *(r for r in rows if r not in first)][:limit]
+        return rows
+
+
+def _row_of(rows: list[dict[str, Any]], symbol: str) -> dict[str, Any] | None:
+    return next((r for r in rows if str(r.get("symbol", "")).upper() == symbol), None)

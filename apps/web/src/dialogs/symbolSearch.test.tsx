@@ -5,7 +5,7 @@ const metered = vi.hoisted(() => ({ value: false }));
 vi.mock('../api/provider', () => ({ useMetered: () => metered.value }));
 vi.mock('../chart/feed', () => ({ feed: { searchSymbols: () => Promise.resolve([]) } }));
 
-import { searchPolicy, useSymbolSearch, type SymbolSearch } from './symbolSearch';
+import { enterChoice, searchPolicy, useSymbolSearch, type SymbolSearch } from './symbolSearch';
 
 function probe(query: string): SymbolSearch {
   let result: SymbolSearch | undefined;
@@ -51,5 +51,20 @@ describe('useSymbolSearch minimum length', () => {
   it('an empty query is neither short nor loading', () => {
     metered.value = true;
     expect(probe('')).toMatchObject({ tooShort: false, loading: false });
+  });
+});
+
+describe('enterChoice', () => {
+  it('opens the first result for a loosely typed symbol', () => {
+    expect(enterChoice(['BTC-USD', 'IBIT'], 'bitcoin')).toBe('BTC-USD');
+  });
+  it('prefers the typed ticker when it is listed', () => {
+    expect(enterChoice(['GC=F', 'GOLD'], 'gold')).toBe('GOLD');
+  });
+  it('takes the highlighted row', () => {
+    expect(enterChoice(['AAPL', 'APLE'], 'app', 1)).toBe('APLE');
+  });
+  it('keeps the typed text when nothing was found', () => {
+    expect(enterChoice([], 'zzzz')).toBe('zzzz');
   });
 });

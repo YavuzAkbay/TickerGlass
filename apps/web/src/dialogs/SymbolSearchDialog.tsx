@@ -12,7 +12,15 @@ import { useWatchlistStore, validSymbol } from '../watchlist/store';
 import type { FlagColor } from '../watchlist/types';
 import { Modal } from '../ui/Modal';
 import { toast } from '../ui/Toast';
-import { SymbolRow, SymbolTabs, matchesTab, useSymbolSearch, type SymbolTab } from './symbolSearch';
+import {
+  SymbolRow,
+  SymbolTabs,
+  enterChoice,
+  matchesTab,
+  useDeferredEnter,
+  useSymbolSearch,
+  type SymbolTab,
+} from './symbolSearch';
 import './dialogs.css';
 
 function initialText(arg: unknown): string {
@@ -109,6 +117,15 @@ export default function SymbolSearchDialog({
     onClose();
   };
 
+  const deferEnter = useDeferredEnter<void>(search.fresh, query, () =>
+    select(
+      enterChoice(
+        rows.map((r) => r.symbol),
+        q,
+      ),
+    ),
+  );
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'ArrowDown') setActive(rows.length ? (idx + 1) % rows.length : 0);
@@ -124,9 +141,8 @@ export default function SymbolSearchDialog({
         e.preventDefault();
         return;
       }
-      // While results are loading the typed ticker wins, so fast typists get what they typed.
-      const row = search.fresh || q === '' ? rows[idx] : undefined;
-      select(row ? row.symbol : q);
+      if (search.fresh || q === '') select(rows[idx]?.symbol ?? q);
+      else deferEnter();
     } else return;
     e.preventDefault();
   };
