@@ -13,6 +13,7 @@ import { toast } from '../ui/Toast';
 import { findIndicator, removeIndicators } from './actions';
 import { IndicatorController, createIndicatorWorker } from './controller';
 import { loadFundamentals } from './fundamentals';
+import { loadOptionsTerm } from './options';
 import { openIndicatorSettings } from './menu';
 import { ScriptRouterPort } from './sandbox/port';
 import { effectiveInstancesOf } from './store';
@@ -44,6 +45,8 @@ export function attachIndicators(session: ChartSession, feed: DataFeed): () => v
     dataEpoch: () => replayFeed.epoch + localDataEpoch(),
     loadEvents: fetchEvents,
     loadFundamentals,
+    loadOptions: loadOptionsTerm,
+    replay: () => replayFeed.mode === 'replay',
     profile: perfEnabled(),
     onComputeTime: (ms) => computeTimesOf(session.id).record(ms),
   });

@@ -342,6 +342,7 @@ export function inputsTitle(
         break;
     }
   }
+  if (def.titleInParens) return parts.length ? `(${parts.join(', ')})` : '';
   return parts.join(' ');
 }
 

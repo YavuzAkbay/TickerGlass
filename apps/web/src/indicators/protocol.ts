@@ -1,6 +1,7 @@
 // Messages between the main thread and the indicator worker (docs/indicators.md §5).
 import type { Bar, BarColumns } from '@tickerglass/engine';
 import type {
+  ConeResult,
   InputValueMap,
   InstanceSpec,
   InstanceStatus,
@@ -50,6 +51,12 @@ export interface ResultChange {
   /** Slices [from, length). */
   values: Record<string, Float64Array>;
   colors: Record<string, Uint8Array>;
+  /**
+   * Cone outputs by id: every change of an instance with a cone output carries
+   * them (empty when it has none right now) and they replace the previous ones
+   * as a whole; absent for other instances.
+   */
+  cones?: Record<string, ConeResult>;
 }
 
 export type FromWorker =

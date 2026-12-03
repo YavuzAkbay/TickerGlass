@@ -23,12 +23,14 @@ export {
   isOutputRef,
   isPriceSource,
   isValueOutput,
+  optionsHorizonDays,
   resolveInputs,
   resolveOutputs,
   sourceRefs,
   timeframeInputValue,
   usesEvents,
   usesFundamentals,
+  usesOptions,
   waitsForTimeframeClose,
 } from './resolve';
 export { calendarPeriod, tzOffset } from './calendar';

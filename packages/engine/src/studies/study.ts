@@ -1,6 +1,8 @@
 import { formatStudyValue } from './format';
 import {
   STUDY_COLOR_NONE,
+  type StudyConeData,
+  type StudyConeMeta,
   type StudyData,
   type StudyDataPatch,
   type StudyLegendValue,
@@ -40,6 +42,11 @@ export class Study {
   length = 0;
   values: Record<string, Float64Array> = {};
   colors: Record<string, Uint8Array> = {};
+  /**
+   * Cone outputs by id. Anchored to times, not bars: replaced as a whole by
+   * `setData` and by a patch that carries them; shift and truncate leave them.
+   */
+  cones: Record<string, StudyConeData> = {};
 
   constructor(spec: StudySpec, paneId: string) {
     this.spec = structuredClone(spec);
@@ -64,6 +71,7 @@ export class Study {
     this.length = Math.max(0, d.length);
     this.values = { ...d.values };
     this.colors = { ...d.colors };
+    this.cones = { ...d.cones };
   }
 
   /**
@@ -76,7 +84,7 @@ export class Study {
     const n = p.length;
     const count = n - p.from;
     for (const o of this.spec.outputs) {
-      if (o.type === 'hline') continue;
+      if (o.type === 'hline' || o.type === 'cone') continue;
       const id = o.id;
       if (o.type !== 'fill') {
         const arr = growF64(this.values[id], p.from, n);
@@ -92,6 +100,7 @@ export class Study {
         this.colors[id] = arr;
       }
     }
+    if (p.cones) this.cones = { ...p.cones };
     this.length = n;
     return true;
   }
@@ -162,6 +171,11 @@ export class Study {
         // Palette entries are replaced one by one (up, down, VA up, VA down, POC).
         if (s.colors) o.colors = o.colors.map((c, i) => s.colors?.[i] ?? c);
         break;
+      case 'cone':
+        // Palette entries are replaced one by one (upper, lower).
+        if (s.colors) o.colors = o.colors.map((c, i) => s.colors?.[i] ?? c);
+        if (s.lineWidth !== undefined) o.lineWidth = s.lineWidth;
+        break;
       case 'shape':
         applyColors(o, s);
         if (s.size !== undefined) o.size = s.size;
@@ -182,6 +196,10 @@ export class Study {
     const current = this.isCurrent(seriesRevision);
     const { format, precision } = this.spec;
     for (const o of this.spec.outputs) {
+      if (o.type === 'cone') {
+        if (o.visible) out.push(...coneLegendEntries(this, o, current, symbolDecimals));
+        continue;
+      }
       if (o.type !== 'plot' || !o.visible) continue;
       const j = index - o.offset;
       const vals = this.values[o.id];
@@ -200,6 +218,29 @@ export class Study {
     }
     return out;
   }
+}
+
+/** Last point's upper and lower price of a cone, shown at every bar (the cone lies right of them all). */
+function coneLegendEntries(
+  study: Study,
+  o: StudyConeMeta,
+  current: boolean,
+  symbolDecimals: number,
+): StudyLegendValue[] {
+  const data = current ? study.cones[o.id] : undefined;
+  const last = data ? data.t.length - 1 : -1;
+  const { format, precision } = study.spec;
+  const entry = (key: 'upper' | 'lower', title: string, k: number): StudyLegendValue => {
+    const v = data && last >= 0 ? data[key][last]! : NaN;
+    return {
+      outputId: `${o.id}:${key}`,
+      title,
+      value: v,
+      text: formatStudyValue(v, format, precision, symbolDecimals),
+      color: o.colors[k] ?? '',
+    };
+  };
+  return [entry('upper', `${o.title} upper`, 0), entry('lower', `${o.title} lower`, 1)];
 }
 
 /** Bounds of visible-plot (and hline, histogram base) values drawn at positions [pFrom, pTo]. */

@@ -707,3 +707,103 @@ describe('financial statements', () => {
     expect(rt.status('rev')).toMatchObject({ state: 'error', message: /No quarterly income/ });
   });
 });
+
+describe('options term structure and cones', () => {
+  /** Cone from the host's options (one point per expiry) and a plot that ignores them. */
+  const OPTS = defineIndicator({
+    id: 'test-opts',
+    name: 'Options (test)',
+    shortName: 'Opt',
+    category: 'volatility',
+    overlay: true,
+    usesOptions: true,
+    optionsHorizonDays: 45,
+    inputs: {},
+    outputs: [
+      { type: 'plot', id: 'p', title: 'P', kind: 'line', color: '#36c' },
+      { type: 'cone', id: 'cone', title: 'Cone', upperColor: '#00f', lowerColor: '#f00' },
+    ],
+    setup() {
+      return (c) => {
+        c.set('p', c.close[c.i]!);
+        // Called on every bar: only the last one counts.
+        c.setCone('cone', {
+          spot: c.close[c.i]!,
+          points: (c.env.options?.expiries ?? []).map((e) => ({
+            t: e.t,
+            upper: c.close[c.i]! + e.iv * 100,
+            lower: c.close[c.i]! - e.iv * 100,
+          })),
+        });
+      };
+    },
+  });
+  const reg = () => {
+    const r = registry();
+    r.register(OPTS);
+    return r;
+  };
+  const term = (iv: number) => ({
+    asOf: 1_700_000_000,
+    spot: 100,
+    horizonDays: 45,
+    expiries: [
+      { t: 1_700_500_000, days: 5, iv },
+      { t: 1_701_500_000, days: 17, iv: iv + 0.1 },
+    ],
+  });
+  const bars = randomBars(60, 3);
+  const make = (): IndicatorRuntime => {
+    const rt = new IndicatorRuntime({ registry: reg() });
+    rt.add({ id: 'o', type: 'test-opts' });
+    rt.add({ id: 'plain', type: 'sma' });
+    rt.setBars(bars);
+    return rt;
+  };
+
+  it('waits for the term structure while other instances run, with an empty cone map', () => {
+    const rt = make();
+    expect(rt.status('o')).toEqual({ state: 'waiting', data: 'options' });
+    expect(rt.status('plain')).toEqual({ state: 'ok' });
+    expect(rt.result('o')!.cones).toEqual({});
+  });
+
+  it('computes once it arrives and recomputes only users when it changes', () => {
+    const rt = make();
+    const ch = rt.setContext({ options: term(0.2) });
+    expect(ch.map((c) => c.id)).toEqual(['o']);
+    expect(rt.status('o')).toEqual({ state: 'ok' });
+    const cone = rt.result('o')!.cones!['cone']!;
+    const last = bars.close[bars.close.length - 1]!;
+    expect(cone.spot).toBe(last);
+    expect(Array.from(cone.t)).toEqual([1_700_500_000, 1_701_500_000]);
+    expect(cone.upper[0]).toBeCloseTo(last + 20, 10);
+    expect(cone.lower[1]).toBeCloseTo(last - 30, 10);
+    // Same content in a new object: no recompute at all.
+    expect(rt.setContext({ options: term(0.2) })).toEqual([]);
+    expect(rt.setContext({ options: term(0.3) }).map((c) => c.id)).toEqual(['o']);
+    expect(rt.result('o')!.cones!['cone']!.upper[0]).toBeCloseTo(last + 30, 10);
+    rt.setContext({ options: null });
+    expect(rt.status('o')).toEqual({ state: 'waiting', data: 'options' });
+  });
+
+  it('keeps cones out of the bar-indexed values and rebuilds them on every live tick', () => {
+    const live = new IndicatorRuntime({ registry: reg(), context: { options: term(0.2) } });
+    live.add({ id: 'o', type: 'test-opts' });
+    live.setBars(slice(bars, 0, 40));
+    for (let i = 40; i < 60; i++) {
+      live.updateBar(i, { ...barAt(bars, i), close: barAt(bars, i).open });
+      live.updateBar(i, barAt(bars, i));
+    }
+    const full = new IndicatorRuntime({ registry: reg(), context: { options: term(0.2) } });
+    full.add({ id: 'o', type: 'test-opts' });
+    full.setBars(bars);
+    const a = live.result('o')!;
+    const b = full.result('o')!;
+    expect(Object.keys(a.values)).toEqual(['p']);
+    expect(a.cones!['cone']).toEqual(b.cones!['cone']);
+    expect(Array.from(a.values['p']!.subarray(0, a.length))).toEqual(
+      Array.from(b.values['p']!.subarray(0, b.length)),
+    );
+  });
+});

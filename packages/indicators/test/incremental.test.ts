@@ -50,6 +50,9 @@ describe.each(listIndicators().map((d) => d.id))('%s', (id) => {
     else if (fx.sparse)
       expect(values.some((v) => v.subarray(0, r.length).some((x) => !Number.isNaN(x)))).toBe(true);
     else expect(values.some((v) => !Number.isNaN(v[r.length - 1]!))).toBe(true);
+    // Cone outputs are drawn from the last bar: the fixture must give them points.
+    for (const o of listIndicators().find((d) => d.id === id)!.outputs)
+      if (o.type === 'cone') expect(r.cones?.[o.id]?.t.length).toBeGreaterThan(0);
     expect(snapshot(live.result('x')!)).toEqual(snapshot(r));
   });
 

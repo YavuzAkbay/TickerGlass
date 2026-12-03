@@ -3,6 +3,7 @@ import type { ChartTheme } from '../options';
 import type { PaneSeries, SeriesRenderContext } from '../render/series';
 import { PriceScale } from '../scale/price-scale';
 import type { TimeScale } from '../scale/time-scale';
+import { coneRange } from './cone';
 import { hitTestStudy, type StudyHitLayer } from './hit';
 import { drawSpan, drawStudy, type StudyGeometry } from './render';
 import { paletteColor, studyValueRange, type Study } from './study';
@@ -18,6 +19,12 @@ export interface StudyHost {
   readonly symbolDecimals?: number;
   /** Main pane base value at displayed bar i (compare overlays), or null. */
   compareReference(i: number): number | null;
+  /**
+   * Logical slot of a time (cone outputs): bar slots past the last bar are
+   * session-aware, daily and longer intervals are rounded to a whole slot, NaN
+   * where slots have no time (brick charts) or the chart has no bars.
+   */
+  logicalOfTime(t: number): number;
 }
 
 /** Fraction of the pane used by studies with `priceScale: 'none'` (as the volume overlay). */
@@ -185,6 +192,7 @@ export class StudySeries implements PaneSeries {
   priceRange(from: number, to: number): { min: number; max: number } | null {
     if (!this.study.spec.visible || this.excludeFromAutoscale) return null;
     if (this.isCompare) {
+      // Cones are not part of a compare overlay's range (only `withCones` below widens it).
       if (!this.active) return null;
       const f = this.compareFactor(from, to);
       if (!(f > 0)) return null;
@@ -197,7 +205,24 @@ export class StudySeries implements PaneSeries {
     if (fixed) return { min: fixed.min, max: fixed.max };
     if (!this.active) return null;
     const { pFrom, pTo } = this.span(from, to);
-    return studyValueRange(this.study, pFrom, pTo, this.limit);
+    return this.withCones(studyValueRange(this.study, pFrom, pTo, this.limit), pTo);
+  }
+
+  /** `range` widened by the visible cones: their start price and the points within the drawn slots. */
+  private withCones(
+    range: { min: number; max: number } | null,
+    pTo: number,
+  ): { min: number; max: number } | null {
+    let out = range;
+    const origin = this.host.store.length - 1;
+    for (const o of this.study.spec.outputs) {
+      if (o.type !== 'cone' || !o.visible) continue;
+      const data = this.study.cones[o.id];
+      const r = data ? coneRange(data, (t) => this.host.logicalOfTime(t), origin, pTo) : null;
+      if (!r) continue;
+      out = out ? { min: Math.min(out.min, r.min), max: Math.max(out.max, r.max) } : r;
+    }
+    return out;
   }
 
   baseValue(from: number): number | null {
@@ -285,6 +310,7 @@ export class StudySeries implements PaneSeries {
       limit: this.limit,
       pFrom,
       pTo,
+      logicalOfTime: (t) => this.host.logicalOfTime(t),
     };
   }
 

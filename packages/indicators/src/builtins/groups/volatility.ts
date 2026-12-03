@@ -8,6 +8,7 @@ import { CHOP } from '../chop';
 import { CMO } from '../cmo';
 import { CONNORS_RSI } from '../connors-rsi';
 import { EFI } from '../efi';
+import { EXPECTED_MOVE_CONE } from '../expected-move-cone';
 import { HV } from '../hv';
 import { MASS_INDEX } from '../mass-index';
 import { RVI } from '../rvi';
@@ -40,6 +41,7 @@ export const VOLATILITY: readonly AnyIndicatorDefinition[] = [
   STDEV,
   MASS_INDEX,
   RVOL_INDEX,
+  EXPECTED_MOVE_CONE,
 ];
 
 export {
@@ -52,6 +54,7 @@ export {
   CMO,
   CONNORS_RSI,
   EFI,
+  EXPECTED_MOVE_CONE,
   HV,
   MASS_INDEX,
   RVI,

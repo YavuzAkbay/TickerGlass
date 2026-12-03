@@ -103,3 +103,86 @@ export async function fetchOptions(
   }
   return data;
 }
+
+/** One listed expiry of the term structure; `t` is the expiry instant (unix seconds). */
+export interface OptionsTermExpiry {
+  /** ISO date. */
+  expiry: string;
+  t: number;
+  daysToExpiry: number;
+  /** At-the-money implied volatility as a fraction (0.25 is 25%). */
+  atmIv: number;
+  /** Price units. */
+  expectedMove: number;
+  /** Percent of spot (4.2 is 4.2%). */
+  expectedMovePct: number;
+  upper: number;
+  lower: number;
+}
+
+/** `GET /api/options/{symbol}/term`: the expected move of each listed expiry within the horizon. */
+export interface OptionsTermResponse {
+  symbol: string;
+  spot: number | null;
+  /** Unix seconds the answer was computed at. */
+  asOf: number;
+  horizonDays: number;
+  /** Some expiries could not be fetched (see `failed`); the rest is usable. */
+  partial: boolean;
+  /** Soonest first. */
+  expiries: OptionsTermExpiry[];
+  failed: { expiry: string; reason: string }[];
+  /** Expiries without a usable implied volatility. */
+  skipped: string[];
+}
+
+const termKey = (symbol: string, horizonDays: number): string =>
+  `${symbol.toUpperCase()}|${horizonDays}`;
+
+/** Newest-last cache of complete term answers by symbol and horizon. */
+const termCache = new Map<string, { at: number; data: OptionsTermResponse }>();
+/** Concurrent callers of one request share it. */
+const termInflight = new Map<string, Promise<OptionsTermResponse>>();
+
+/** Test hook: forget every cached answer. */
+export function clearOptionsTermCache(): void {
+  termCache.clear();
+  termInflight.clear();
+}
+
+/**
+ * The term structure within `horizonDays`, cached for a minute (complete answers only: failures
+ * and `partial` answers are never cached, so a retry asks again); concurrent callers share one
+ * request. Throws ApiError: 501 when the provider has no options, 404 when the symbol has none.
+ */
+export async function fetchOptionsTerm(
+  symbol: string,
+  horizonDays: number,
+): Promise<OptionsTermResponse> {
+  const key = termKey(symbol, horizonDays);
+  const hit = termCache.get(key);
+  if (hit && Date.now() - hit.at < OPTIONS_TTL_MS) return hit.data;
+  const running = termInflight.get(key);
+  if (running) return running;
+  const request = requestJson<OptionsTermResponse>(
+    'GET',
+    `/options/${encodeURIComponent(symbol)}/term`,
+    undefined,
+    { query: { horizonDays } },
+  )
+    .then((data) => {
+      termCache.delete(key);
+      if (!data.partial) {
+        termCache.set(key, { at: Date.now(), data });
+        while (termCache.size > MAX_CACHED) {
+          const oldest = termCache.keys().next();
+          if (oldest.done) break;
+          termCache.delete(oldest.value);
+        }
+      }
+      return data;
+    })
+    .finally(() => termInflight.delete(key));
+  termInflight.set(key, request);
+  return request;
+}

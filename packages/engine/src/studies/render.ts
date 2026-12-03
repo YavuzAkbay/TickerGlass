@@ -2,6 +2,7 @@ import type { OhlcvSource } from '../chart-types';
 import type { ChartTheme } from '../options';
 import type { PriceScale } from '../scale/price-scale';
 import type { TimeScale } from '../scale/time-scale';
+import { drawCone } from './cone';
 import { formatStudyValue } from './format';
 import { paletteColor, plotBase, type Study } from './study';
 import { drawTpoProfile } from './tpo-profile';
@@ -35,6 +36,8 @@ export interface StudyGeometry {
   /** Drawn positions (logical bar indices, may lie past the last bar). */
   pFrom: number;
   pTo: number;
+  /** Logical slot of a time (cone outputs); NaN where the chart cannot place times. Additive: cones draw nothing without it. */
+  logicalOfTime?: (t: number) => number;
 }
 
 /** Everything a study draw needs. `ctx` uses device pixels (identity transform). */
@@ -109,6 +112,9 @@ export function drawStudy(dc: StudyDrawContext, study: Study): void {
       case 'volumeProfile':
         if (o.mode === 'tpo') drawTpoProfile(dc, study, o);
         else drawVolumeProfile(dc, study, o);
+        break;
+      case 'cone':
+        drawCone(dc, study, o);
         break;
     }
   }

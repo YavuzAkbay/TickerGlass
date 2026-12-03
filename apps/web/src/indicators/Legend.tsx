@@ -134,7 +134,12 @@ function LegendRow({
       </span>
     );
   } else if (status?.state === 'waiting') {
-    const what = 'data' in status ? 'financials' : `${status.symbol ?? status.timeframe ?? ''}`;
+    const what =
+      'data' in status
+        ? status.data === 'options'
+          ? 'options'
+          : 'financials'
+        : `${status.symbol ?? status.timeframe ?? ''}`;
     tail = <span className="ind-legend-muted">Loading {what}…</span>;
   } else if (!statusLine.indicatorValues) {
     tail = null;

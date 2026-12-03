@@ -3,6 +3,7 @@ import type { OhlcvSource } from '../chart-types';
 import { DARK_THEME } from '../options';
 import { PriceScale } from '../scale/price-scale';
 import { TimeScale } from '../scale/time-scale';
+import { conePositions, coneRange, monotoneSlopes, sampleCurve } from './cone';
 import { formatStudyTick, formatStudyValue } from './format';
 import { hitTestStudy, segmentDistance } from './hit';
 import { dataRange, drawSpan, drawStudy, type StudyDrawContext } from './render';
@@ -14,6 +15,8 @@ import { sessionPeriods, studyProfiles } from './volume-profile';
 import { StudySeries, type StudyHost } from './study-series';
 import {
   STUDY_COLOR_NONE,
+  type StudyConeData,
+  type StudyConeMeta,
   type StudyOutputMeta,
   type StudyPlotMeta,
   type StudyShapeMeta,
@@ -60,7 +63,10 @@ class RecCtx {
   }
   save(): void {}
   restore(): void {}
-  setLineDash(): void {}
+  dashes: number[][] = [];
+  setLineDash(d: number[] = []): void {
+    this.dashes.push(d);
+  }
   beginPath(): void {
     this.path = [];
   }
@@ -748,6 +754,22 @@ describe('hit testing', () => {
   });
 });
 
+function hostOf(n: number, revision = 1, rightOffset = 0): StudyHost {
+  const ts = new TimeScale();
+  ts.width = 400;
+  ts.barSpacing = 10;
+  ts.baseIndex = n - 1;
+  ts.rightOffset = rightOffset;
+  return {
+    store: flatBars(n),
+    timeScale: ts,
+    seriesRevision: revision,
+    theme: DARK_THEME,
+    compareReference: () => null,
+    logicalOfTime: () => NaN,
+  };
+}
+
 describe('StudySeries', () => {
   function host(n: number, revision = 1): StudyHost {
     const ts = new TimeScale();
@@ -761,6 +783,7 @@ describe('StudySeries', () => {
       seriesRevision: revision,
       theme: DARK_THEME,
       compareReference: () => null,
+      logicalOfTime: () => NaN,
     };
   }
 
@@ -872,6 +895,7 @@ describe('StudySeries compare and own scale', () => {
       seriesRevision: 1,
       theme: DARK_THEME,
       compareReference: (i) => store.close[Math.max(0, Math.min(i, n - 1))] ?? null,
+      logicalOfTime: () => NaN,
     };
   }
 
@@ -1454,5 +1478,199 @@ describe('TPO profile output', () => {
     expect(b[0]).toBe(a[0]);
     expect(b[1]!.high).toBe(150);
     expect(studyTpoProfiles(s, { ...o, bracket: 60 }, dc, 0, n - 1)[0]).not.toBe(a[0]);
+  });
+});
+
+describe('cone output', () => {
+  const cone = (extra: Partial<StudyConeMeta> = {}): StudyConeMeta => ({
+    type: 'cone',
+    id: 'c',
+    title: 'Expected move',
+    visible: true,
+    colors: ['#2962FF', '#F23645'],
+    lineWidth: 1,
+    showMarkers: true,
+    showFill: true,
+    ...extra,
+  });
+  /** Times are logical slots here (the host maps time -> slot as identity). */
+  const data = (): StudyConeData => ({
+    spot: 100,
+    t: f64([24, 34]),
+    upper: f64([110, 120]),
+    lower: f64([90, 80]),
+  });
+  const withCone = (extra: Partial<StudyConeMeta> = {}, d: StudyConeData | null = data()) => {
+    const s = new Study(spec([cone(extra)]), 'main');
+    s.setData({
+      revision: 1,
+      length: 20,
+      values: {},
+      colors: {},
+      ...(d ? { cones: { c: d } } : {}),
+    });
+    return s;
+  };
+  const ident = (t: number) => t;
+  /** 20 bars, 20 empty slots right of them: last bar at x 195, right edge at slot 39.5. */
+  const view = () => {
+    const v = setup(20, 20, 10, 20);
+    return { ...v, dc: { ...v.dc, logicalOfTime: ident } };
+  };
+
+  it('replaces cones with setData and a patch that has them, ignoring shifts and tail patches', () => {
+    const s = withCone();
+    expect(Array.from(s.cones['c']!.t)).toEqual([24, 34]);
+    // A patch without cones keeps them.
+    expect(s.patch({ revision: 1, from: 19, length: 20, values: {}, colors: {} }, 1)).toBe(true);
+    expect(s.cones['c']).toBeDefined();
+    const next = { ...data(), spot: 105 };
+    s.patch({ revision: 1, from: 19, length: 20, values: {}, colors: {}, cones: { c: next } }, 1);
+    expect(s.cones['c']!.spot).toBe(105);
+    // History prepend and brick truncation leave time-anchored data alone.
+    expect(s.shift(5, 1, 2)).toBe(true);
+    expect(s.cones['c']!.spot).toBe(105);
+    expect(s.truncate(10, 2, 3)).toBe(true);
+    expect(s.cones['c']!.spot).toBe(105);
+    // A full set without cones clears them.
+    s.setData({ revision: 3, length: 20, values: {}, colors: {} });
+    expect(s.cones).toEqual({});
+  });
+
+  it('legend shows the last point upper and lower at any bar, nothing when stale', () => {
+    const s = withCone();
+    const at = (i: number, rev = 1) =>
+      s.legendValues(i, rev, 2).map((v) => [v.outputId, v.text, v.color]);
+    expect(at(0)).toEqual([
+      ['c:upper', '120.00', '#2962FF'],
+      ['c:lower', '80.00', '#F23645'],
+    ]);
+    expect(at(19)).toEqual(at(0));
+    expect(s.legendValues(0, 2, 2).map((v) => v.text)).toEqual(['', '']);
+    expect(
+      withCone({}, null)
+        .legendValues(0, 1, 2)
+        .map((v) => v.text),
+    ).toEqual(['', '']);
+    expect(withCone({ visible: false }).legendValues(0, 1, 2)).toEqual([]);
+  });
+
+  it('styles both colours and the width', () => {
+    const s = withCone();
+    expect(s.setStyle('c', { colors: ['#111'], lineWidth: 3 })).toBe(true);
+    expect(s.output('c')).toMatchObject({ colors: ['#111', '#F23645'], lineWidth: 3 });
+  });
+
+  it('monotone cubic never overshoots and passes through the points', () => {
+    const x = [0, 10, 20, 40];
+    const y = [100, 110, 110, 150];
+    expect(monotoneSlopes(x, y)[1]).toBeGreaterThanOrEqual(0);
+    expect(monotoneSlopes(x, y)[2]).toBe(0);
+    const c = sampleCurve(x, y);
+    expect(c.x[0]).toBe(0);
+    expect(c.x[c.x.length - 1]).toBe(40);
+    expect(c.y[c.y.length - 1]).toBeCloseTo(150, 10);
+    for (let i = 1; i < c.y.length; i++) expect(c.y[i]!).toBeGreaterThanOrEqual(c.y[i - 1]! - 1e-9);
+    // The flat stretch stays flat (a non-monotone spline would bulge above 110).
+    for (let i = 0; i < c.x.length; i++)
+      if (c.x[i]! >= 10 && c.x[i]! <= 20) expect(c.y[i]!).toBeCloseTo(110, 9);
+  });
+
+  it('places points right of the last bar only, merging a shared slot into the later point', () => {
+    const d: StudyConeData = {
+      spot: 1,
+      t: f64([5, 9, 10, 10.2, 12]),
+      upper: f64([1, 2, 3, 4, 5]),
+      lower: f64([0, 0, 0, 0, 0]),
+    };
+    const { logical, index } = conePositions(d, Math.round, 9);
+    expect(logical).toEqual([10, 12]);
+    // 10 and 10.2 both round to slot 10: the later one wins.
+    expect(index).toEqual([3, 4]);
+    expect(conePositions(d, () => NaN, 9).logical).toEqual([]);
+  });
+
+  it('draws fills at alpha 0.15, solid curves, a dotted level to the edge and markers', () => {
+    const { ctx, dc, ts } = view();
+    drawStudy(dc, withCone());
+    const fills = ctx.of('fill');
+    // Per side (upper, lower): the fill, then the markers.
+    expect(fills.map((c) => c.fillStyle)).toEqual(['#2962FF', '#2962FF', '#F23645', '#F23645']);
+    expect(fills.map((c) => c.alpha)).toEqual([0.15, 1, 0.15, 1]);
+    // Markers: one arc per point, none at the origin.
+    expect(pathOps(fills[1]!, 'arc').map((a) => a.args[0])).toEqual([
+      ts.indexToX(24),
+      ts.indexToX(34),
+    ]);
+    const strokes = ctx.of('stroke');
+    // Curve and dotted level per side.
+    expect(strokes.map((c) => c.strokeStyle)).toEqual(['#2962FF', '#2962FF', '#F23645', '#F23645']);
+    const level = strokes[1]!.path!;
+    expect(level[0]!.args[0]).toBeCloseTo(ts.indexToX(34), 6);
+    expect(level[1]!.args[0]).toBe(400);
+    expect(level[0]!.args[1]).toBeCloseTo(level[1]!.args[1]!, 6);
+    expect(ctx.dashes).toContainEqual([1, 2]);
+    // The curve starts at the origin: last bar, spot level (price 100 -> y 100 of 200).
+    const curve = strokes[0]!.path!;
+    expect(curve[0]!.args[0]).toBeCloseTo(ts.indexToX(19), 6);
+    expect(curve[0]!.args[1]).toBeCloseTo(100, 6);
+    // The upper curve ends above spot, the lower below.
+    const end = (c: Call) => c.path![c.path!.length - 1]!.args[1]!;
+    expect(end(strokes[0]!)).toBeCloseTo(80, 6);
+    expect(end(strokes[2]!)).toBeCloseTo(120, 6);
+  });
+
+  it('honours showFill, showMarkers and dpr, and draws nothing without time slots or data', () => {
+    const a = view();
+    drawStudy(a.dc, withCone({ showFill: false, showMarkers: false }));
+    expect(a.ctx.of('fill')).toEqual([]);
+    expect(a.ctx.of('stroke').length).toBe(4);
+    const b = view();
+    drawStudy({ ...b.dc, dpr: 2 }, withCone({ showFill: false, showMarkers: false }));
+    expect(b.ctx.of('stroke')[0]!.path![0]!.args[0]).toBeCloseTo(2 * b.ts.indexToX(19), 6);
+    expect(b.ctx.dashes).toContainEqual([2, 4]);
+    const c = view();
+    drawStudy({ ...c.dc, logicalOfTime: () => NaN }, withCone());
+    expect(c.ctx.calls).toEqual([]);
+    const d = view();
+    drawStudy(d.dc, withCone({}, null));
+    expect(d.ctx.calls).toEqual([]);
+    const e = view();
+    drawStudy(e.dc, withCone({ visible: false }));
+    expect(e.ctx.calls).toEqual([]);
+  });
+
+  it('hit tests the curves, the level past the last point and the markers', () => {
+    const { dc, ts, ps } = view();
+    const s = withCone();
+    const x24 = ts.indexToX(24);
+    expect(hitTestStudy(dc, s, x24, ps.priceToY(110))).toBe('c');
+    expect(hitTestStudy(dc, s, x24, ps.priceToY(90))).toBe('c');
+    // Dotted level of the upper curve right of its last point.
+    expect(hitTestStudy(dc, s, ts.indexToX(37), ps.priceToY(120))).toBe('c');
+    expect(hitTestStudy(dc, s, x24, ps.priceToY(100))).toBeNull();
+    expect(hitTestStudy(dc, s, ts.indexToX(5), ps.priceToY(110))).toBeNull();
+    expect(hitTestStudy({ ...dc, logicalOfTime: () => NaN }, s, x24, ps.priceToY(110))).toBeNull();
+  });
+
+  it('autoscale covers the start price and the points within the drawn slots', () => {
+    const d = data();
+    // Right edge at slot 39.5 sees both points; a cut at slot 30 only the first.
+    expect(coneRange(d, ident, 19, 40)).toEqual({ min: 80, max: 120 });
+    expect(coneRange(d, ident, 19, 30)).toEqual({ min: 90, max: 110 });
+    expect(coneRange(d, () => NaN, 19, 40)).toBeNull();
+    const h = (rightOffset = 20): StudyHost => ({
+      ...hostOf(20, 1, rightOffset),
+      logicalOfTime: ident,
+    });
+    const series = new StudySeries(withCone(), h());
+    // Studies without plots still report the cone: both points are within 40 slots.
+    expect(series.priceRange(0, 19)).toEqual({ min: 80, max: 120 });
+    // The right edge is at slot 30: only the first point.
+    expect(new StudySeries(withCone(), h(10)).priceRange(0, 19)).toEqual({ min: 90, max: 110 });
+    const hidden = withCone({ visible: false });
+    expect(new StudySeries(hidden, h()).priceRange(0, 19)).toBeNull();
+    // Stale data is not drawn and not scaled.
+    expect(new StudySeries(withCone(), { ...h(), seriesRevision: 2 }).priceRange(0, 19)).toBeNull();
   });
 });

@@ -1,7 +1,8 @@
+import { coneCurves } from './cone';
 import type { StudyGeometry } from './render';
 import { SHAPE_SIZES, shapeCenterY } from './render';
 import { paletteColor, plotBase, type Study } from './study';
-import type { StudyOutputMeta, StudyPlotMeta } from './types';
+import type { StudyConeMeta, StudyOutputMeta, StudyPlotMeta } from './types';
 
 /** Which outputs a hit test considers: marks = everything except fills. */
 export type StudyHitLayer = 'all' | 'marks' | 'fills';
@@ -82,10 +83,38 @@ function hitOutput(
       const cy = shapeCenterY(dc, o, p, v, s);
       return Math.abs(ts.indexToX(p) - x) <= s / 2 + 1 && Math.abs(cy - y) <= s / 2 + tol;
     }
+    case 'cone':
+      return hitCone(dc, study, o, x, y, tol);
     case 'bgcolor':
     case 'volumeProfile':
       return false;
   }
+}
+
+/** Near either curve, the dotted level past its last point, or one of its markers. */
+function hitCone(
+  dc: StudyGeometry,
+  study: Study,
+  o: StudyConeMeta,
+  x: number,
+  y: number,
+  tol: number,
+): boolean {
+  const data = study.cones[o.id];
+  const curves = data ? coneCurves(dc, data) : null;
+  if (!curves) return false;
+  const reach = tol + Math.max(1, o.lineWidth) / 2;
+  for (const c of curves) {
+    const last = c.x.length - 1;
+    for (let i = 0; i < last; i++)
+      if (segmentDistance(x, y, c.x[i]!, c.y[i]!, c.x[i + 1]!, c.y[i + 1]!) <= reach) return true;
+    if (x >= c.x[last]! && x <= dc.width && Math.abs(y - c.y[last]!) <= reach) return true;
+    if (o.showMarkers)
+      for (let k = 1; k < c.px.length; k++)
+        if (Math.hypot(x - c.px[k]!, y - c.py[k]!) <= Math.max(1, o.lineWidth) + 2 + tol)
+          return true;
+  }
+  return false;
 }
 
 function sideAt(dc: StudyGeometry, study: Study, id: string, p: number): number {

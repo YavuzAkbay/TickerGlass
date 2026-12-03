@@ -646,6 +646,23 @@ function StyleTab({
             );
             break;
           }
+          case 'cone':
+            rest = (
+              <>
+                {['upper', 'lower'].map((side, i) => (
+                  <ColorSwatch
+                    key={side}
+                    value={o.colors[i] ?? ''}
+                    label={`${o.title} ${side} colour`}
+                    onChange={(color) =>
+                      set(o.id, { colors: o.colors.map((x, j) => (j === i ? color : x)) })
+                    }
+                  />
+                ))}
+                {widthSelect(o)}
+              </>
+            );
+            break;
           case 'shape':
             rest = (
               <>

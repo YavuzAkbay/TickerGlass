@@ -28,6 +28,9 @@ export const USER_SCRIPT_PREFIX = 'user:';
 /** Version of the script contract (injected names, `defineIndicator` shape). */
 export const USER_SCRIPT_API_VERSION = 1;
 
+/** Output kinds a user script may declare (cones are drawn from host options data, not scripts). */
+export type UserOutputDef = Exclude<OutputDef, { type: 'cone' }>;
+
 /** Input kinds a user script may declare (no timeframe/symbol inputs in v1). */
 export type UserInputDef = Exclude<InputDef, TimeframeInputDef | SymbolInputDef>;
 
@@ -41,7 +44,7 @@ export interface UserScriptManifest extends Omit<
   'setup' | 'inputs' | 'outputs' | 'warmup' | 'usesEvents'
 > {
   inputs: Record<string, UserInputDef>;
-  outputs: readonly OutputDef[];
+  outputs: readonly UserOutputDef[];
   warmup?: { kind: 'cumulative' } | { bars: number };
 }
 
@@ -335,7 +338,7 @@ function readInput(raw: unknown, path: string): UserInputDef {
 }
 
 const OUTPUT_BASE: Record<string, Reader> = { type: str, id, title: str, visible: bool };
-const OUTPUT_READERS: Record<OutputDef['type'], Record<string, Reader>> = {
+const OUTPUT_READERS: Record<UserOutputDef['type'], Record<string, Reader>> = {
   plot: {
     kind: oneOf(PLOT_KINDS),
     color: colorSpec,
@@ -383,7 +386,7 @@ const OUTPUT_READERS: Record<OutputDef['type'], Record<string, Reader>> = {
     pocColor: color,
   },
 };
-const OUTPUT_REQUIRED: Record<OutputDef['type'], readonly string[]> = {
+const OUTPUT_REQUIRED: Record<UserOutputDef['type'], readonly string[]> = {
   plot: ['kind', 'color'],
   hline: ['value', 'color'],
   fill: ['between', 'color'],
@@ -393,9 +396,9 @@ const OUTPUT_REQUIRED: Record<OutputDef['type'], readonly string[]> = {
     (k) => k !== 'bracket' && k !== 'ibBrackets',
   ),
 };
-const OUTPUT_TYPES = Object.keys(OUTPUT_READERS) as OutputDef['type'][];
+const OUTPUT_TYPES = Object.keys(OUTPUT_READERS) as UserOutputDef['type'][];
 
-function readOutput(raw: unknown, path: string): OutputDef {
+function readOutput(raw: unknown, path: string): UserOutputDef {
   const typeValue = isPlainObject(raw) ? field(raw, 'type', path) : undefined;
   const type = oneOf(OUTPUT_TYPES)(typeValue, `${path}.type`);
   const readers = { ...OUTPUT_BASE, ...OUTPUT_READERS[type] };
@@ -405,7 +408,7 @@ function readOutput(raw: unknown, path: string): OutputDef {
     'id',
     'title',
     ...OUTPUT_REQUIRED[type],
-  ]) as unknown as OutputDef;
+  ]) as unknown as UserOutputDef;
 }
 
 const TOP_READERS: Record<string, Reader> = {

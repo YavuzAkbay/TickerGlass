@@ -1,8 +1,9 @@
 """Option chain summary: at-the-money implied volatility, the expected move to expiry and
-the put/call ratios (docs/options.md). Pure functions of one chain; no I/O."""
+the put/call ratios, plus the per-expiry term structure (docs/options.md). Pure functions of
+chains; no I/O."""
 
 import math
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 #: Expiry is taken at 21:00 UTC (the US equity close), so "today" still has some time left.
@@ -83,3 +84,83 @@ def summarize(chain: dict[str, Any], now: datetime) -> dict[str, Any]:
             lower=round(spot - move, 4),
         )
     return out
+
+
+#: Expiries kept from the near end when a term structure is thinned (the steep part of the cone).
+NEAR_KEEP = 4
+
+
+def _expiry_end(expiry: str) -> datetime | None:
+    try:
+        return datetime.combine(date.fromisoformat(expiry), EXPIRY_UTC, tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def select_expiries(
+    expiries: list[str], now: datetime, horizon_days: float, max_points: int
+) -> list[str]:
+    """The expiries (ascending) worth fetching for a term structure: not yet expired and ending
+    within `horizon_days` of `now`; the nearest future one when none does. More than
+    `max_points` are thinned to the `NEAR_KEEP` nearest, the last, and the rest spread evenly
+    over the days between them."""
+    dated = sorted(
+        (end, e) for e in set(expiries) if (end := _expiry_end(e)) is not None and end > now
+    )
+    if not dated:
+        return []
+    limit = now + timedelta(days=horizon_days)
+    kept = [(end, e) for end, e in dated if end <= limit] or dated[:1]
+    if len(kept) <= max_points:
+        return [e for _, e in kept]
+    head = min(NEAR_KEEP, max_points - 1)
+    picked = kept[:head] + kept[-1:]
+    middle = kept[head:-1]
+    slots = max_points - len(picked)
+    lo, hi = kept[head - 1][0], kept[-1][0]
+    for i in range(slots):
+        target = lo + (hi - lo) * (i + 1) / (slots + 1)
+        best = min(middle, key=lambda c: abs((c[0] - target).total_seconds()))
+        middle.remove(best)
+        picked.append(best)
+    return [e for _, e in sorted(picked)]
+
+
+def term_structure(
+    chains: list[dict[str, Any]], now: datetime
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """`(points, skipped)`: one point `{expiry, t, daysToExpiry, atmIv, expectedMove,
+    expectedMovePct, upper, lower}` per chain, ascending by expiry (`t` is the expiry instant in
+    unix seconds), and the expiries of chains without a usable ATM IV."""
+    points: list[dict[str, Any]] = []
+    skipped: list[str] = []
+    seen: set[str] = set()
+    for chain in chains:
+        expiry = chain.get("expiry")
+        end = _expiry_end(expiry) if isinstance(expiry, str) else None
+        if not isinstance(expiry, str) or end is None or expiry in seen:
+            continue
+        seen.add(expiry)
+        s = summarize(chain, now)
+        if s["atmIv"] is None:
+            skipped.append(expiry)
+            continue
+        points.append(
+            {
+                "expiry": expiry,
+                "t": int(end.timestamp()),
+                **{
+                    k: s[k]
+                    for k in (
+                        "daysToExpiry",
+                        "atmIv",
+                        "expectedMove",
+                        "expectedMovePct",
+                        "upper",
+                        "lower",
+                    )
+                },
+            }
+        )
+    points.sort(key=lambda p: p["expiry"])
+    return points, sorted(skipped)

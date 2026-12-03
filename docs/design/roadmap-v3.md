@@ -136,6 +136,11 @@ Shipped: `options` provider capability (Yahoo, demo), `GET /api/options/{symbol}
 expected move and put/call summary, navigator Options section (chain, IV smile) and an
 expected-move band on the chart ([options.md](../options.md)). Not done: strategy builder.
 
+Follow-up done: the **Options Expected Move** indicator (`expected-move-cone`, `OEM`), TradingView's options-implied
+one-sigma cone right of the last bar with one point per listed expiry. It adds `GET /api/options/{symbol}/term`
+(ATM IV per expiry), the `usesOptions` host data channel for indicators and the time-anchored `cone` output
+([indicators.md](../indicators.md) §11). The flat expected-move lines above are unchanged.
+
 ---
 
 ## Tier C: Data independence and order flow (carried over)

@@ -586,6 +586,7 @@ class ProviderSwitcher:
         await stack.maintenance.stop()
         # Queued refreshes are dropped; a running one finishes on its own thread.
         stack.refresher.shutdown(wait=False, cancel_futures=True)
+        stack.market_service.close()
 
     def _count_screen_alerts(self, fired: int) -> None:
         metrics = getattr(self._app.state, "metrics", None)

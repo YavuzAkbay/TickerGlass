@@ -356,13 +356,39 @@ export interface VolumeProfileDef<
   pocColor: string;
 }
 
+/**
+ * Time-anchored cone right of the last bar (Options Expected Move): an upper
+ * and a lower curve through points at future times, filled towards the price
+ * the cone starts from. Written with `StepContext.setCone` on the last bar and
+ * replaced as a whole on every compute, so it is not part of the bar-indexed
+ * `values` (no patching, no shifting). Not autoscaled beyond the visible slots,
+ * not an alert operand and not available to user scripts.
+ */
+export interface ConeDef<
+  O extends string = string,
+  S extends InputsSchema = InputsSchema,
+> extends OutputBase<O> {
+  type: 'cone';
+  /** Colour of the upper curve, its fill and its markers. */
+  upperColor: string;
+  /** Colour of the lower curve, its fill and its markers. */
+  lowerColor: string;
+  /** CSS px, default 1. */
+  lineWidth?: number;
+  /** Dot at every point, default true. */
+  showMarkers?: FromInputs<S, boolean>;
+  /** Translucent fill between the start price and each curve, default true. */
+  showFill?: FromInputs<S, boolean>;
+}
+
 export type OutputDef<O extends string = string, S extends InputsSchema = InputsSchema> =
   | PlotDef<O, S>
   | HLineDef<O, S>
   | FillDef<O>
   | BgColorDef<O, S>
   | ShapeDef<O, S>
-  | VolumeProfileDef<O, S>;
+  | VolumeProfileDef<O, S>
+  | ConeDef<O, S>;
 
 export type OutputType = OutputDef['type'];
 
@@ -456,13 +482,26 @@ export interface ResolvedVolumeProfile {
   colors: string[];
 }
 
+export interface ResolvedCone {
+  type: 'cone';
+  id: string;
+  title: string;
+  visible: boolean;
+  /** Upper, lower. */
+  colors: string[];
+  lineWidth: number;
+  showMarkers: boolean;
+  showFill: boolean;
+}
+
 export type ResolvedOutput =
   | ResolvedPlot
   | ResolvedHLine
   | ResolvedFill
   | ResolvedBgColor
   | ResolvedShape
-  | ResolvedVolumeProfile;
+  | ResolvedVolumeProfile
+  | ResolvedCone;
 
 /** User style override for one output (Style tab, "Save as default"). Fields
  * that do not apply to the output type are ignored. */
@@ -470,7 +509,7 @@ export interface OutputStyleOverride {
   visible?: boolean;
   /** Plots only: users may switch e.g. line -> histogram. */
   kind?: PlotKind;
-  /** Plots, fills, bgcolor, shapes: full palette. Volume profiles: VOLUME_PROFILE_COLOR_KEYS order. */
+  /** Plots, fills, bgcolor, shapes: full palette. Volume profiles: VOLUME_PROFILE_COLOR_KEYS order. Cones: upper, lower. */
   colors?: string[];
   /** HLines only. */
   color?: string;
@@ -549,6 +588,24 @@ export interface IndicatorDefinition<
    */
   usesFundamentals?: FromInputs<S, boolean>;
   /**
+   * The values read `env.options` (the listed-expiry implied volatility term
+   * structure of the chart symbol). Only such instances receive it, and only
+   * they recompute when it changes; until the host provides it the instance
+   * is 'waiting'. Omit for false.
+   */
+  usesOptions?: FromInputs<S, boolean>;
+  /**
+   * Days ahead the instance needs expiries for (the host fetches the largest
+   * over its instances). Only for definitions that declare `usesOptions`;
+   * default 30.
+   */
+  optionsHorizonDays?: FromInputs<S, number>;
+  /**
+   * Legend inputs as "(a, b, c)" (comma separated in parentheses) instead of
+   * space separated. Omit for the plain form.
+   */
+  titleInParens?: true;
+  /**
    * Called once per full computation. Create every stateful primitive here
    * through `ctx.ta`; never keep mutable state in closure variables (it would
    * not be rewound when the last bar is re-run). Returns the per-bar step.
@@ -587,6 +644,12 @@ export interface BarsEnv {
    * instance waits) or a host without them.
    */
   fundamentals?: FundamentalsData;
+  /**
+   * Implied volatility term structure of the symbol's listed options, only for
+   * definitions that declare `usesOptions`. Absent = not loaded yet (the
+   * instance waits) or a host without it.
+   */
+  options?: OptionsTermData;
 }
 
 /** Event times by kind (unix seconds, sorted ascending). */
@@ -632,6 +695,35 @@ export interface FundamentalsData {
    * filed, so per-share series are put on the bars' basis with these.
    */
   readonly splits?: readonly SplitData[];
+}
+
+/** One listed expiry of the options term structure. */
+export interface OptionsTermPoint {
+  /** Expiry time, unix seconds. */
+  readonly t: number;
+  /** Calendar days from the data's `asOf` to the expiry (may be below 1 on expiry day). */
+  readonly days: number;
+  /** At-the-money implied volatility as a fraction (0.25 is 25%). */
+  readonly iv: number;
+}
+
+/**
+ * At-the-money implied volatility per listed expiry of the chart symbol (see
+ * `usesOptions`), soonest first.
+ */
+export interface OptionsTermData {
+  /** When the data was computed, unix seconds. */
+  readonly asOf: number;
+  /** Underlying price the volatilities were read at. */
+  readonly spot: number;
+  /** Horizon the host loaded the expiries for, in days. */
+  readonly horizonDays: number;
+  readonly expiries: readonly OptionsTermPoint[];
+  /**
+   * Listed expiries within the horizon left out of `expiries` for want of a usable implied
+   * volatility (or a failed fetch); omitted: none. Tells "no usable volatility" from "nothing listed".
+   */
+  readonly skipped?: number;
 }
 
 /** One stock split: `ratio` new shares per old share (8 for 8:1, 0.5 for 1:2). */
@@ -693,6 +785,33 @@ export interface StepContext<S extends InputsSchema = InputsSchema, O extends st
   setAt(id: O, j: number, value: number, color?: number): void;
   /** True while stepping the last bar of the series (i === length - 1). */
   readonly isLast: boolean;
+  /**
+   * Set a `cone` output: `spot` is the price the cone starts from at the last
+   * bar, `points` its future points (any order, non-finite ones dropped).
+   * Honoured only while stepping the last bar (`isLast`), ignored otherwise.
+   */
+  setCone(id: O, cone: ConeInput): void;
+}
+
+/** Argument of `StepContext.setCone`. */
+export interface ConeInput {
+  spot: number;
+  points: readonly ConePoint[];
+}
+
+/** One cone point: unix seconds and the two curve prices. */
+export interface ConePoint {
+  t: number;
+  upper: number;
+  lower: number;
+}
+
+/** A cone as stored in a result: sorted by time, parallel arrays. */
+export interface ConeResult {
+  spot: number;
+  t: Float64Array;
+  upper: Float64Array;
+  lower: Float64Array;
 }
 
 // ---------------------------------------------------------- ta primitives
@@ -805,8 +924,8 @@ export type InstanceStatus =
   | { state: 'ok' }
   /** Waiting for timeframe bars (MTF) or an external symbol's aligned bars (`symbol`) from the host. */
   | { state: 'waiting'; timeframe: string; symbol?: string }
-  /** Waiting for the chart symbol's financial statements from the host. */
-  | { state: 'waiting'; data: 'fundamentals' }
+  /** Waiting for the chart symbol's financial statements or options data from the host. */
+  | { state: 'waiting'; data: 'fundamentals' | 'options' }
   | { state: 'error'; message: string };
 
 /**
@@ -820,6 +939,11 @@ export interface IndicatorResult {
   values: Record<string, Float64Array>;
   /** Palette index per bar for outputs whose colour is a palette (incl. fills). */
   colors: Record<string, Uint8Array>;
+  /**
+   * Cone outputs by id, replaced as a whole by every compute (not bar-indexed).
+   * Present (maybe empty) for definitions with a cone output, absent otherwise.
+   */
+  cones?: Record<string, ConeResult>;
   status: InstanceStatus;
 }
 

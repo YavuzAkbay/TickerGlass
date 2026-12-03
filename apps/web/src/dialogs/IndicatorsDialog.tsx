@@ -614,6 +614,7 @@ function DetailPane({ def, fav, onAdd, onToggleFavorite }: DetailProps) {
               {def.usesFundamentals ? (
                 <span className="ind-detail-chip">Quarterly / annual data</span>
               ) : null}
+              {def.usesOptions ? <span className="ind-detail-chip">Options data</span> : null}
             </div>
             <p className="ind-detail-desc">{def.description ?? 'No description yet.'}</p>
             {isUserScriptType(def.id) ? (

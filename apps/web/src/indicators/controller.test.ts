@@ -24,11 +24,13 @@ import {
   type FundamentalsData,
   type InputValueMap,
 } from '@tickerglass/indicators';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHistory } from '../commands/history';
 import { addIndicator, removeIndicators } from './actions';
 import {
   IndicatorController,
+  OPTIONS_REFRESH_MS,
+  OPTIONS_RETRY_MS,
   type ChartHost,
   type ControllerOptions,
   type WorkerPort,
@@ -42,6 +44,7 @@ import { WorkerCore } from './workerCore';
 import { MAX_SCRIPT_INSTANCES_PER_CHART, SCRIPT_INSTANCE_CAP_MESSAGE } from './sandbox/limits';
 import { useScriptsStore } from '../scripts/store';
 import type { EventsResponse } from '../events/api';
+import { NoListedOptionsError, OptionsUnavailableError, type LoadedOptionsTerm } from './options';
 
 // A whole-indicator timeframe test definition (Pivot Points style).
 if (!getIndicator('test_tf_close'))
@@ -91,6 +94,7 @@ interface FakeStudy {
   revision: number;
   length: number;
   values: Record<string, number[]>;
+  cones: StudyData['cones'];
   sets: number;
   patches: StudyDataPatch[];
 }
@@ -180,6 +184,7 @@ class FakeChart implements ChartHost {
       revision: -1,
       length: 0,
       values: {},
+      cones: undefined,
       sets: 0,
       patches: [],
     });
@@ -211,6 +216,7 @@ class FakeChart implements ChartHost {
     s.sets++;
     s.revision = data.revision;
     s.length = data.length;
+    s.cones = data.cones;
     s.values = Object.fromEntries(
       Object.entries(data.values).map(([k, v]) => [k, Array.from(v.subarray(0, data.length))]),
     );
@@ -220,6 +226,7 @@ class FakeChart implements ChartHost {
     if (patch.revision !== s.revision || patch.from > s.length) return;
     s.patches.push(patch);
     s.length = patch.length;
+    if (patch.cones) s.cones = patch.cones;
     for (const [k, v] of Object.entries(patch.values)) {
       const arr = (s.values[k] ??= []);
       arr.length = patch.from;
@@ -315,6 +322,8 @@ function setup(
     dataEpoch?: () => number;
     loadEvents?: ControllerOptions['loadEvents'];
     loadFundamentals?: ControllerOptions['loadFundamentals'];
+    loadOptions?: ControllerOptions['loadOptions'];
+    replay?: () => boolean;
   } = {},
 ) {
   const chart = new FakeChart();
@@ -334,6 +343,8 @@ function setup(
     ...(opts.dataEpoch ? { dataEpoch: opts.dataEpoch } : {}),
     ...(opts.loadEvents ? { loadEvents: opts.loadEvents } : {}),
     ...(opts.loadFundamentals ? { loadFundamentals: opts.loadFundamentals } : {}),
+    ...(opts.loadOptions ? { loadOptions: opts.loadOptions } : {}),
+    ...(opts.replay ? { replay: opts.replay } : {}),
   });
   const frame = () => frames.splice(0).forEach((f) => f());
   return { chart, log, ctl, frame, onError };
@@ -509,6 +520,7 @@ describe('IndicatorController', () => {
         timeframeSeconds: { '1W': 7 * DAY },
         events: null,
         fundamentals: null,
+        options: null,
       },
     });
     const daily = makeBars(40);
@@ -712,6 +724,283 @@ describe('IndicatorController', () => {
     expect(useIndicatorRuntime.getState().status[revenue.id]).toMatchObject({
       state: 'error',
       message: /No quarterly revenue/,
+    });
+  });
+
+  describe('options data', () => {
+    const term = (partial = false, iv = 0.3): LoadedOptionsTerm => ({
+      partial,
+      data: {
+        asOf: START,
+        spot: 100,
+        horizonDays: 30,
+        expiries: [
+          { t: START + 7 * DAY, days: 7, iv },
+          { t: START + 30 * DAY, days: 30, iv: iv - 0.05 },
+        ],
+      },
+    });
+    const bars = makeBars(10);
+    const status = (id: string) => useIndicatorRuntime.getState().status[id];
+    const flush = () => vi.advanceTimersByTimeAsync(0);
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('loads once an indicator needs it, draws the cone and patches it with live ticks', async () => {
+      const loadOptions = vi.fn((_s: string, _h: number) => Promise.resolve(term()));
+      const { chart, log, ctl, frame } = setup({ loadOptions });
+      const sma = inst('sma', { length: 5 });
+      ctl.sync([sma]);
+      chart.load(bars);
+      await flush();
+      // Only options indicators need the term structure.
+      expect(loadOptions).not.toHaveBeenCalled();
+
+      const oem = inst('expected-move-cone');
+      ctl.sync([sma, oem]);
+      await flush();
+      expect(loadOptions.mock.calls).toEqual([['AAPL', 30]]);
+      expect(log.filter((m) => m.type === 'context').at(-1)).toMatchObject({
+        context: { options: { asOf: START, expiries: [{ days: 7, iv: 0.3 }, { days: 30 }] } },
+      });
+      expect(status(oem.id)).toEqual({ state: 'ok' });
+      const study = chart.studies.get(oem.id)!;
+      const last = bars.close[9]!;
+      expect(study.cones!['cone']!.spot).toBe(last);
+      expect(Array.from(study.cones!['cone']!.t)).toEqual([START + 7 * DAY, START + 30 * DAY]);
+      expect(study.cones!['cone']!.upper[0]).toBeCloseTo(last * (1 + 0.3 * Math.sqrt(7 / 365)), 9);
+
+      // A live tick patches the cone along with the (empty) values.
+      chart.tick({ ...makeBar(9), close: last + 4 });
+      frame();
+      await flush();
+      expect(study.patches.at(-1)!.cones!['cone']!.spot).toBe(last + 4);
+    });
+
+    it('asks for the largest horizon and refetches only when it grows or the symbol changes', async () => {
+      const loadOptions = vi.fn((_s: string, _h: number) => Promise.resolve(term()));
+      const { chart, ctl } = setup({ loadOptions });
+      const month = inst('expected-move-cone');
+      ctl.sync([month]);
+      chart.load(bars);
+      await flush();
+      const quarter = inst('expected-move-cone', { horizon: '3m' });
+      ctl.sync([month, quarter]);
+      await flush();
+      expect(loadOptions.mock.calls).toEqual([
+        ['AAPL', 30],
+        ['AAPL', 90],
+      ]);
+      // A smaller need keeps what is loaded.
+      ctl.sync([month]);
+      await flush();
+      expect(loadOptions).toHaveBeenCalledTimes(2);
+      chart.symbol = 'MSFT';
+      chart.load(bars);
+      await flush();
+      expect(loadOptions.mock.calls.at(-1)).toEqual(['MSFT', 30]);
+    });
+
+    it('refreshes every 5 minutes and retries a partial answer once after 5 seconds', async () => {
+      const loadOptions = vi
+        .fn<(s: string, h: number) => Promise<LoadedOptionsTerm>>()
+        .mockResolvedValueOnce(term(true))
+        .mockResolvedValue(term(true, 0.31));
+      const { chart, ctl } = setup({ loadOptions });
+      const oem = inst('expected-move-cone');
+      ctl.sync([oem]);
+      chart.load(bars);
+      await flush();
+      // Partial: usable at once.
+      expect(status(oem.id)).toEqual({ state: 'ok' });
+      expect(loadOptions).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(OPTIONS_RETRY_MS);
+      expect(loadOptions).toHaveBeenCalledTimes(2);
+      expect(chart.studies.get(oem.id)!.cones!['cone']!.upper[0]).toBeGreaterThan(0);
+      // Still partial: no second retry, only the regular refresh...
+      await vi.advanceTimersByTimeAsync(OPTIONS_RETRY_MS * 3);
+      expect(loadOptions).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(OPTIONS_REFRESH_MS - OPTIONS_RETRY_MS * 3);
+      expect(loadOptions).toHaveBeenCalledTimes(3);
+      // ...whose own partial answer gets its one retry.
+      await vi.advanceTimersByTimeAsync(OPTIONS_RETRY_MS);
+      expect(loadOptions).toHaveBeenCalledTimes(4);
+      ctl.destroy();
+      await vi.advanceTimersByTimeAsync(OPTIONS_REFRESH_MS * 2);
+      expect(loadOptions).toHaveBeenCalledTimes(4);
+    });
+
+    it('keeps the data when a refresh fails', async () => {
+      const loadOptions = vi
+        .fn<(s: string, h: number) => Promise<LoadedOptionsTerm>>()
+        .mockResolvedValueOnce(term())
+        .mockRejectedValueOnce(new Error('provider down'))
+        .mockResolvedValue(term());
+      const { chart, ctl } = setup({ loadOptions });
+      const oem = inst('expected-move-cone');
+      ctl.sync([oem]);
+      chart.load(bars);
+      await flush();
+      await vi.advanceTimersByTimeAsync(OPTIONS_REFRESH_MS);
+      expect(loadOptions).toHaveBeenCalledTimes(2);
+      expect(status(oem.id)).toEqual({ state: 'ok' });
+      await vi.advanceTimersByTimeAsync(OPTIONS_REFRESH_MS);
+      expect(loadOptions).toHaveBeenCalledTimes(3);
+    });
+
+    it('shows why options are missing instead of loading forever, and retries on the next reset', async () => {
+      const loadOptions = vi
+        .fn<(s: string, h: number) => Promise<LoadedOptionsTerm>>()
+        .mockRejectedValueOnce(new OptionsUnavailableError('Yahoo'))
+        .mockRejectedValueOnce(new NoListedOptionsError())
+        .mockRejectedValueOnce(new Error('503 down'))
+        .mockResolvedValue(term());
+      const { chart, ctl } = setup({ loadOptions });
+      const oem = inst('expected-move-cone');
+      ctl.sync([oem]);
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toEqual({
+        state: 'error',
+        message: 'Options data is not available from Yahoo',
+      });
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toEqual({ state: 'error', message: 'No listed options' });
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toEqual({
+        state: 'error',
+        message: 'Could not load options data: 503 down',
+      });
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toEqual({ state: 'ok' });
+      // No timers while failing: nothing else was requested.
+      expect(loadOptions).toHaveBeenCalledTimes(4);
+    });
+
+    it('reports imported and expression symbols and replay without fetching', async () => {
+      const loadOptions = vi.fn((_s: string, _h: number) => Promise.resolve(term()));
+      let replaying = false;
+      const { chart, ctl } = setup({ loadOptions, replay: () => replaying });
+      const oem = inst('expected-move-cone');
+      chart.symbol = 'LOCAL:ACME';
+      ctl.sync([oem]);
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toMatchObject({ state: 'error', message: /LOCAL/ });
+      chart.symbol = 'AAPL/MSFT';
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toMatchObject({ state: 'error', message: /expressions/ });
+      expect(loadOptions).not.toHaveBeenCalled();
+
+      chart.symbol = 'AAPL';
+      replaying = true;
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toEqual({
+        state: 'error',
+        message: 'Options data is not available in replay',
+      });
+      expect(loadOptions).not.toHaveBeenCalled();
+      // Replay stops: the next reset fetches.
+      replaying = false;
+      chart.load(bars);
+      await flush();
+      expect(loadOptions.mock.calls).toEqual([['AAPL', 30]]);
+      expect(status(oem.id)).toEqual({ state: 'ok' });
+    });
+
+    it('does not load for instances that are not shown, and loads when one is shown again', async () => {
+      const loadOptions = vi.fn((_s: string, _h: number) => Promise.resolve(term()));
+      const { chart, ctl } = setup({ loadOptions });
+      const off = inst('expected-move-cone', {}, { visible: false });
+      ctl.sync([off]);
+      chart.load(bars);
+      await flush();
+      expect(loadOptions).not.toHaveBeenCalled();
+      // Shown: fetched.
+      ctl.sync([{ ...off, visible: true }]);
+      await flush();
+      expect(loadOptions.mock.calls).toEqual([['AAPL', 30]]);
+      // Hidden again (also by the global hide button): the data is dropped, no timer is left.
+      ctl.sync([off]);
+      await vi.advanceTimersByTimeAsync(OPTIONS_REFRESH_MS * 2);
+      expect(loadOptions).toHaveBeenCalledTimes(1);
+      ctl.sync([{ ...off, visible: true }]);
+      await flush();
+      expect(loadOptions).toHaveBeenCalledTimes(2);
+      ctl.setHidden(true);
+      await vi.advanceTimersByTimeAsync(OPTIONS_REFRESH_MS * 2);
+      expect(loadOptions).toHaveBeenCalledTimes(2);
+      ctl.setHidden(false);
+      await flush();
+      expect(loadOptions).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not load while the interval hides the instance, and loads when it is shown again', async () => {
+      const loadOptions = vi.fn((_s: string, _h: number) => Promise.resolve(term()));
+      const { chart, ctl } = setup({ loadOptions });
+      const oem = inst('expected-move-cone', {}, { visibility: daysOnly() });
+      chart.interval = '1h';
+      ctl.sync([oem]);
+      chart.load(makeBars(10, 3600));
+      await flush();
+      expect(loadOptions).not.toHaveBeenCalled();
+      chart.interval = '1D';
+      chart.load(bars);
+      await flush();
+      expect(loadOptions.mock.calls).toEqual([['AAPL', 30]]);
+    });
+
+    it('sends the dropped options with the bars of a reset, not before them', async () => {
+      const { chart, log, ctl } = setup({
+        loadOptions: vi.fn((_s: string, _h: number) => Promise.resolve(term())),
+      });
+      const oem = inst('expected-move-cone');
+      ctl.sync([oem]);
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toEqual({ state: 'ok' });
+      const from = log.length;
+      chart.symbol = 'LOCAL:ACME';
+      chart.load(bars);
+      await flush();
+      const sent = log.slice(from);
+      const barsAt = sent.findIndex((m) => m.type === 'bars');
+      expect(barsAt).toBeGreaterThanOrEqual(0);
+      // No context message ahead of the bars; the bars carry it.
+      expect(sent.slice(0, barsAt).filter((m) => m.type === 'context')).toEqual([]);
+      expect(sent[barsAt]).toMatchObject({ context: { options: null } });
+      expect(status(oem.id)).toMatchObject({ state: 'error', message: /LOCAL/ });
+    });
+
+    it('waits without an options loader and clears the data when the last user is removed', async () => {
+      const loadOptions = vi.fn((_s: string, _h: number) => Promise.resolve(term()));
+      const none = setup();
+      const oem = inst('expected-move-cone');
+      none.ctl.sync([oem]);
+      none.chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toEqual({ state: 'waiting', data: 'options' });
+      none.ctl.destroy();
+
+      const { chart, log, ctl } = setup({ loadOptions });
+      const mine = inst('expected-move-cone');
+      ctl.sync([mine]);
+      chart.load(bars);
+      await flush();
+      ctl.sync([]);
+      await flush();
+      expect(log.filter((m) => m.type === 'context').at(-1)).toMatchObject({
+        context: { options: null },
+      });
+      // No timer is left to refetch for nobody.
+      await vi.advanceTimersByTimeAsync(OPTIONS_REFRESH_MS * 2);
+      expect(loadOptions).toHaveBeenCalledTimes(1);
     });
   });
 

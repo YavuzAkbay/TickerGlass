@@ -140,5 +140,8 @@ export function snapshot(r: IndicatorResult): Record<string, number[]> {
   for (const [k, v] of Object.entries(r.values)) out[k] = Array.from(v.subarray(0, r.length));
   for (const [k, c] of Object.entries(r.colors))
     out[`${k}.color`] = Array.from(c.subarray(0, r.length));
+  // Cones are not bar-indexed: spot first, then time/upper/lower per point.
+  for (const [k, c] of Object.entries(r.cones ?? {}))
+    out[`${k}.cone`] = [c.spot, ...Array.from(c.t), ...Array.from(c.upper), ...Array.from(c.lower)];
   return out;
 }

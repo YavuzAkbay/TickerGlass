@@ -1,8 +1,10 @@
+import contextvars
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
-from concurrent.futures import Executor
+from concurrent.futures import FIRST_COMPLETED, Executor, Future, ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -16,16 +18,25 @@ from ..providers.base import (
     ProviderError,
     ProviderUnsupported,
     QuoteList,
+    RateLimited,
+    SymbolNotFound,
+    UpstreamUnavailable,
 )
 from ..settings import Settings
 from .bars import SessionLookup
 from .cache import BatchResult, SmartCache
 from .local import LocalStore
-from .options import summarize
+from .options import select_expiries, summarize, term_structure
 from .sessions import METADATA_MAX_AGE, TradingHours
 from .stats import CacheStats
 
 log = logging.getLogger(__name__)
+
+#: Chains of a term structure fetched at once, and the time the whole fan-out may take.
+TERM_WORKERS = 3
+TERM_DEADLINE_S = 10.0
+#: Threads of the pool shared by every term structure request (each uses at most TERM_WORKERS).
+TERM_POOL_SIZE = 6
 
 Row = dict[str, Any]
 
@@ -167,6 +178,25 @@ class MarketService:
         self._fundamentals: SmartCache[str, Row] = cache(
             "fundamentals", s.fundamentals_ttl_s, self._fundamentals_ttl_for
         )
+        self._term_lock = threading.Lock()
+        self._term_executor: ThreadPoolExecutor | None = None
+
+    def _term_pool(self) -> ThreadPoolExecutor:
+        """The bounded pool term structure fetches share, created on first use."""
+        with self._term_lock:
+            if self._term_executor is None:
+                self._term_executor = ThreadPoolExecutor(
+                    max_workers=TERM_POOL_SIZE, thread_name_prefix="options-term"
+                )
+            return self._term_executor
+
+    def close(self) -> None:
+        """Retire the service: queued term fetches are dropped, a running one finishes on its
+        own thread. A later term request starts a fresh pool."""
+        with self._term_lock:
+            pool, self._term_executor = self._term_executor, None
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
 
     def clear_caches(self) -> int:
         """Drop every in-memory entry (quotes, extended hours, events, news,
@@ -306,6 +336,109 @@ class MarketService:
             return {**chain, "summary": summarize(chain, datetime.now(UTC))}
 
         return self._options.get(f"{sym}|{expiry or ''}", load)
+
+    def options_term(
+        self,
+        symbol: str,
+        horizon_days: float,
+        max_points: int = 12,
+        *,
+        now: datetime | None = None,
+    ) -> Row:
+        """Expected-move term structure: the ATM-IV move of up to `max_points` expiries within
+        `horizon_days` (the nearest one at least). One call lists the expiries and brings the
+        nearest chain; the others come through `options()`, so they share its per-expiry cache.
+        An expiry that cannot be fetched lands in `failed` (`partial`); no more are requested
+        after the upstream refused one. Raises the first error when no chain could be had."""
+        now = now or datetime.now(UTC)
+        first = self.options(symbol, None)
+        chosen = select_expiries(first.get("expiries") or [], now, horizon_days, max_points)
+        if not chosen:
+            raise SymbolNotFound(symbol.upper())
+        chains: dict[str, Row] = {}
+        if first.get("expiry") in chosen:
+            chains[first["expiry"]] = first
+        todo = deque(e for e in chosen if e not in chains)
+        failed: list[dict[str, str]] = []
+        errors: list[ProviderError] = []
+        if todo:
+            pool = self._term_pool()
+            pending: dict[Future[Row], str] = {}
+            deadline = time.monotonic() + TERM_DEADLINE_S
+            refused = False
+            try:
+                while True:
+                    while (
+                        todo
+                        and not refused
+                        and len(pending) < TERM_WORKERS
+                        and time.monotonic() < deadline
+                    ):
+                        exp = todo.popleft()
+                        ctx = contextvars.copy_context()
+                        try:
+                            fut = pool.submit(ctx.run, self.options, symbol, exp)
+                        except RuntimeError:  # the service was retired meanwhile
+                            pool = self._term_pool()
+                            fut = pool.submit(ctx.run, self.options, symbol, exp)
+                        pending[fut] = exp
+                    if not pending:
+                        break
+                    done, _ = wait(
+                        pending,
+                        timeout=max(deadline - time.monotonic(), 0),
+                        return_when=FIRST_COMPLETED,
+                    )
+                    if not done:
+                        break
+                    for fut in done:
+                        exp = pending.pop(fut)
+                        try:
+                            chain = fut.result()
+                        except ProviderError as exc:
+                            log.warning("options term %s %s: %s", symbol, exp, exc)
+                            errors.append(exc)
+                            # Rate limits and an open outage breaker both mean: ask no more.
+                            stop = isinstance(exc, (RateLimited, UpstreamUnavailable))
+                            refused = refused or stop
+                            failed.append(
+                                {
+                                    "expiry": exp,
+                                    "reason": "rate limited"
+                                    if isinstance(exc, RateLimited)
+                                    else "upstream error",
+                                }
+                            )
+                            continue
+                        if chain.get("expiry") != exp:
+                            # The upstream fell back to another expiry: it is no longer listed.
+                            failed.append({"expiry": exp, "reason": "expiry no longer listed"})
+                            continue
+                        chains[exp] = chain
+            finally:
+                # Queued fetches are dropped; a running one finishes on its pool thread.
+                for fut in pending:
+                    fut.cancel()
+            left = "not fetched after a refusal" if refused else "timed out"
+            failed += [{"expiry": e, "reason": left} for e in [*pending.values(), *todo]]
+        if not chains:
+            if errors:
+                raise errors[0]
+            if failed:
+                raise UpstreamUnavailable("options term structure unavailable")
+            raise UpstreamUnavailable("options term structure timed out")
+        points, skipped = term_structure(list(chains.values()), now)
+        failed.sort(key=lambda f: f["expiry"])
+        return {
+            "symbol": first.get("symbol") or symbol.upper(),
+            "spot": first.get("spot"),
+            "asOf": int(now.timestamp()),
+            "horizonDays": horizon_days,
+            "partial": bool(failed),
+            "expiries": points,
+            "failed": failed,
+            "skipped": skipped,
+        }
 
     def news(self, symbol: str, limit: int) -> list[Row]:
         """Newest `limit` items. One fetch of at least `news_fetch_limit` items per symbol

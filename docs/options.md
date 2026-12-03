@@ -36,4 +36,39 @@ for two minutes (`OPTIONS_TTL_S`), and one chain costs two upstream requests: th
 listed): `{symbol, currency, spot, expiries, expiry, calls, puts, summary}`. `iv` is a fraction (`0.25` is
 25 %). Capabilities list `options` as a boolean.
 
+### Expected-move term structure
+
+`GET /api/options/{symbol}/term?horizonDays=30&maxPoints=12` returns the expected move of every expiry within
+`horizonDays` (1 to 400, default 30; the nearest expiry is always included, even beyond the horizon) for the
+"Options Expected Move" cone. `maxPoints` (3 to 24, default 12) caps the expiries: past it the four nearest and the
+last are kept and the rest are spread evenly over the days between them.
+
+```json
+{
+  "symbol": "AAPL", "spot": 101.0, "asOf": 1796158800, "horizonDays": 30, "partial": false,
+  "expiries": [
+    {"expiry": "2026-12-08", "t": 1796763600, "daysToExpiry": 7.0, "atmIv": 0.32,
+     "expectedMove": 2.1, "expectedMovePct": 2.08, "upper": 103.1, "lower": 98.9}
+  ],
+  "failed": [{"expiry": "2026-12-15", "reason": "rate limited"}],
+  "skipped": ["2026-12-22"]
+}
+```
+
+`t` is the expiry instant (21:00 UTC) in unix seconds and `asOf` the time of the computation; each point uses the
+same math as the chain `summary`. `skipped` lists expiries whose chain had no usable ATM IV; `failed` those that
+could not be fetched, with `partial: true` (the response then carries `max-age=0` instead of 60 s, so a retry is
+not served from the browser cache). A refusal by the upstream budget stops further requests and puts the rest in
+`failed`, as does an open outage breaker (`UpstreamUnavailable`); a chain answered for another expiry than asked
+(no longer listed) is dropped into `failed` with that reason. When no chain at all can be had the first error is
+returned (429 with `Retry-After`, 404, 501 as for the chain), 404 when the symbol lists no future expiry, 503 when
+the 10 s deadline ran out first. Fetching is capped at 3 concurrent requests per call (on one bounded pool of 6
+threads shared by all calls) and about 10 s; nothing new is requested after the deadline.
+
+The aggregate is not cached; every expiry is read through the per-expiry chain cache (`OPTIONS_TTL_S`), so a
+repeated call or a later `/api/options/{symbol}?expiry=` for one of them costs nothing. A cold call costs about
+two guard units per expiry (up to 2 x 12 = 24 plus the first call), at the caller's priority, so a `visible`
+request can be refused near the end of the burst and answer `partial`. Follow-up idea: let the provider take
+the already known expiry list (`known_expiries`) so a chain fetch skips the listing request and costs half.
+
 Not built yet: a saved options strategy builder with payoff diagrams (TradingView limits these to 3 to 25).

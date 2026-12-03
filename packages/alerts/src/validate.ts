@@ -14,6 +14,7 @@ import {
   resolveInputs,
   usesEvents,
   usesFundamentals,
+  usesOptions,
   type IndicatorRegistry,
   type InputValueMap,
 } from '@tickerglass/indicators';
@@ -592,6 +593,14 @@ function checkRegistry(
           `${inst.path}.inputs`,
           'unsupported_indicator',
           `${def.name} needs financial statements, which alerts do not have`,
+        );
+        defsOk = false;
+      }
+      if (usesOptions(def, resolved)) {
+        c.err(
+          `${inst.path}.inputs`,
+          'unsupported_indicator',
+          `${def.name} needs options data, which alerts do not have`,
         );
         defsOk = false;
       }

@@ -263,6 +263,12 @@ describe('manifests', () => {
     expect(m.outputs[0]!.title).toBe('MA');
   });
 
+  it('rejects cone outputs (scripts cannot draw from host options data)', () => {
+    const m = JSON.parse(JSON.stringify(toManifest(userDef() as never)));
+    m.outputs = [{ type: 'cone', id: 'c', title: 'C', upperColor: '#00f', lowerColor: '#f00' }];
+    expect(() => parseManifest(m)).toThrow(/outputs\[0\]\.type/);
+  });
+
   it('rejects __proto__, unknown keys and setup', () => {
     const m = JSON.parse(JSON.stringify(toManifest(userDef() as never)));
     expect(() => parseManifest({ ...m, setup: 'x' })).toThrow(/unknown key "setup"/);

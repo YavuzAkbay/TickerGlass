@@ -8,6 +8,7 @@ import {
   timeframeInputValue,
   usesEvents,
   usesFundamentals,
+  usesOptions,
   waitsForTimeframeClose,
 } from './resolve';
 import type {
@@ -19,6 +20,7 @@ import type {
   IndicatorResult,
   InputValueMap,
   InstanceStatus,
+  OptionsTermData,
   PriceSource,
 } from './types';
 import { EXTERNAL_SOURCE_PREFIX } from './types';
@@ -56,11 +58,15 @@ export interface RuntimeOptions {
  * for timeframe instances' `env.intervalSeconds` (0 when missing). `events`:
  * the symbol's event times (any order; non-finite times are dropped), null to
  * clear them. `fundamentals`: the symbol's financial statements, null to clear.
+ * `options`: the symbol's implied volatility term structure, null to clear.
  */
-export interface RuntimeContext extends Partial<Omit<BarsEnv, 'events' | 'fundamentals'>> {
+export interface RuntimeContext extends Partial<
+  Omit<BarsEnv, 'events' | 'fundamentals' | 'options'>
+> {
   timeframeSeconds?: Record<string, number>;
   events?: BarsEvents | null;
   fundamentals?: FundamentalsData | null;
+  options?: OptionsTermData | null;
 }
 
 /** Finite times, sorted ascending, frozen. */
@@ -87,6 +93,11 @@ function sameFundamentals(
   a: FundamentalsData | undefined,
   b: FundamentalsData | undefined,
 ): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Same term structure keeps the old object, so instances using it see no change. */
+function sameOptions(a: OptionsTermData | undefined, b: OptionsTermData | undefined): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -165,23 +176,29 @@ export class IndicatorRuntime {
     else if (ctx.fundamentals) {
       if (!sameFundamentals(fundamentals, ctx.fundamentals)) fundamentals = ctx.fundamentals;
     }
+    let options = this.env.options;
+    if (ctx.options === null) options = undefined;
+    else if (ctx.options) {
+      if (!sameOptions(options, ctx.options)) options = ctx.options;
+    }
     this.env = Object.freeze({
       timezone: ctx.timezone ?? this.env.timezone,
       session: ctx.session !== undefined ? ctx.session : this.env.session,
       intervalSeconds: ctx.intervalSeconds ?? this.env.intervalSeconds,
       ...(events ? { events } : {}),
       ...(fundamentals ? { fundamentals } : {}),
+      ...(options ? { options } : {}),
     });
     if (ctx.timeframeSeconds) this.tfSeconds = { ...ctx.timeframeSeconds };
   }
 
   /**
    * Give the node's instance the env for its series; true when it changed.
-   * Events and fundamentals only reach instances that use them, so other
-   * instances do not recompute when they change.
+   * Events, fundamentals and options only reach instances that use them, so
+   * other instances do not recompute when they change.
    */
   private syncEnv(node: Node): boolean {
-    const { events, fundamentals, ...base } = this.env;
+    const { events, fundamentals, options, ...base } = this.env;
     const want: BarsEnv = {
       ...base,
       ...(node.tf ? { intervalSeconds: this.tfSeconds[node.tf] ?? 0 } : {}),
@@ -189,6 +206,7 @@ export class IndicatorRuntime {
       ...(fundamentals && usesFundamentals(node.inst.def, node.spec.inputs ?? {})
         ? { fundamentals }
         : {}),
+      ...(options && usesOptions(node.inst.def, node.spec.inputs ?? {}) ? { options } : {}),
     };
     const cur = node.inst.env;
     if (
@@ -196,7 +214,8 @@ export class IndicatorRuntime {
       cur.session === want.session &&
       cur.intervalSeconds === want.intervalSeconds &&
       cur.events === want.events &&
-      cur.fundamentals === want.fundamentals
+      cur.fundamentals === want.fundamentals &&
+      cur.options === want.options
     )
       return false;
     node.inst.setEnv(Object.freeze(want));
@@ -276,6 +295,8 @@ export class IndicatorRuntime {
       return this.emptyResult(node, { state: 'waiting', timeframe: node.tf, symbol });
     if (this.waitingFundamentals(node))
       return this.emptyResult(node, { state: 'waiting', data: 'fundamentals' });
+    if (this.waitingOptions(node))
+      return this.emptyResult(node, { state: 'waiting', data: 'options' });
     return node.tf ? (node.aligned ?? this.emptyResult(node)) : node.inst.result();
   }
 
@@ -392,6 +413,21 @@ export class IndicatorRuntime {
     for (const dep of node.deps) {
       const d = this.nodes.get(dep);
       if (d && this.waitingFundamentals(d, seen)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * True while the instance (or one it reads) needs the options term
+   * structure the host has not provided yet (env.options absent).
+   */
+  private waitingOptions(node: Node, seen = new Set<string>()): boolean {
+    if (seen.has(node.spec.id)) return false;
+    seen.add(node.spec.id);
+    if (!this.env.options && usesOptions(node.inst.def, node.spec.inputs ?? {})) return true;
+    for (const dep of node.deps) {
+      const d = this.nodes.get(dep);
+      if (d && this.waitingOptions(d, seen)) return true;
     }
     return false;
   }
@@ -562,7 +598,11 @@ export class IndicatorRuntime {
       }
       node.inst.checkpointAt = checkpointAt;
       if (checkpointAt !== Infinity) forming.set(id, checkpointAt);
-      if (this.waitingSymbol(node) !== null || this.waitingFundamentals(node)) {
+      if (
+        this.waitingSymbol(node) !== null ||
+        this.waitingFundamentals(node) ||
+        this.waitingOptions(node)
+      ) {
         node.stale = true;
         if (from !== Infinity || bars !== 'none') changed.set(id, 0);
         continue;
@@ -658,6 +698,7 @@ export class IndicatorRuntime {
       length: 0,
       values,
       colors,
+      ...(node.inst.def.outputs.some((o) => o.type === 'cone') ? { cones: {} } : {}),
       status: status ?? { state: 'waiting', timeframe: node.tf },
     };
   }

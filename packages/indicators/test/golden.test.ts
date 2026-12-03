@@ -12,10 +12,21 @@ function definitionFor(name: string): AnyIndicatorDefinition {
   return def;
 }
 
+/**
+ * Built-ins without a golden case. expected-move-cone has no reference
+ * implementation: its input is the host's live options term structure (not a
+ * bar series) and its output is a time-anchored cone, not per-bar values. Its
+ * math and full-vs-incremental parity are tested in src/builtins/expected-move-cone.test.ts
+ * and test/incremental.test.ts.
+ */
+const NO_GOLDEN = new Set(['expected-move-cone']);
+
 describe('golden reference values', () => {
   it('has a golden case for every built-in', () => {
     const covered = new Set(GOLDEN_CASES.map((c) => definitionFor(c).id));
-    expect(BUILTIN_INDICATORS.map((d) => d.id).filter((id) => !covered.has(id))).toEqual([]);
+    expect(
+      BUILTIN_INDICATORS.map((d) => d.id).filter((id) => !covered.has(id) && !NO_GOLDEN.has(id)),
+    ).toEqual([]);
   });
 
   it.each(GOLDEN_CASES)('%s', (name) => {

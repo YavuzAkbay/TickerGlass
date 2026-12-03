@@ -144,6 +144,19 @@ export function usesFundamentals(def: AnyIndicatorDefinition, inputs: InputValue
   return typeof u === 'function' ? u(inputs as InputValues<InputsSchema>) : u === true;
 }
 
+/** Whether an instance with these (resolved) inputs reads `env.options` (`def.usesOptions`). */
+export function usesOptions(def: AnyIndicatorDefinition, inputs: InputValueMap): boolean {
+  const u = def.usesOptions;
+  return typeof u === 'function' ? u(inputs as InputValues<InputsSchema>) : u === true;
+}
+
+/** Days of listed expiries an instance with these (resolved) inputs needs (default 30). */
+export function optionsHorizonDays(def: AnyIndicatorDefinition, inputs: InputValueMap): number {
+  const h = def.optionsHorizonDays;
+  const v = typeof h === 'function' ? h(inputs as InputValues<InputsSchema>) : h;
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 30;
+}
+
 /**
  * Whether a timeframe instance aligns to confirmed (closed) timeframe bars:
  * the timeframe input's `waitForCloseInput` bool is true.
@@ -291,6 +304,17 @@ export function resolveOutputs(
           ...(o.bracket === undefined ? {} : { bracket: val(o.bracket) }),
           ...(o.ibBrackets === undefined ? {} : { ibBrackets: val(o.ibBrackets) }),
           colors: ov.colors ?? VOLUME_PROFILE_COLOR_KEYS.map((k) => o[k]),
+        };
+      case 'cone':
+        return {
+          type: 'cone',
+          id: o.id,
+          title: o.title,
+          visible,
+          colors: [ov.colors?.[0] ?? o.upperColor, ov.colors?.[1] ?? o.lowerColor],
+          lineWidth: ov.lineWidth ?? o.lineWidth ?? 1,
+          showMarkers: o.showMarkers === undefined ? true : val(o.showMarkers),
+          showFill: o.showFill === undefined ? true : val(o.showFill),
         };
     }
   });

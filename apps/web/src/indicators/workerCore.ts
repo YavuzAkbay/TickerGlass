@@ -174,7 +174,29 @@ export class WorkerCore {
         colors[k] = copy;
         transfer.push(copy.buffer);
       }
-      out.push({ id: ch.id, from, status: res.status, values, colors });
+      let cones: ResultChange['cones'];
+      if (res.cones) {
+        // Copies too: the runtime keeps its cone arrays until the next compute.
+        cones = {};
+        for (const [k, c] of Object.entries(res.cones)) {
+          const copy = {
+            spot: c.spot,
+            t: c.t.slice(),
+            upper: c.upper.slice(),
+            lower: c.lower.slice(),
+          };
+          cones[k] = copy;
+          transfer.push(copy.t.buffer, copy.upper.buffer, copy.lower.buffer);
+        }
+      }
+      out.push({
+        id: ch.id,
+        from,
+        status: res.status,
+        values,
+        colors,
+        ...(cones ? { cones } : {}),
+      });
     }
     if (out.length)
       this.post(

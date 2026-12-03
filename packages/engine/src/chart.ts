@@ -740,6 +740,22 @@ export class Chart implements StudyApi, DrawingApi {
     return this.panes.find((p) => p.id === 'main')?.series[0]?.baseValue(i) ?? null;
   }
 
+  /**
+   * Logical slot of `time` on the displayed series (cone studies): fractional
+   * on intraday intervals, the whole slot of the bar containing it on daily and longer ones. NaN without
+   * bars and on brick charts, whose slots have no time.
+   */
+  logicalOfTime(time: number): number {
+    const tl = this.refreshTimeline();
+    if (tl.bricks) return NaN;
+    const l = timeToLogical(tl, { time });
+    // Day and longer bars are stamped at their start: the bar containing the time (an expiry at
+    // 21:00 UTC lies in that day's bar, not the next one), within float noise of a boundary.
+    return tl.interval.unit === 'day' || tl.interval.unit === 'week' || tl.interval.unit === 'month'
+      ? Math.floor(l + 1e-9)
+      : l;
+  }
+
   /** True when `id` is a study on this chart. */
   isStudy(id: string | null | undefined): boolean {
     return !!id && this.studies.has(id);

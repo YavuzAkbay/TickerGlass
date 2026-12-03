@@ -6,6 +6,8 @@ import {
   EXTERNAL_SOURCE_PREFIX,
   PRICE_SOURCES,
   type BarsEnv,
+  type ConeInput,
+  type ConeResult,
   type ExternalColumns,
   type IndicatorResult,
   type InputValueMap,
@@ -79,6 +81,11 @@ class StepCtx implements StepContext {
     if (j === this.i) this.set(id, value, color);
     else o.writeBack(id, j, value, color);
   }
+
+  setCone(id: string, cone: ConeInput): void {
+    // Only the last bar's cone survives, so earlier bars skip the work.
+    if (this.isLast) this.owner.writeCone(id, cone);
+  }
 }
 
 /** Old content of one slot overwritten by `setAt` while stepping the last bar. */
@@ -100,9 +107,17 @@ export class IndicatorInstance {
   values: Record<string, Float64Array> = {};
   /** Palette index arrays for outputs with a palette colour (incl. fills). */
   colors: Record<string, Uint8Array> = {};
+  /**
+   * Cone outputs set while stepping the last bar. Replaced as a whole: cleared
+   * before every run of the last bar, so a full compute and any live tick
+   * sequence leave the same cones.
+   */
+  cones: Record<string, ConeResult> = {};
   length = 0;
   status: InstanceStatus = { state: 'ok' };
   inputs: InputValueMap;
+  /** The definition has a cone output: results carry `cones` (possibly empty, so hosts clear). */
+  private readonly hasCones: boolean;
   /**
    * Bar index to checkpoint the full state at while stepping (the first chart
    * bar of a forming higher-timeframe bar this instance reads), so
@@ -133,6 +148,7 @@ export class IndicatorInstance {
     inputs: InputValueMap = {},
   ) {
     this.inputs = resolveInputs(def, inputs);
+    this.hasCones = def.outputs.some((o) => o.type === 'cone');
     this.ctx = new StepCtx(this.inputs as InputValues<InputsSchema>, this);
     for (const o of def.outputs) {
       if (isValueOutput(o)) this.values[o.id] = new Float64Array(0);
@@ -171,6 +187,7 @@ export class IndicatorInstance {
     this.status = { state: 'ok' };
     this.undo.length = 0;
     this.mark = null;
+    this.cones = {};
     try {
       this.bind(bars, refs);
       this.scope = new TaScope();
@@ -269,6 +286,26 @@ export class IndicatorInstance {
     return Math.min(n - 1, this.retroChangedFrom());
   }
 
+  /** `StepContext.setCone` of the last bar: sorted finite points, replacing the output's cone. */
+  writeCone(id: string, cone: ConeInput): void {
+    const def = this.def.outputs.find((o) => o.id === id);
+    if (def?.type !== 'cone')
+      throw new Error(`${this.def.id}: setCone() on "${id}", not a cone output`);
+    const points = cone.points
+      .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.upper) && Number.isFinite(p.lower))
+      .sort((a, b) => a.t - b.t);
+    if (!Number.isFinite(cone.spot) || !points.length) {
+      delete this.cones[id];
+      return;
+    }
+    this.cones[id] = {
+      spot: cone.spot,
+      t: Float64Array.from(points, (p) => p.t),
+      upper: Float64Array.from(points, (p) => p.upper),
+      lower: Float64Array.from(points, (p) => p.lower),
+    };
+  }
+
   /** Retroactive write of bar j < i (see StepContext.setAt). */
   writeBack(id: string, j: number, value: number, color?: number): void {
     const vals = this.values[id];
@@ -326,7 +363,13 @@ export class IndicatorInstance {
   }
 
   result(): IndicatorResult {
-    return { length: this.length, values: this.values, colors: this.colors, status: this.status };
+    return {
+      length: this.length,
+      values: this.values,
+      colors: this.colors,
+      ...(this.hasCones ? { cones: this.cones } : {}),
+      status: this.status,
+    };
   }
 
   /** Put the instance in the error state: all outputs NaN. */
@@ -335,6 +378,7 @@ export class IndicatorInstance {
     this.status = { state: 'error', message };
     this.undo.length = 0;
     this.mark = null;
+    this.cones = {};
     for (const v of Object.values(this.values)) v.fill(NaN);
     for (const c of Object.values(this.colors)) c.fill(0);
   }
@@ -343,6 +387,8 @@ export class IndicatorInstance {
     this.clearBar(i);
     this.ctx.i = i;
     this.ctx.isLast = i === this.length - 1;
+    // The last bar's cone is rebuilt on every run of it (full == incremental).
+    if (this.ctx.isLast) this.cones = {};
     this.step!(this.ctx);
   }
 

@@ -1,7 +1,7 @@
 import asyncio
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +23,10 @@ from tickerglass_api.providers.base import (
     SymbolNotFound,
     UpstreamUnavailable,
 )
+from tickerglass_api.providers.demo import DemoProvider
 from tickerglass_api.providers.guard import UpstreamGuard
 from tickerglass_api.providers.yahoo import YahooProvider, _v7_to_quote
+from tickerglass_api.services import market as market_service
 from tickerglass_api.services.market import MarketService
 from tickerglass_api.settings import Settings
 
@@ -261,6 +263,201 @@ def test_options_chain_summary_and_cache(client: TestClient, fake: FakeProvider)
 def test_options_validation_and_404(client: TestClient) -> None:
     assert client.get("/api/options/NOPE").status_code == 404
     assert client.get("/api/options/AAPL", params={"expiry": "soon"}).status_code == 422
+
+
+class TermProvider(FakeProvider):
+    """Weekly expiries near today, so a term structure has several points to fetch."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        today = datetime.now(UTC).date()
+        self.dates = [(today + timedelta(days=7 * k)).isoformat() for k in range(1, 7)]
+        self.fail: dict[str, Exception] = {}
+        # Expiry asked for -> the one the upstream answers with instead.
+        self.serve: dict[str, str] = {}
+
+    def options(self, symbol: str, expiry: str | None) -> dict[str, Any]:
+        if symbol not in KNOWN:
+            raise SymbolNotFound(symbol)
+        self.options_calls.append((symbol, expiry))
+        if expiry in self.fail:
+            raise self.fail[expiry]
+        chosen = self.serve.get(expiry or "", expiry if expiry in self.dates else self.dates[0])
+        row = {"bid": 1.0, "ask": 1.2, "iv": 0.3, "volume": 10, "openInterest": 100}
+        return {
+            "symbol": symbol,
+            "spot": 100.0,
+            "expiries": self.dates,
+            "expiry": chosen,
+            "calls": [{"strike": 100.0, **row}],
+            "puts": [{"strike": 100.0, **row}],
+        }
+
+
+@pytest.fixture
+def term_fake() -> TermProvider:
+    return TermProvider()
+
+
+@pytest.fixture
+def term_client(term_fake: TermProvider, tmp_path: Path) -> Iterator[TestClient]:
+    app = create_app(provider=term_fake, database_url=f"sqlite:///{tmp_path}/t.db")
+    with TestClient(app) as c:
+        yield c
+
+
+def test_options_term_shares_the_per_expiry_cache(
+    term_client: TestClient, term_fake: TermProvider
+) -> None:
+    res = term_client.get("/api/options/aapl/term", params={"horizonDays": 30})
+    assert res.status_code == 200
+    body = res.json()
+    assert res.headers["cache-control"].endswith("max-age=60")
+    assert body["symbol"] == "AAPL" and body["spot"] == 100.0 and body["partial"] is False
+    assert body["horizonDays"] == 30 and body["failed"] == [] and body["skipped"] == []
+    assert [p["expiry"] for p in body["expiries"]] == term_fake.dates[:4]  # 7..28 days out
+    assert {"expiry", "t", "daysToExpiry", "atmIv", "expectedMove", "expectedMovePct", "upper",
+            "lower"} == set(body["expiries"][0])  # fmt: skip
+    assert body["expiries"][0]["atmIv"] == 0.3
+    # The nearest chain came with the expiry list and was not fetched again.
+    assert sorted(e or "" for _, e in term_fake.options_calls) == sorted(
+        ["", *term_fake.dates[1:4]]
+    )
+    n = len(term_fake.options_calls)
+    one = term_client.get("/api/options/AAPL", params={"expiry": term_fake.dates[2]})
+    assert one.status_code == 200 and one.json()["expiry"] == term_fake.dates[2]
+    assert len(term_fake.options_calls) == n
+
+
+def test_options_term_partial_when_one_expiry_fails(
+    term_client: TestClient, term_fake: TermProvider
+) -> None:
+    term_fake.fail[term_fake.dates[2]] = ProviderError("boom")
+    res = term_client.get("/api/options/AAPL/term", params={"horizonDays": 60, "maxPoints": 6})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["partial"] is True
+    assert body["failed"] == [{"expiry": term_fake.dates[2], "reason": "upstream error"}]
+    assert [p["expiry"] for p in body["expiries"]] == [
+        d for d in term_fake.dates if d != term_fake.dates[2]
+    ]
+    assert res.headers["cache-control"].endswith("max-age=0")
+
+
+def test_options_term_stops_after_a_refusal(
+    term_client: TestClient, term_fake: TermProvider
+) -> None:
+    term_fake.fail.update({d: RateLimited("budget", retry_after=3) for d in term_fake.dates[1:]})
+    body = term_client.get("/api/options/AAPL/term", params={"horizonDays": 60}).json()
+    assert body["partial"] is True
+    assert [p["expiry"] for p in body["expiries"]] == term_fake.dates[:1]
+    assert {f["expiry"] for f in body["failed"]} == set(term_fake.dates[1:])
+    assert len(term_fake.options_calls) <= 1 + 3  # nothing queued behind the first refusals
+
+
+@pytest.mark.parametrize(
+    ("exc", "reason"),
+    [
+        (RateLimited("budget", retry_after=3), "rate limited"),
+        (UpstreamUnavailable("breaker open"), "upstream error"),
+    ],
+)
+def test_options_term_submits_nothing_after_a_refusal_or_open_breaker(
+    term_client: TestClient,
+    term_fake: TermProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    exc: Exception,
+    reason: str,
+) -> None:
+    monkeypatch.setattr(market_service, "TERM_WORKERS", 1)  # one at a time: deterministic
+    term_fake.fail[term_fake.dates[1]] = exc
+    body = term_client.get("/api/options/AAPL/term", params={"horizonDays": 60}).json()
+    assert term_fake.options_calls == [("AAPL", None), ("AAPL", term_fake.dates[1])]
+    assert body["partial"] is True
+    assert [p["expiry"] for p in body["expiries"]] == term_fake.dates[:1]
+    by_expiry = {f["expiry"]: f["reason"] for f in body["failed"]}
+    assert by_expiry[term_fake.dates[1]] == reason
+    assert set(by_expiry) == set(term_fake.dates[1:])
+    assert {by_expiry[d] for d in term_fake.dates[2:]} == {"not fetched after a refusal"}
+
+
+def test_options_term_submits_nothing_after_the_deadline(
+    term_client: TestClient, term_fake: TermProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(market_service, "TERM_DEADLINE_S", 0.0)
+    body = term_client.get("/api/options/AAPL/term", params={"horizonDays": 60}).json()
+    assert term_fake.options_calls == [("AAPL", None)]
+    assert body["partial"] is True
+    assert [p["expiry"] for p in body["expiries"]] == term_fake.dates[:1]
+    assert {f["expiry"]: f["reason"] for f in body["failed"]} == {
+        d: "timed out" for d in term_fake.dates[1:]
+    }
+
+
+def test_options_term_deadline_with_no_chain_is_a_503(
+    term_client: TestClient, term_fake: TermProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(market_service, "TERM_DEADLINE_S", 0.0)
+    yesterday = (datetime.now(UTC).date() - timedelta(days=2)).isoformat()
+    term_fake.dates = [yesterday, *term_fake.dates]
+    res = term_client.get("/api/options/AAPL/term")
+    assert res.status_code == 503
+    assert term_fake.options_calls == [("AAPL", None)]
+
+
+def test_options_term_without_a_future_expiry_is_a_404(
+    term_client: TestClient, term_fake: TermProvider
+) -> None:
+    past = datetime.now(UTC).date() - timedelta(days=3)
+    term_fake.dates = [(past - timedelta(days=7 * k)).isoformat() for k in range(3)]
+    assert term_client.get("/api/options/AAPL/term").status_code == 404
+    assert term_fake.options_calls == [("AAPL", None)]
+
+
+def test_options_term_drops_a_chain_of_another_expiry(
+    term_client: TestClient, term_fake: TermProvider
+) -> None:
+    term_fake.serve[term_fake.dates[2]] = term_fake.dates[0]  # no longer listed upstream
+    body = term_client.get(
+        "/api/options/AAPL/term", params={"horizonDays": 60, "maxPoints": 6}
+    ).json()
+    assert body["partial"] is True
+    assert body["failed"] == [{"expiry": term_fake.dates[2], "reason": "expiry no longer listed"}]
+    expiries = [p["expiry"] for p in body["expiries"]]
+    assert expiries == [d for d in term_fake.dates if d != term_fake.dates[2]]
+
+
+def test_options_term_all_failed_raises_the_first_error(
+    term_client: TestClient, term_fake: TermProvider
+) -> None:
+    # The nearest chain (the one that comes with the expiry list) is already expired, so
+    # every chain of the term structure has to be fetched, and none can be.
+    yesterday = (datetime.now(UTC).date() - timedelta(days=2)).isoformat()
+    term_fake.dates = [yesterday, *term_fake.dates]
+    term_fake.fail = {d: RateLimited("budget", retry_after=3) for d in term_fake.dates[1:]}
+    res = term_client.get("/api/options/AAPL/term")
+    assert res.status_code == 429 and res.headers["retry-after"] == "3"
+
+
+def test_options_term_validation_and_404(term_client: TestClient) -> None:
+    assert term_client.get("/api/options/NOPE/term").status_code == 404
+    for params in ({"horizonDays": 0}, {"horizonDays": 401}, {"maxPoints": 2}, {"maxPoints": 25}):
+        assert term_client.get("/api/options/AAPL/term", params=params).status_code == 422
+    # The chain route is not shadowed.
+    assert term_client.get("/api/options/AAPL").json()["expiry"]
+
+
+def test_options_term_on_the_demo_provider(tmp_path: Path) -> None:
+    app = create_app(provider=DemoProvider(), database_url=f"sqlite:///{tmp_path}/t.db")
+    with TestClient(app) as c:
+        res = c.get("/api/options/AAPL/term", params={"horizonDays": 120, "maxPoints": 6})
+        assert res.status_code == 200
+        body = res.json()
+        assert 3 <= len(body["expiries"]) <= 6 and body["partial"] is False
+        days = [p["daysToExpiry"] for p in body["expiries"]]
+        assert days == sorted(days) and all(
+            p["lower"] < body["spot"] < p["upper"] for p in body["expiries"]
+        )
 
 
 def test_events_404(client: TestClient) -> None:

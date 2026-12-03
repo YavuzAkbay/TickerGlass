@@ -145,9 +145,9 @@ class FakeFeed implements DataFeed {
 const START = 1_700_006_400; // midnight UTC
 const charts: Chart[] = [];
 
-async function load(n = 50, older: Bar[] = []) {
+async function load(n = 50, older: Bar[] = [], bars?: Bar[]) {
   const { Chart } = await import('./chart');
-  const recent = makeBars(n, START);
+  const recent = bars ?? makeBars(n, START);
   const feed = new FakeFeed(recent, older);
   const chart = new Chart(new FakeEl() as unknown as HTMLElement, feed);
   charts.push(chart);
@@ -740,6 +740,95 @@ describe('Chart studies', () => {
       ['p2', 2],
     ]);
     expect(chart.addStudy(studySpec('rsi', { paneId: 'p2' }))).toBe('p2');
+  });
+});
+
+describe('cone studies', () => {
+  const coneSpec = (): StudySpec => ({
+    ...studySpec('oem', { paneId: 'main' }),
+    outputs: [
+      {
+        type: 'cone',
+        id: 'cone',
+        title: 'Expected move',
+        visible: true,
+        colors: ['#2962FF', '#F23645'],
+        lineWidth: 1,
+        showMarkers: true,
+        showFill: true,
+      },
+    ],
+  });
+
+  it('maps times past the last bar to the slot of the bar containing them, NaN on bricks', async () => {
+    // Weekday bars stamped at midnight UTC (Wed 2023-11-15 .. Thu 2023-11-30).
+    const weekdays = makeBars(30, START).filter((b) => {
+      const wd = Math.floor(b.time / DAY + 4) % 7; // 0 = Sunday
+      return wd !== 0 && wd !== 6;
+    });
+    const bars = weekdays.slice(0, 12);
+    const { chart, recent } = await load(0, [], bars);
+    const n = chart.store.length;
+    expect(n).toBe(12);
+    const last = recent[n - 1]!.time; // Thursday midnight
+    expect(chart.logicalOfTime(last)).toBe(n - 1);
+    // An expiry at 21:00 UTC lies in its own day's bar: Friday is the next slot (not Monday's)...
+    expect(chart.logicalOfTime(last + 1 * DAY + 21 * 3600)).toBe(n);
+    // ...the following Monday and Tuesday follow it.
+    expect(chart.logicalOfTime(last + 4 * DAY + 21 * 3600)).toBe(n + 1);
+    expect(chart.logicalOfTime(last + 5 * DAY + 21 * 3600)).toBe(n + 2);
+    // The last bar's own day is the last bar (the cone drops it: no point right of the origin).
+    expect(chart.logicalOfTime(last + 21 * 3600)).toBe(n - 1);
+    expect(chart.logicalOfTime(NaN)).toBeNaN();
+    chart.setChartStyle({ renko: { boxSizeMode: 'fixed', boxSize: 1 } });
+    chart.setChartType('renko');
+    expect(chart.logicalOfTime(last + 2 * DAY)).toBeNaN();
+  });
+
+  it('maps times to whole weekly slots', async () => {
+    const { chart, recent } = await load(50);
+    await chart.setInterval('1w');
+    const n = chart.store.length;
+    const last = recent[recent.length - 1]!.time;
+    const l = (t: number) => chart.logicalOfTime(t);
+    expect(l(last)).toBe(n - 1);
+    // Within the last bar's week: still that bar. A Friday of the next week: the next slot.
+    expect(l(last + 4 * DAY + 21 * 3600)).toBe(n - 1);
+    expect(l(last + 7 * DAY + 4 * DAY + 21 * 3600)).toBe(n);
+    expect(l(last + 14 * DAY + 21 * 3600)).toBe(n + 1);
+  });
+
+  it('stores cones with the study data and shows the last point in the legend', async () => {
+    const { chart, recent } = await load(50);
+    chart.addStudy(coneSpec());
+    const t = recent[49]!.time + 10 * DAY;
+    const cone = {
+      spot: 100,
+      t: Float64Array.of(t),
+      upper: Float64Array.of(112.5),
+      lower: Float64Array.of(88),
+    };
+    const rev = chart.seriesRevision;
+    chart.setStudyData('oem', {
+      revision: rev,
+      length: 50,
+      values: {},
+      colors: {},
+      cones: { cone },
+    });
+    expect(chart.getStudyValues('oem', 0).map((v) => v.text)).toEqual(['112.50', '88.00']);
+    // A live tick patch without cones keeps them; one with cones replaces them.
+    chart.updateStudyData('oem', { revision: rev, from: 49, length: 50, values: {}, colors: {} });
+    expect(chart.getStudyValues('oem', 49).map((v) => v.text)).toEqual(['112.50', '88.00']);
+    chart.updateStudyData('oem', {
+      revision: rev,
+      from: 49,
+      length: 50,
+      values: {},
+      colors: {},
+      cones: { cone: { ...cone, upper: Float64Array.of(120) } },
+    });
+    expect(chart.getStudyValues('oem', 49)[0]!.text).toBe('120.00');
   });
 });
 

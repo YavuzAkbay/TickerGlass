@@ -102,6 +102,25 @@ def options(
     return out
 
 
+@router.get("/options/{symbol}/term")
+def options_term(
+    response: Response,
+    market: MarketServiceDep,
+    guard: UpstreamGuardDep,
+    priority: PriorityDep,
+    symbol: SymbolParam,
+    horizon_days: Annotated[int, Query(alias="horizonDays", ge=1, le=400)] = 30,
+    max_points: Annotated[int, Query(alias="maxPoints", ge=3, le=24)] = 12,
+) -> dict[str, Any]:
+    """Expected move per expiry within `horizonDays` (at most `maxPoints` expiries, thinned
+    evenly), for the options cone. `partial` is true when some expiries could not be fetched
+    (listed in `failed`; such an answer is not cached by the client). 501 / 404 as for the chain."""
+    with guard.priority(_screen_priority(priority)):
+        out = market.options_term(symbol, horizon_days, max_points)
+    set_max_age(response, 0 if out["partial"] else OPTIONS_MAX_AGE_S)
+    return out
+
+
 @router.get("/news")
 def news_multi(
     request: Request,

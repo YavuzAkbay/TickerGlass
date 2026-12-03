@@ -78,6 +78,9 @@ export const SMA = defineIndicator({
 - `resolveOutputs(def, inputs, overrides)` produces concrete `ResolvedOutput[]` (defaults + user style
   overrides + input-derived hline values and offsets). It is structurally the engine's `StudyOutputMeta`;
   `apps/web/src/indicators/contract.ts` fails typecheck if they drift.
+- Output types: `plot`, `hline`, `fill`, `bgcolor`, `shape`, `volumeProfile` and `cone` (§11, time-anchored,
+  written with `c.setCone`, not bar-indexed). `titleInParens: true` shows the legend inputs as
+  `(a, b, c)` instead of space separated (Options Expected Move).
 
 ## 1a. Financial statement indicators (`category: 'financials'`)
 
@@ -126,7 +129,8 @@ reused context: `c.i`, OHLCV arrays, `c.src.<sourceInput>`, `c.inputs`, `c.env`,
 `intervalSeconds` (0 = unknown; timeframe instances get their timeframe's seconds), plus `events`
 (`{dividends, splits, earnings}` unix-second times, sorted) only for definitions that declare `usesEvents`
 (a bool or a function of the inputs) and `fundamentals` (quarterly/annual financial statements) only for
-definitions that declare `usesFundamentals` (see §1a); a change of either recomputes only those. Period-anchored
+definitions that declare `usesFundamentals` (see §1a) and `options` (the listed-expiry implied volatility term
+structure) only for definitions that declare `usesOptions` (see §11); a change of any recomputes only those. Period-anchored
 indicators use `calendarPeriod(time, unit, tz, session)` (`session|week|month|quarter|year|decade|century`;
 `session` = exchange calendar day, or the trading day of a session that wraps midnight, e.g. futures
 18:00-17:00; weeks, months, quarters and years of such a session also start at the session open, so a Sunday
@@ -239,6 +243,7 @@ type ResultChange = {
   status: InstanceStatus;
   values: Record<string, Float64Array>; // slices [from, length)
   colors: Record<string, Uint8Array>;
+  cones?: Record<string, ConeResult>; // whole replacement, present for instances with a cone output (§11)
 };
 type FromWorker =
   | { type: 'results'; revision: number; length: number; changes: ResultChange[]; ms?: number }
@@ -260,7 +265,7 @@ period-anchored indicators compute once with the right timezone. It sends `timef
 `add`/`setInputs` that uses a tf value and on interval change; the worker's resolver is a lookup in it (`setResolveTimeframe`), so interval maths stays on the main
 thread (engine `parseInterval`/`intervalSeconds`).
 Main thread: drop `results` whose revision is not `chart.seriesRevision`; `from === 0` -> `setStudyData`,
-otherwise `updateStudyData`. Coalesce `bar` messages per animation frame (latest wins per index). Errors from
+otherwise `updateStudyData` (`cones`, when present, go along either way and replace the study's cones). Coalesce `bar` messages per animation frame (latest wins per index). Errors from
 `add`/`setInputs` (cycle, invalid input) surface as toasts and the change is not applied in the app store.
 A timeframe request that returns no bars is dropped (the instance stays `waiting`) and retried on the next
 series reset. Studies the engine drops with a pane (`paneRemoved.studyIds`) are removed from the app store in
@@ -428,6 +433,12 @@ any study fill interior; a fill-only hit is weak (`HitTarget.fill`: no pointer c
 candle, so the main series keeps its context menu over Bollinger/Keltner/Ichimoku/Supertrend fills. Studies with
 `priceScale: 'none'` (Volume in the price pane) are drawn behind the price series, so their marks are tested
 after candles, price-scale studies and weak drawing parts (before fill interiors).
+Cone outputs (§11) are not bar-indexed: `StudyData.cones` / `StudyDataPatch.cones` hold time-anchored points
+(`{ spot, t, upper, lower }`) that `setStudyData` and a patch carrying them replace as a whole; a patch without
+them, `shift` and `truncate` leave them. They are placed with `StudyHost.logicalOfTime(t)` (the chart's
+`logicalOfTime`: session-aware slots right of the last bar, whole slots on daily and longer intervals, `NaN` on
+brick charts where nothing is drawn). Autoscale includes a visible cone's start price and its points up to the
+right edge of the pane; the legend shows the last point's upper and lower prices at every bar.
 Rules: values align to `chart.store` indices; data with a stale revision is not drawn; plot `offset` draws
 past the last bar (Ichimoku); `scaleRange` fixes the pane scale (also while the study has no current data);
 `priceScale: 'none'` draws on an own scale in the bottom 20% of the pane. Auto-scale uses visible plots and hlines, plus hidden
@@ -573,3 +584,41 @@ price stayed at each level, next to `vp-session`, which shows how much traded th
   before the first mark, which is how the indicator turns itself off on unsuitable intervals. `placement` is
   ignored; the colour slots are cells, initial balance, value area cells, unused, POC. The pure computation
   is `computeTpoProfile` (`packages/engine/src/studies/tpo-profile.ts`).
+
+## 11. Options Expected Move (`expected-move-cone`)
+
+`expected-move-cone` (shortName `OEM`, category `volatility`, overlay): the one-sigma range the listed options
+imply, as a cone right of the last bar, like TradingView's indicator of the same name. Legend:
+`OEM (Listed expirations, 1 month, 1) 769.47 706.49` (last point's upper and lower).
+
+- **Inputs**: `Mode` (`Listed expirations`), `Horizon` (`1 week`, `2 weeks`, `1 month` default, `3 months`;
+  7/14/30/90 days), `Standard deviations` (default 1, 0.1-5), `Show markers`, `Show fill`.
+- **Math**: the cone starts at the last bar's close (`spot`). For each listed expiry within the horizon (the
+  nearest alone when none is), at the expiry's time (21:00 UTC), `spot +- spot * iv * sqrt(max(days, 0.25) / 365) * sigma`
+  with the expiry's at-the-money implied volatility; the lower curve is floored at 0.
+- **Placement**: a point sits at the slot of the bar containing its time (daily and longer bars are stamped at
+  their start, so Friday's 21:00 UTC expiry is Friday's slot, not Monday's; intraday intervals place it fractionally).
+  Points on or before the last bar's slot are not drawn (the cone starts there), so an expiry on the last bar's own
+  day (same-day expiry) sits on the last bar and is not a separate point; points sharing a slot (weekly and monthly
+  charts) merge into the later one.
+- **Drawing**: monotone cubic curves (Fritsch-Carlson, no overshoot) through the origin and the points, blue
+  `#2962FF` upper and red `#F23645` lower, a translucent fill (alpha 0.15) from the start price to each curve, a dot at
+  each expiry and a dotted level from the last point to the right edge. Colours and width are in the Style tab.
+- **Host data**: the `usesOptions` definition flag (a bool or function of the inputs, like `usesFundamentals`) puts
+  `env.options` (`OptionsTermData`: `asOf`, `spot`, `horizonDays`, `expiries: { t, days, iv }[]`, optional `skipped`: listed expiries left out for want of a usable volatility) on instances that use
+  it, which are `{ state: 'waiting', data: 'options' }` until the host provides it and recompute only when it
+  changes. `optionsHorizonDays` (default 30) tells the host how far ahead to load; the controller asks for the
+  largest over its instances. Nothing listed is the instance error "No listed options"; expiries
+  listed but none with a usable implied volatility (`skipped` > 0) is "No usable implied volatility".
+- **`cone` output**: set with `c.setCone(id, { spot, points: [{ t, upper, lower }] })`, honoured only on the last bar.
+  The runtime clears the cone before every run of the last bar, so a full compute and any live tick sequence leave
+  the same one. `IndicatorResult.cones` holds the points sorted by time (empty for a cone definition with none, so
+  hosts clear them). Not available to user scripts (the manifest reader rejects the type) and not an alert operand:
+  the alerts validator rejects `usesOptions` definitions ("needs options data, which alerts do not have").
+- **Web app** (`apps/web/src/indicators/options.ts`, controller): `GET /api/options/{symbol}/term?horizonDays=` (60 s
+  client cache; failures and `partial` answers are not cached, see [options.md](options.md)) is fetched when an
+  options instance is added, the symbol changes or a larger horizon is needed, and again every 5 minutes while the
+  page is visible. A `partial` answer (some expiries failed) is used at once and asked for once more after 5 seconds.
+  Instances show an error instead of waiting forever for: a provider without the `options` capability (also its 501) "Options data is not available from <provider>", a 404 "No listed options", imported `LOCAL:` symbols,
+  expressions and replay ("not available in replay"), or any other failure ("Could not load options data: ...").
+  The next chart reset or indicator change retries a failure; a failed refresh keeps the data on screen.

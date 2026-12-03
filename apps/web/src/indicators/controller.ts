@@ -27,12 +27,15 @@ import {
   resolveIndicatorId,
   resolveOutputs,
   coerceInputs,
+  optionsHorizonDays,
   usesEvents,
   usesFundamentals,
+  usesOptions,
   type AnyIndicatorDefinition,
   type BarsEvents,
   type FundamentalsData,
   type InstanceStatus,
+  type OptionsTermData,
   type RuntimeContext,
 } from '@tickerglass/indicators';
 import {
@@ -46,6 +49,8 @@ import { BRICK_MESSAGE, ExternalSymbols } from './external';
 import { MAX_SCRIPT_INSTANCES_PER_CHART, SCRIPT_INSTANCE_CAP_MESSAGE } from './sandbox/limits';
 import { userScriptProblem } from '../scripts/definitions';
 import type { EventsResponse } from '../events/api';
+import { isLocalSymbol } from '../localdata/symbol';
+import type { LoadedOptionsTerm } from './options';
 import type { FromWorker, ToWorker } from './protocol';
 import type { StoreApi } from 'zustand/vanilla';
 import type { IndicatorRuntimeState } from './store';
@@ -116,6 +121,15 @@ export interface ControllerOptions {
    * Default: none (such indicators keep waiting).
    */
   loadFundamentals?: (symbol: string) => Promise<FundamentalsData | null>;
+  /**
+   * The symbol's listed-expiry implied volatility within `horizonDays` (see
+   * ./options.ts), for indicators that declare `usesOptions`. Rejections show
+   * on those instances as "Could not load options data: <message>" (the
+   * loader's own messages verbatim). Default: none (such indicators keep waiting).
+   */
+  loadOptions?: (symbol: string, horizonDays: number) => Promise<LoadedOptionsTerm>;
+  /** Replay is running (options data does not exist for the past). Default: false. */
+  replay?: () => boolean;
   /** Profile the worker (`?perf=1`): performance measures and compute times. Default: off. */
   profile?: boolean;
   /** While profiling: ms the worker spent computing each batch of results. */
@@ -158,6 +172,18 @@ const TF_MAX_BARS = 5000;
 const TF_MAX_PAGES = 10;
 /** Consecutive resyncs of one series revision before the worker is given up on. */
 const MAX_RESYNCS = 3;
+/** Options data is refetched this often while the page is visible. */
+export const OPTIONS_REFRESH_MS = 5 * 60 * 1000;
+/** A partial options answer (some expiries missing) is asked for once more after this long. */
+export const OPTIONS_RETRY_MS = 5000;
+
+/** Why options data does not exist for the chart, else null. */
+function optionsUnavailableReason(symbol: string, replay: boolean): string | null {
+  if (replay) return 'Options data is not available in replay';
+  if (isLocalSymbol(symbol)) return 'Options data is not available for imported (LOCAL:) symbols';
+  if (isExpressionSymbol(symbol)) return 'Options data is not available for symbol expressions';
+  return null;
+}
 
 const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -333,6 +359,17 @@ export class IndicatorController {
   private fundamentalsToken = 0;
   /** Why the statements fetch last failed (null: no failure); shown on the reading instances. */
   private fundamentalsProblem: string | null = null;
+  /** Symbol and unavailability the options data was requested for (null: none requested). */
+  private optionsKey: string | null = null;
+  /** Horizon (days) requested for `optionsKey`. */
+  private optionsHorizon = 0;
+  /** The term structure once loaded (sent with the context). */
+  private options: OptionsTermData | null = null;
+  /** Bumped per options request and drop; stale responses and timers are dropped. */
+  private optionsToken = 0;
+  /** Why the options data is missing (null: no problem); shown on the reading instances. */
+  private optionsProblem: string | null = null;
+  private optionsTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly opts: ControllerOptions) {
     this.chart = opts.chart;
@@ -372,6 +409,7 @@ export class IndicatorController {
     for (const s of this.tfSeries.values()) s.unsub?.();
     this.tfSeries.clear();
     this.external.destroy();
+    this.dropOptions();
     this.worker.terminate();
     this.opts.runtime.setState({ status: {}, panes: {} });
   }
@@ -469,6 +507,7 @@ export class IndicatorController {
     }
     this.ensureEvents();
     this.ensureFundamentals();
+    this.ensureOptions();
   }
 
   // ------------------------------------------------------------- instances
@@ -661,6 +700,14 @@ export class IndicatorController {
     if (this.fundamentalsSymbol !== null && this.fundamentalsSymbol !== symbol)
       this.dropFundamentals();
     this.ensureFundamentals();
+    // And its options data (replay starting or stopping changes what exists); its context goes
+    // with the bars below.
+    this.deferContext = true;
+    try {
+      this.ensureOptions();
+    } finally {
+      this.deferContext = false;
+    }
     const epoch = this.opts.dataEpoch?.() ?? 0;
     if (epoch !== this.dataEpoch) {
       // Replay started, seeked or stopped: timeframe series hold stale (or future) data.
@@ -677,8 +724,13 @@ export class IndicatorController {
       } finally {
         this.deferContext = false;
       }
-      // Per-interval visibility.
-      this.sync(this.list);
+      // Per-interval visibility (the context goes with the bars below).
+      this.deferContext = true;
+      try {
+        this.sync(this.list);
+      } finally {
+        this.deferContext = false;
+      }
     }
     // With the bars (not before them), so period-anchored indicators compute once,
     // with the right timezone, instead of first on the old bars.
@@ -732,6 +784,7 @@ export class IndicatorController {
       timeframeSeconds,
       events: this.events,
       fundamentals: this.fundamentals,
+      options: this.options,
     };
     const key = JSON.stringify(context);
     if (key === this.contextKey) return null;
@@ -834,6 +887,130 @@ export class IndicatorController {
     this.fundamentalsSymbol = null;
     this.fundamentals = null;
     this.fundamentalsProblem = null;
+  }
+
+  /**
+   * Days of listed expiries the shown instances reading options data need (the largest); 0 when
+   * none do. Hidden instances (toggled off, hidden on this interval, indicators hidden) wait.
+   */
+  private optionsHorizonNeeded(): number {
+    let days = 0;
+    for (const inst of this.list) {
+      if (!this.effectiveVisible(inst)) continue;
+      const def = getIndicator(inst.type);
+      if (!def) continue;
+      const inputs = coerceInputs(def, inst.inputs);
+      if (usesOptions(def, inputs)) days = Math.max(days, optionsHorizonDays(def, inputs));
+    }
+    return days;
+  }
+
+  /**
+   * Load the chart symbol's options data once an instance needs it (again when the symbol, replay
+   * state or the largest horizon grows); it reaches the worker with the context. Where options
+   * cannot exist (replay, imported and expression symbols) the instances show why instead of waiting.
+   */
+  private ensureOptions(): void {
+    const load = this.opts.loadOptions;
+    const horizon = this.optionsHorizonNeeded();
+    if (horizon === 0) {
+      if (this.optionsKey !== null || this.optionsProblem !== null) this.dropOptions(true);
+      return;
+    }
+    if (!load) return;
+    const symbol = this.chart.getSymbol();
+    const unavailable = optionsUnavailableReason(symbol, this.opts.replay?.() ?? false);
+    const key = `${symbol}|${unavailable ?? ''}`;
+    const same = key === this.optionsKey;
+    if (same && (unavailable !== null || horizon <= this.optionsHorizon)) return;
+    // A larger horizon of the same symbol keeps the data it has until the new answer arrives.
+    if (!same) this.dropOptions();
+    this.optionsKey = key;
+    this.optionsHorizon = horizon;
+    if (unavailable !== null) {
+      this.optionsProblem = unavailable;
+      this.sendContext();
+      this.applyProblems();
+      return;
+    }
+    this.requestOptions(load, symbol, horizon, false);
+  }
+
+  private requestOptions(
+    load: NonNullable<ControllerOptions['loadOptions']>,
+    symbol: string,
+    horizon: number,
+    retry: boolean,
+  ): void {
+    const mine = ++this.optionsToken;
+    load(symbol, horizon).then(
+      ({ data, partial }) => {
+        if (mine !== this.optionsToken || this.destroyed) return;
+        this.options = data;
+        this.optionsProblem = null;
+        this.sendContext();
+        // Some expiries missing: ask once more soon; otherwise refresh at the usual pace.
+        if (partial && !retry) this.armOptionsTimer(load, symbol, OPTIONS_RETRY_MS, true);
+        else this.armOptionsTimer(load, symbol, OPTIONS_REFRESH_MS, false);
+      },
+      (err: unknown) => {
+        if (mine !== this.optionsToken || this.destroyed) return;
+        if (this.options) {
+          // A refresh failed: keep showing what we have and try again later.
+          this.armOptionsTimer(load, symbol, OPTIONS_REFRESH_MS, false);
+          return;
+        }
+        // Provider without options, no listed options or down: show why on the instances
+        // reading them, and forget the request so the next chart reset or indicator
+        // change retries (no timer, so no retry loop).
+        this.optionsProblem =
+          err instanceof Error &&
+          (err.name === 'OptionsUnavailableError' || err.name === 'NoListedOptionsError')
+            ? err.message
+            : `Could not load options data: ${errText(err)}`;
+        this.optionsKey = null;
+        this.applyProblems();
+      },
+    );
+  }
+
+  private armOptionsTimer(
+    load: NonNullable<ControllerOptions['loadOptions']>,
+    symbol: string,
+    ms: number,
+    retry: boolean,
+  ): void {
+    this.clearOptionsTimer();
+    const mine = this.optionsToken;
+    const fire = () => {
+      this.optionsTimer = null;
+      if (this.destroyed || mine !== this.optionsToken) return;
+      // Hidden pages wait for the next round instead of spending requests.
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.optionsTimer = setTimeout(fire, ms);
+        return;
+      }
+      this.requestOptions(load, symbol, this.optionsHorizon, retry);
+    };
+    this.optionsTimer = setTimeout(fire, ms);
+  }
+
+  private clearOptionsTimer(): void {
+    if (this.optionsTimer === null) return;
+    clearTimeout(this.optionsTimer);
+    this.optionsTimer = null;
+  }
+
+  /** Forget the options data and any request or timer; `send` also clears it in the worker. */
+  private dropOptions(send = false): void {
+    this.optionsToken++;
+    this.clearOptionsTimer();
+    this.optionsKey = null;
+    this.optionsHorizon = 0;
+    const had = this.options !== null;
+    this.options = null;
+    this.optionsProblem = null;
+    if (send && had && !this.destroyed) this.sendContext();
   }
 
   private dropTimeframes(): void {
@@ -1115,7 +1292,8 @@ export class IndicatorController {
     if (this.destroyed) return;
     const status: Record<string, InstanceStatus> = {};
     for (const inst of this.list) {
-      const err = this.fundamentalsError(inst) ?? this.externalError(inst);
+      const err =
+        this.fundamentalsError(inst) ?? this.optionsError(inst) ?? this.externalError(inst);
       if (err) status[inst.id] = err;
     }
     if (Object.keys(status).length)
@@ -1128,6 +1306,15 @@ export class IndicatorController {
     const def = getIndicator(inst.type);
     return def && usesFundamentals(def, coerceInputs(def, inst.inputs))
       ? { state: 'error', message: this.fundamentalsProblem }
+      : null;
+  }
+
+  /** Error status of an instance whose options data is missing for a known reason, else null. */
+  private optionsError(inst: IndicatorState): InstanceStatus | null {
+    if (!this.optionsProblem) return null;
+    const def = getIndicator(inst.type);
+    return def && usesOptions(def, coerceInputs(def, inst.inputs))
+      ? { state: 'error', message: this.optionsProblem }
       : null;
   }
 
@@ -1203,7 +1390,9 @@ export class IndicatorController {
       if (!this.applied.has(ch.id)) continue;
       const inst = this.lookup(ch.id);
       status[ch.id] =
-        (inst && (this.fundamentalsError(inst) ?? this.externalError(inst))) || ch.status;
+        (inst &&
+          (this.fundamentalsError(inst) ?? this.optionsError(inst) ?? this.externalError(inst))) ||
+        ch.status;
       const { revision, length } = msg;
       this.engine(() => {
         if (ch.from === 0)
@@ -1212,6 +1401,7 @@ export class IndicatorController {
             length,
             values: ch.values,
             colors: ch.colors,
+            ...(ch.cones ? { cones: ch.cones } : {}),
           });
         else
           this.chart.updateStudyData(ch.id, {
@@ -1220,6 +1410,7 @@ export class IndicatorController {
             length,
             values: ch.values,
             colors: ch.colors,
+            ...(ch.cones ? { cones: ch.cones } : {}),
           });
       });
     }

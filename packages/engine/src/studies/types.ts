@@ -146,6 +146,27 @@ export interface StudyVolumeProfileMeta {
   colors: string[];
 }
 
+/**
+ * Time-anchored cone right of the last bar (`StudyData.cones[id]`, not bar
+ * indexed): an upper and a lower curve through points at future times and the
+ * price they start from at the last bar, with a translucent fill from that
+ * price to each curve, a dot at each point and a dotted line from the last
+ * point to the right edge. Autoscaled over the points within the visible
+ * slots; no magnet, no price-axis labels; not drawn on brick charts (their
+ * slots have no time).
+ */
+export interface StudyConeMeta {
+  type: 'cone';
+  id: string;
+  title: string;
+  visible: boolean;
+  /** Upper, lower. */
+  colors: string[];
+  lineWidth: number;
+  showMarkers: boolean;
+  showFill: boolean;
+}
+
 /** Draw order = array order (later on top). */
 export type StudyOutputMeta =
   | StudyPlotMeta
@@ -153,7 +174,8 @@ export type StudyOutputMeta =
   | StudyFillMeta
   | StudyBgColorMeta
   | StudyShapeMeta
-  | StudyVolumeProfileMeta;
+  | StudyVolumeProfileMeta
+  | StudyConeMeta;
 
 /** Where a study is drawn. */
 export type StudyTarget =
@@ -196,6 +218,15 @@ export interface StudySpec {
 /** Legend containers of a pane: an app header above the legend text, compare rows, then study rows. */
 export type LegendSlotKind = 'header' | 'studies' | 'compare';
 
+/** Points of a cone output (see StudyConeMeta): parallel arrays, `t` ascending, unix seconds. */
+export interface StudyConeData {
+  /** Price the cone starts from at the last displayed bar. */
+  spot: number;
+  t: Float64Array;
+  upper: Float64Array;
+  lower: Float64Array;
+}
+
 /**
  * Computed values. Arrays may be longer than `length`; read [0, length).
  * The engine takes ownership: callers must not mutate arrays after passing
@@ -210,6 +241,8 @@ export interface StudyData {
   values: Record<string, Float64Array>;
   /** Per-bar palette index for outputs with a multi-colour palette (incl. fills). */
   colors: Record<string, Uint8Array>;
+  /** Cone outputs by id (additive); replaces the previous cones. */
+  cones?: Record<string, StudyConeData>;
 }
 
 /**
@@ -223,6 +256,8 @@ export interface StudyDataPatch {
   length: number;
   values: Record<string, Float64Array>;
   colors: Record<string, Uint8Array>;
+  /** Cone outputs by id (additive). When present they replace all cones of the study (cones are not bar indexed). */
+  cones?: Record<string, StudyConeData>;
 }
 
 /** Snapshot of a study's computed data (e.g. for data export). */
