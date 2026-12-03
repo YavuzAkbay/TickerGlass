@@ -45,12 +45,24 @@ last are kept and the rest are spread evenly over the days between them.
 
 ```json
 {
-  "symbol": "AAPL", "spot": 101.0, "asOf": 1796158800, "horizonDays": 30, "partial": false,
+  "symbol": "AAPL",
+  "spot": 101.0,
+  "asOf": 1796158800,
+  "horizonDays": 30,
+  "partial": false,
   "expiries": [
-    {"expiry": "2026-12-08", "t": 1796763600, "daysToExpiry": 7.0, "atmIv": 0.32,
-     "expectedMove": 2.1, "expectedMovePct": 2.08, "upper": 103.1, "lower": 98.9}
+    {
+      "expiry": "2026-12-08",
+      "t": 1796763600,
+      "daysToExpiry": 7.0,
+      "atmIv": 0.32,
+      "expectedMove": 2.1,
+      "expectedMovePct": 2.08,
+      "upper": 103.1,
+      "lower": 98.9
+    }
   ],
-  "failed": [{"expiry": "2026-12-15", "reason": "rate limited"}],
+  "failed": [{ "expiry": "2026-12-15", "reason": "rate limited" }],
   "skipped": ["2026-12-22"]
 }
 ```
