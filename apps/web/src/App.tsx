@@ -64,6 +64,8 @@ function Shell() {
   // Phones show the drawing tools as a strip over the chart, toggled from the bottom bar.
   const railHidden = useUiStore((s) => (mobile ? !s.mobileToolsOpen : s.toolRailHidden));
   const inspectorOpen = useUiStore((s) => s.inspector !== null);
+  // Only symbol details take a grid column; settings float over the chart.
+  const inspectorDocked = useUiStore((s) => s.inspector?.view === 'symbol');
   const screen = useUiStore((s) => s.screen);
   const screenOpen = screen !== 'charts';
   const appRef = useRef<HTMLDivElement>(null);
@@ -170,7 +172,7 @@ function Shell() {
   return (
     <div
       ref={appRef}
-      className={`app${inspectorOpen ? '' : ' no-inspector'}${screenOpen ? ' has-screen' : ''}`}
+      className={`app${inspectorDocked ? '' : ' no-inspector'}${screenOpen ? ' has-screen' : ''}`}
     >
       <header className="app-top">
         <TopBar />

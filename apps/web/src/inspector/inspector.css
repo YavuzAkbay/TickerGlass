@@ -1,5 +1,5 @@
-/* Inspector: detail panel between the chart and the navigator; the 1px app grid gap is its
-   hairline. No shadow. */
+/* Inspector. Docked (symbol details): between the chart and the navigator; the 1px app
+   grid gap is its hairline, no shadow. */
 .inspector {
   grid-area: 2 / 2 / 3 / 3;
   position: relative;
@@ -55,86 +55,307 @@
   );
 }
 
-/* Indicator and drawing settings: tabs on top, a footer that stays in view. */
-.insp-settings {
+/* Indicator and drawing settings: a glass card floating over the chart. */
+.inspector.floating {
+  position: fixed;
+  grid-area: auto;
+  top: 112px;
+  left: 64px;
+  z-index: 40;
+  width: 348px;
+  max-width: calc(100vw - 16px);
+  max-height: min(640px, calc(100dvh - 16px));
+  overflow: hidden;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-island);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: var(--glass-shadow), var(--shadow);
+}
+.inspector.floating .inspector-head {
+  padding: 0 8px 0 16px;
+  border-bottom: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.inspector.floating .inspector-head:active {
+  cursor: grabbing;
+}
+.inspector.floating .inspector-body {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+/* The tabs and the footer stay put; the form between them scrolls. */
+.insp-settings {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.inspector.sheet .insp-settings {
   min-height: 100%;
 }
 .insp-settings .dlg-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 8px 12px;
-  background: var(--panel);
+  flex: none;
+  gap: 2px;
+  margin: 0 16px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--input-bg);
 }
 .insp-settings .dlg-tab {
-  padding: 0 10px;
+  flex: 1 0 auto;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+  font-weight: 550;
+}
+.insp-settings .dlg-tab:hover {
+  color: var(--text);
+}
+.insp-settings .dlg-tab.active {
+  border-color: var(--glass-edge);
+  background: var(--raised);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+  color: var(--text);
 }
 .insp-settings-body.ind-settings-body {
   flex: 1;
   height: auto;
+  min-height: 200px;
   max-height: none;
-  padding: 4px 12px 12px;
-  overflow: visible;
+  padding: 6px 16px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+.insp-settings .dlg-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+.insp-settings .dlg-section + .dlg-section,
+.insp-settings .ind-group {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.insp-settings.ind-settings .ind-group {
+  padding: 12px 0 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
+}
+.insp-settings.ind-settings .dlg-section-head {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+.insp-settings.drw-settings .dlg-section-head {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+/* One form grid: labels share the left edge, controls one fixed column on the right. */
 .insp-settings .dlg-row {
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  align-items: start;
+  gap: 12px;
+  min-height: 32px;
 }
 .insp-settings .dlg-row-label {
-  width: 38%;
-  min-width: 90px;
+  width: auto;
+  /* Level with the first control, also when a row stacks two. */
+  padding-top: 7px;
+  color: var(--muted);
+  line-height: 18px;
 }
-.insp-footer {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--panel);
+.insp-settings .dlg-row-control {
+  min-height: 32px;
 }
-/* Dialog-sized controls fit the panel width. */
 .insp-settings .dlg-row-control {
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
 }
-.insp-settings .dlg-row-control > *,
-.insp-settings .io-input,
-.insp-settings .dlg-select {
-  max-width: 100%;
-  min-width: 0;
+.insp-settings .dlg-row-control > .io-input,
+.insp-settings .dlg-row-control > .sym-field {
+  width: 100%;
 }
-/* Style rows: the output name on its own line, its selects sharing the row below. */
+.insp-settings .io-input {
+  height: 32px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--font-size);
+}
+.insp-settings .ind-num {
+  font-family: var(--font-num);
+  font-size: var(--font-size-sm);
+}
+.insp-settings select.dlg-select {
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 28px;
+  appearance: none;
+  background: var(--input-bg)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a949c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 10px center;
+  text-overflow: ellipsis;
+}
+.insp-settings .drw-inline {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+.insp-settings .drw-inline > .io-input {
+  flex: 1 1 64px;
+  width: 0;
+}
+
+/* On/off settings: label on the left edge, switch on the right edge. */
+.insp-settings .insp-switch .dlg-check,
+.insp-settings .drw-prop-row .dlg-check {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
+  color: var(--muted);
+}
+.insp-settings .drw-prop-row {
+  min-height: 32px;
+}
+.insp-settings .insp-switch input,
+.insp-settings .drw-prop-row .dlg-check input {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  appearance: none;
+  transition: background 120ms ease;
+}
+.insp-settings .insp-switch input::before,
+.insp-settings .drw-prop-row .dlg-check input::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 120ms ease;
+}
+.insp-settings .insp-switch input:checked,
+.insp-settings .drw-prop-row .dlg-check input:checked {
+  background: var(--accent);
+}
+.insp-settings .insp-switch input:checked::before,
+.insp-settings .drw-prop-row .dlg-check input:checked::before {
+  translate: 14px 0;
+}
+
+/* Style: the output and its colours on one line, its line options evenly below. */
 .insp-settings .ind-style-row {
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  padding: 6px 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-height: 0;
+  padding: 2px 0 10px;
   border-bottom: 1px solid var(--border);
 }
-.insp-settings .ind-style-row .dlg-check {
-  flex: 1 1 100%;
+.insp-settings .ind-style-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
-.insp-settings .ind-style-row .dlg-select {
-  flex: 1 1 72px;
-  min-width: 0;
+.ind-style-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
 }
-/* Visibility: name and both bounds on the first line, the slider below. */
+.ind-style-colors {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.insp-settings .ind-style-colors .cp-swatch {
+  width: 28px;
+  height: 28px;
+}
+.ind-style-opts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+  padding-left: 24px;
+}
+.insp-settings .ind-style-opts .dlg-select {
+  width: 100%;
+  padding-right: 24px;
+  padding-left: 8px;
+  background-position: right 7px center;
+  font-size: var(--font-size-sm);
+}
+
+/* Visibility: name and both bounds in columns, the range slider below. */
 .insp-settings .ind-vis-row {
-  flex-wrap: wrap;
-  row-gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px 62px;
+  gap: 6px;
+  min-height: 0;
+  padding-bottom: 6px;
 }
 .insp-settings .ind-vis-row .dlg-check {
-  flex: 1;
-  min-width: 0;
+  grid-area: 1 / 1;
+  width: auto;
 }
 .insp-settings .ind-vis-row .ind-num {
-  order: 1;
+  width: 100%;
+  padding: 0 6px;
+}
+.insp-settings .ind-vis-row .ind-num:first-of-type {
+  grid-area: 1 / 2;
+}
+.insp-settings .ind-vis-row .ind-num:last-of-type {
+  grid-area: 1 / 3;
 }
 .insp-settings .ind-vis-row .ind-range {
-  order: 2;
-  flex: 1 1 100%;
+  grid-area: 2 / 1 / 3 / -1;
+  margin: 0 2px 0 24px;
+}
+
+.insp-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.inspector.sheet .insp-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+}
+.insp-footer .io-btn {
+  padding: 0 14px;
 }
 
 /* Phones: a bottom sheet over the chart and the tab bar (with its own safe-area padding). */

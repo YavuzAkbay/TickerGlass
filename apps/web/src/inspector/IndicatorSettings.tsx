@@ -267,12 +267,14 @@ function InputsTab({
   const renderRow = (r: InputRow) => {
     if (r.keys.length === 1) {
       const d = def.inputs[r.keys[0]!]!;
+      if (d.kind === 'bool')
+        return (
+          <div key={r.keys[0]} className="insp-switch" title={d.tooltip}>
+            {control(r.keys[0]!)}
+          </div>
+        );
       return (
-        <Row
-          key={r.keys.join('|')}
-          label={d.kind === 'bool' ? '' : d.label}
-          {...(d.kind === 'bool' ? {} : { htmlFor: `ind-in-${r.keys[0]}` })}
-        >
+        <Row key={r.keys.join('|')} label={d.label} htmlFor={`ind-in-${r.keys[0]}`}>
           {control(r.keys[0]!)}
         </Row>
       );
@@ -589,12 +591,13 @@ function StyleTab({
             onChange={(visible) => set(o.id, { visible })}
           />
         );
-        let rest: ReactNode = null;
+        let colors: ReactNode = null;
+        let options: ReactNode = null;
         switch (o.type) {
           case 'plot':
-            rest = (
+            colors = swatches(o);
+            options = (
               <>
-                {swatches(o)}
                 <select
                   className="io-input dlg-select"
                   aria-label={`${o.title} plot type`}
@@ -613,13 +616,15 @@ function StyleTab({
             );
             break;
           case 'hline':
-            rest = (
+            colors = (
+              <ColorSwatch
+                value={o.color}
+                label={`${o.title} colour`}
+                onChange={(color) => set(o.id, { color })}
+              />
+            );
+            options = (
               <>
-                <ColorSwatch
-                  value={o.color}
-                  label={`${o.title} colour`}
-                  onChange={(color) => set(o.id, { color })}
-                />
                 {widthSelect(o)}
                 {styleSelect(o)}
               </>
@@ -627,12 +632,12 @@ function StyleTab({
             break;
           case 'fill':
           case 'bgcolor':
-            rest = swatches(o);
+            colors = swatches(o);
             break;
           case 'volumeProfile': {
             // Colours in VOLUME_PROFILE_COLOR_KEYS order.
             const labels = o.mode === 'tpo' ? TPO_COLOR_LABELS : VP_COLOR_LABELS;
-            rest = o.colors.map((c, i) =>
+            colors = o.colors.map((c, i) =>
               labels[i] === '' ? null : (
                 <ColorSwatch
                   key={i}
@@ -647,46 +652,43 @@ function StyleTab({
             break;
           }
           case 'cone':
-            rest = (
-              <>
-                {['upper', 'lower'].map((side, i) => (
-                  <ColorSwatch
-                    key={side}
-                    value={o.colors[i] ?? ''}
-                    label={`${o.title} ${side} colour`}
-                    onChange={(color) =>
-                      set(o.id, { colors: o.colors.map((x, j) => (j === i ? color : x)) })
-                    }
-                  />
-                ))}
-                {widthSelect(o)}
-              </>
-            );
+            colors = ['upper', 'lower'].map((side, i) => (
+              <ColorSwatch
+                key={side}
+                value={o.colors[i] ?? ''}
+                label={`${o.title} ${side} colour`}
+                onChange={(color) =>
+                  set(o.id, { colors: o.colors.map((x, j) => (j === i ? color : x)) })
+                }
+              />
+            ));
+            options = widthSelect(o);
             break;
           case 'shape':
-            rest = (
-              <>
-                {swatches(o)}
-                <select
-                  className="io-input dlg-select"
-                  aria-label={`${o.title} size`}
-                  value={o.size}
-                  onChange={(e) => set(o.id, { size: e.target.value as ShapeSize })}
-                >
-                  {SHAPE_SIZES.map((s) => (
-                    <option key={s} value={s}>
-                      {s[0]!.toUpperCase() + s.slice(1)}
-                    </option>
-                  ))}
-                </select>
-              </>
+            colors = swatches(o);
+            options = (
+              <select
+                className="io-input dlg-select"
+                aria-label={`${o.title} size`}
+                value={o.size}
+                onChange={(e) => set(o.id, { size: e.target.value as ShapeSize })}
+              >
+                {SHAPE_SIZES.map((s) => (
+                  <option key={s} value={s}>
+                    {s[0]!.toUpperCase() + s.slice(1)}
+                  </option>
+                ))}
+              </select>
             );
             break;
         }
         return (
           <div key={o.id} className="ind-style-row">
-            {vis}
-            {rest}
+            <div className="ind-style-head">
+              {vis}
+              <div className="ind-style-colors">{colors}</div>
+            </div>
+            {options ? <div className="ind-style-opts">{options}</div> : null}
           </div>
         );
       })}

@@ -151,9 +151,17 @@ test('inspector edits the selected drawing, closes on Escape, and shows symbol d
     .getByRole('button', { name: 'Settings', exact: true })
     .click();
   await expect(inspector).toBeVisible();
-  await expect
-    .poll(() => page.evaluate(() => window.chart.root.getBoundingClientRect().width))
-    .toBeLessThan(widthBefore);
+  // Settings float over the chart: it keeps its width, and the card drags by its title bar.
+  expect(await page.evaluate(() => window.chart.root.getBoundingClientRect().width)).toBe(
+    widthBefore,
+  );
+  const cardBefore = (await inspector.boundingBox())!;
+  await page.mouse.move(cardBefore.x + 150, cardBefore.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(cardBefore.x + 250, cardBefore.y + 50, { steps: 4 });
+  await page.mouse.up();
+  const cardAfter = (await inspector.boundingBox())!;
+  expect(Math.round(cardAfter.x - cardBefore.x)).toBe(100);
 
   await inspector
     .getByRole('button', { name: /^Line:/ })

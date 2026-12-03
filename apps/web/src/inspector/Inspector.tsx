@@ -20,10 +20,15 @@ import '../sidebar/sidebar.css';
 import { DrawingSettings } from './DrawingSettings';
 import { IndicatorSettings } from './IndicatorSettings';
 import './inspector.css';
+import { useFloatingPanel } from './useFloatingPanel';
 
 const KEY_STEP = 16;
 
-/** Right-hand detail panel between the chart and the tool rail; hidden unless a view is open. */
+/**
+ * Detail panel, hidden unless a view is open. Symbol details dock to the right of the
+ * chart; indicator and drawing settings float over it as a card, so the chart keeps
+ * its width while edits preview on it.
+ */
 export function Inspector() {
   const inspector = useUiStore((s) => s.inspector);
   const isOpen = inspector !== null;
@@ -65,6 +70,8 @@ function InspectorBody({ view, id, tab, saveTemplate }: InspectorState) {
     view === 'indicator' ? s.instances.find((i) => i.id === id)?.type : undefined,
   );
   const drag = useRef<{ x: number; w: number } | null>(null);
+  const floating = !mobile && view !== 'symbol';
+  const { attach, style: floatStyle, handle } = useFloatingPanel(floating);
   const symbol = useChartView((s) => s.symbol);
   const [openedOn] = useState(symbol);
   const missing = (view === 'drawing' && !drawing) || (view === 'indicator' && !indicatorType);
@@ -112,12 +119,13 @@ function InspectorBody({ view, id, tab, saveTemplate }: InspectorState) {
     <>
       {mobile ? <div className="sheet-scrim" aria-hidden="true" onClick={close} /> : null}
       <aside
-        className={`inspector${mobile ? ' sheet' : ''}`}
+        ref={attach}
+        className={`inspector${mobile ? ' sheet' : floating ? ' floating' : ''}`}
         aria-label={t('inspector.label')}
-        style={mobile ? undefined : { width }}
+        style={mobile ? undefined : floating ? floatStyle : { width }}
         onKeyDown={onKeyDown}
       >
-        {mobile ? null : (
+        {mobile || floating ? null : (
           <div
             className="inspector-resize"
             role="separator"
@@ -135,7 +143,7 @@ function InspectorBody({ view, id, tab, saveTemplate }: InspectorState) {
             onKeyDown={onResizeKey}
           />
         )}
-        <header className="inspector-head">
+        <header className="inspector-head" {...handle}>
           <h2 className="inspector-title" tabIndex={-1}>
             {title}
           </h2>
