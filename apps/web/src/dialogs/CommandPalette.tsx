@@ -1,3 +1,4 @@
+import type { SymbolSearchResult } from '@tickerglass/engine';
 import { listIndicators } from '@tickerglass/indicators';
 import {
   AlarmClock,
@@ -26,6 +27,7 @@ import {
   type IndicatorInfo,
   type Intent,
 } from '../commands/natural';
+import { classifyQuery } from '../compare/ExpressionRow';
 import { commands, formatShortcut, type Command } from '../commands/registry';
 import { addIndicator } from '../indicators/actions';
 import { isLocalSymbol, toLocalSymbol } from '../localdata/symbol';
@@ -33,6 +35,8 @@ import { useChartView } from '../store/chartView';
 import { CHART_TYPE_MENU } from '../topbar/chartTypes';
 import { intervalLabel } from '../topbar/intervals';
 import { Modal } from '../ui/Modal';
+import { SymbolRow, useDeferredEnter, useSymbolSearch } from './symbolSearch';
+import { symbolChoices } from './paletteSymbols';
 import { useCommandList } from './useCommandList';
 import './dialogs.css';
 
@@ -111,6 +115,10 @@ interface Entry {
   shortcut: string;
   positions: number[];
   run: () => void;
+  /** Set on symbol suggestions: drawn as a Symbol Search row. */
+  result?: SymbolSearchResult;
+  /** Changes the symbol, so Enter waits for suggestions that are still loading. */
+  symbol?: boolean;
 }
 
 function indicatorInfos(): IndicatorInfo[] {
@@ -199,7 +207,10 @@ const TICKER_RE = /^[A-Za-z0-9^][A-Za-z0-9.=^-]{0,14}$/;
 const isTypedLocalSymbol = (q: string): boolean =>
   isLocalSymbol(q.toUpperCase()) && toLocalSymbol(q) !== null;
 
-/** Mod+K palette: fuzzy search over every visible command, plus "Change symbol to X". */
+/** Symbols suggested below or above the commands. */
+const MAX_SUGGESTIONS = 6;
+
+/** Mod+K palette: fuzzy search over every visible command, plus symbol suggestions. */
 export default function CommandPalette({ onClose }: { onClose: () => void; arg?: unknown }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -246,39 +257,46 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
     positions: m.positions,
     run: () => exec(c.id),
   }));
-  // Typed commands are what the user spelled out: they lead.
-  const entries: Entry[] = [...intents, ...commandEntries];
-
-  if (TICKER_RE.test(q) || isTypedLocalSymbol(q)) {
-    const ticker = q.toUpperCase();
-    const symbolEntry: Entry = {
-      key: `symbol:${ticker}`,
-      title: `Change symbol to ${ticker}`,
+  // A typed command ("rsi 14") or an expression is not a symbol or company to look up.
+  const searchable = intents.length === 0 && classifyQuery(q).kind === 'plain';
+  const search = useSymbolSearch(searchable ? query : '', MAX_SUGGESTIONS);
+  const ticker = TICKER_RE.test(q) || isTypedLocalSymbol(q) ? q.toUpperCase() : null;
+  const symbolEntries: Entry[] = symbolChoices(search.items, ticker).map((choice) => {
+    const symbol = choice.result?.symbol ?? choice.typed;
+    return {
+      key: choice.result ? `result:${symbol}:${choice.result.exchange ?? ''}` : `symbol:${symbol}`,
+      title: `Change symbol to ${symbol}`,
       category: 'Symbol',
       icon: ArrowRightLeft,
       shortcut: '',
       positions: [],
-      run: () => exec('chart.setSymbol', ticker),
+      symbol: true,
+      ...(choice.result ? { result: choice.result } : {}),
+      run: () => exec('chart.setSymbol', symbol),
     };
-    // A strong command match stays on top; otherwise the ticker jump leads.
-    // "log" should find "Toggle logarithmic scale" before "Change symbol to LOG".
-    const lower = q.toLowerCase();
-    const wordHit = matched.some(({ c }) =>
-      c.title
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .some((w) => w.startsWith(lower)),
-    );
-    const strong = intents.length > 0 || wordHit || (matched[0]?.m.score ?? 0) >= q.length * 3;
-    if (strong) entries.push(symbolEntry);
-    else entries.unshift(symbolEntry);
-  }
+  });
+
+  // A strong command match stays on top; otherwise the symbols lead.
+  // "log" should find "Toggle logarithmic scale" before any symbol.
+  const lower = q.toLowerCase();
+  const wordHit = matched.some(({ c }) =>
+    c.title
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .some((w) => w.startsWith(lower)),
+  );
+  const strong = intents.length > 0 || wordHit || (matched[0]?.m.score ?? 0) >= q.length * 3;
+  // Typed commands are what the user spelled out: they lead.
+  const actions: Entry[] = [...intents, ...commandEntries];
+  const entries = strong ? [...actions, ...symbolEntries] : [...symbolEntries, ...actions];
 
   const idx = Math.max(0, Math.min(active, entries.length - 1));
 
   useEffect(() => {
     list.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' });
   }, [idx, entries.length]);
+
+  const deferEnter = useDeferredEnter<void>(search.fresh, query, () => entries[idx]?.run());
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
@@ -287,8 +305,11 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
     else if (e.key === 'ArrowUp') setActive(n ? (idx - 1 + n) % n : 0);
     else if (e.key === 'PageDown') setActive(Math.min(n - 1, idx + 8));
     else if (e.key === 'PageUp') setActive(Math.max(0, idx - 8));
-    else if (e.key === 'Enter') entries[idx]?.run();
-    else return;
+    else if (e.key === 'Enter') {
+      const entry = entries[idx];
+      if (!search.fresh && (!entry || entry.symbol)) deferEnter.defer();
+      else entry?.run();
+    } else return;
     e.preventDefault();
   };
 
@@ -299,7 +320,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
         <input
           className="dlg-search-input"
           value={query}
-          placeholder="Type a command, ticker or indicator…"
+          placeholder="Type a command, symbol, company or indicator…"
           aria-label="Search commands"
           role="combobox"
           aria-expanded
@@ -326,9 +347,22 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
       </div>
       <div ref={list} id="dlg-palette-list" className="dlg-list dlg-palette-list" role="listbox">
         {entries.length === 0 ? (
-          <div className="dlg-empty">No commands match &ldquo;{q}&rdquo;</div>
+          <div className="dlg-empty">
+            {search.loading ? 'Searching…' : <>Nothing matches &ldquo;{q}&rdquo;</>}
+          </div>
         ) : (
           entries.map((e, i) => {
+            if (e.result)
+              return (
+                <SymbolRow
+                  key={e.key}
+                  result={e.result}
+                  query={q}
+                  active={i === idx}
+                  onHover={() => setActive(i)}
+                  onSelect={e.run}
+                />
+              );
             const Icon = e.icon;
             return (
               <div
