@@ -12,8 +12,11 @@ import IndicatorsDialog, {
   groupByCategory,
   highlightMatch,
   matchesQuery,
+  searchIndicators,
+  summaryOf,
 } from './IndicatorsDialog';
-import { getIndicator } from '@tickerglass/indicators';
+import { getIndicator, listIndicators } from '@tickerglass/indicators';
+import { buildPreview } from '../indicators/preview';
 import { createInstance } from '../indicators/model';
 import { useIndicatorPrefs, useIndicatorStore } from '../indicators/store';
 
@@ -85,17 +88,84 @@ describe('buildSections', () => {
     expect(buildSections({ q: '', cat: 'custom', defs, recents: ['rsi'] })).toEqual([]);
   });
 
-  it('groups search and starred views by category', () => {
-    expect(buildSections({ q: 's', cat: 'builtin', defs, recents: [] }).map((s) => s.key)).toEqual([
-      'movingAverage',
-      'momentum',
-      'volatility',
-    ]);
+  it('groups the starred view by category and leaves search results flat', () => {
+    expect(buildSections({ q: 's', cat: 'builtin', defs, recents: ['rsi'] })).toEqual([]);
     expect(buildSections({ q: '', cat: 'starred', defs, recents: [] }).map((s) => s.key)).toEqual([
       'movingAverage',
       'momentum',
       'volatility',
     ]);
+  });
+});
+
+describe('searchIndicators', () => {
+  const first = (q: string) => searchIndicators(listIndicators(), q)[0]?.id;
+
+  it('puts the obvious answer first', () => {
+    expect(first('rsi')).toBe('rsi');
+    expect(first('ema')).toBe('ema');
+    expect(first('Relative Strength Index')).toBe('rsi');
+    expect(first('macd')).toBe('macd');
+  });
+
+  it('finds indicators by what they are for, but not through short words', () => {
+    const def = getIndicator('rsi')!;
+    expect(searchIndicators([def], 'losses')).toEqual([def]);
+    expect(searchIndicators([def], 'zz')).toEqual([]);
+  });
+});
+
+describe('summaryOf', () => {
+  it('drops a leading full name', () => {
+    expect(summaryOf('Rate of Change: percent price change')).toBe('Percent price change');
+    expect(summaryOf('Price bands built from a 20-bar SMA')).toBe(
+      'Price bands built from a 20-bar SMA',
+    );
+  });
+});
+
+describe('buildPreview', () => {
+  const n = 400;
+  const column = (f: (i: number) => number) => Array.from({ length: n }, (_, i) => f(i));
+  const base = (i: number) => 100 + Math.sin(i / 9) * 8 + i / 40;
+  const bars = {
+    time: column((i) => 1_700_000_000 + i * 86_400),
+    open: column((i) => base(i - 1)),
+    high: column((i) => Math.max(base(i), base(i - 1)) + 1),
+    low: column((i) => Math.min(base(i), base(i - 1)) - 1),
+    close: column(base),
+    volume: column((i) => 1000 + (i % 7) * 100),
+  };
+  const preview = (type: string) => {
+    const def = getIndicator(type)!;
+    return buildPreview({ def, inputs: createInstance(def, undefined).inputs, bars });
+  };
+
+  it('gives an oscillator its own pane and draws overlays over price', () => {
+    const rsi = preview('rsi');
+    const sma = preview('sma');
+    if (!('model' in rsi) || !('model' in sma)) throw new Error('no preview');
+    expect(rsi.model.divider).not.toBeNull();
+    expect(sma.model.divider).toBeNull();
+    expect(sma.model.marks.some((m) => m.type === 'path')).toBe(true);
+  });
+
+  it('draws or explains every built-in, with finite geometry', () => {
+    for (const def of listIndicators()) {
+      const result = preview(def.id);
+      if ('unavailable' in result) expect(result.unavailable).not.toBe('');
+      else expect(JSON.stringify(result.model), def.id).not.toMatch(/NaN|null,"(x|y)"|Infinity/);
+    }
+  });
+
+  it('needs no other series for a timeframe the chart already has', () => {
+    const def = getIndicator('high-low-52w')!;
+    const { inputs } = createInstance(def, undefined);
+    expect(buildPreview({ def, inputs, bars, interval: '1D' })).toHaveProperty('model');
+  });
+
+  it('says why when it needs other data', () => {
+    expect(preview('fin-revenue')).toHaveProperty('unavailable');
   });
 });
 

@@ -24,6 +24,8 @@ export const ACCDIST = defineIndicator({
   shortName: 'Accum/Dist',
   category: 'volume',
   keywords: ['accdist', 'a/d', 'ad', 'accumulation', 'distribution', 'volume', 'money flow'],
+  description:
+    'Running total of volume weighted by where each bar closes in its range; divergence from price hints at accumulation or selling.',
   overlay: false,
   format: 'volume',
   warmup: { kind: 'cumulative' },
