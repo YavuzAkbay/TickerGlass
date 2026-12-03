@@ -148,6 +148,7 @@ export function TxFormDialog({ portfolio, editing, initial, onClose }: Props) {
           ? input('symbol', rules.symbol === 'opt' ? 'Symbol (optional)' : 'Symbol', {
               autoFocus: !editing,
               autoCapitalize: 'characters',
+              className: 'io-input symbol-input',
             })
           : null}
         {input('currency', 'Currency', { maxLength: 3 })}

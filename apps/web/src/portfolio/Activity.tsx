@@ -103,7 +103,8 @@ export function Activity({ portfolio, transactions }: Props) {
       </div>
       <div className="pf-toolbar">
         <input
-          className="io-input"
+          className="io-input symbol-input"
+          autoCapitalize="characters"
           aria-label="Filter by symbol"
           placeholder="Symbol"
           value={symbol}

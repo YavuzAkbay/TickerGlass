@@ -59,7 +59,8 @@ export function SymbolField({
     <div className="sym-field">
       <input
         id={id}
-        className="io-input"
+        className="io-input symbol-input"
+        autoCapitalize="characters"
         aria-label={label}
         placeholder={placeholder}
         autoComplete="off"

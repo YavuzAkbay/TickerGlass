@@ -515,7 +515,8 @@ function SettingsTab({
         <Row label="Symbol" htmlFor="alert-symbol">
           <input
             id="alert-symbol"
-            className="io-input"
+            className="io-input symbol-input"
+            autoCapitalize="characters"
             value={form.symbol}
             readOnly={symbolFixed}
             spellCheck={false}

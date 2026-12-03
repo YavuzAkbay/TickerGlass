@@ -148,7 +148,8 @@ function SymbolsDialog({
       }
     >
       <textarea
-        className="io-input scr-symbols-text"
+        className="io-input scr-symbols-text symbol-input"
+        autoCapitalize="characters"
         aria-label={t('scr.uni.symbolsTitle')}
         data-testid="scr-symbols-text"
         placeholder={t('scr.uni.symbolsHint')}

@@ -243,7 +243,8 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
         <Search size={18} strokeWidth={1.8} className="dlg-search-icon" />
         <input
           ref={input}
-          className="dlg-search-input"
+          className="dlg-search-input symbol-input"
+          autoCapitalize="characters"
           value={query}
           placeholder="Search, or type an expression like AAPL/MSFT"
           aria-label="Search symbols to compare"

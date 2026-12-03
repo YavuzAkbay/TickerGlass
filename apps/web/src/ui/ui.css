@@ -250,6 +250,15 @@
   background: var(--input-bg);
   outline: none;
 }
+/* Fields that only take tickers show capitals however they are typed (the symbol is
+   upper-cased where it is used). The placeholder is a hint and keeps its own case. */
+.symbol-input {
+  text-transform: uppercase;
+}
+.symbol-input::placeholder {
+  text-transform: none;
+}
+
 .io-input:hover {
   border-color: var(--border-strong);
 }

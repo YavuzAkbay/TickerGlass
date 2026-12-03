@@ -354,7 +354,8 @@ export function JournalEditor({ entry, transactions, ledger, onBack }: Props) {
         <label className="pf-field">
           <span>Symbol</span>
           <input
-            className="io-input"
+            className="io-input symbol-input"
+            autoCapitalize="characters"
             maxLength={32}
             value={draft.symbol}
             aria-invalid={!!errors.symbol}

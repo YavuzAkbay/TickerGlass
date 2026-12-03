@@ -221,7 +221,8 @@ export default function SymbolSearchDialog({
         <Search size={18} strokeWidth={1.8} className="dlg-search-icon" />
         <input
           ref={input}
-          className="dlg-search-input"
+          className="dlg-search-input symbol-input"
+          autoCapitalize="characters"
           value={query}
           placeholder="Symbol, ISIN, or company"
           aria-label="Search symbols"
