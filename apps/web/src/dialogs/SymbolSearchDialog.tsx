@@ -117,7 +117,7 @@ export default function SymbolSearchDialog({
     onClose();
   };
 
-  const deferEnter = useDeferredEnter<void>(search.fresh, query, () =>
+  const { defer: deferEnter } = useDeferredEnter<void>(search.fresh, query, () =>
     select(
       enterChoice(
         rows.map((r) => r.symbol),

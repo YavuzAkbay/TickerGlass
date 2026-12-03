@@ -144,7 +144,7 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
     input.current?.focus();
   };
 
-  const deferEnter = useDeferredEnter<ComparePlacement>(search.fresh, query, (p) =>
+  const { defer: deferEnter } = useDeferredEnter<ComparePlacement>(search.fresh, query, (p) =>
     add(
       enterChoice(
         rows.map((r) => r.symbol),

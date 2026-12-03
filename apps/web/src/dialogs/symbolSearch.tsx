@@ -131,14 +131,15 @@ export function enterChoice(symbols: string[], typed: string, active = 0): strin
 
 /**
  * Holds an Enter pressed while results are loading, so `btcusd` or `bitcoin` typed fast opens
- * what the search finds and not the raw text. The returned function arms it; `run` is called
- * with its argument when the results are fresh. Editing the query drops it.
+ * what the search finds and not the raw text. `defer` arms it; `run` is called with its
+ * argument when the results are fresh. Editing the query drops it. `take` disarms it and says
+ * whether an Enter was still waiting, for a field that has to commit before the results arrive.
  */
 export function useDeferredEnter<T>(
   fresh: boolean,
   query: string,
   run: (arg: T) => void,
-): (arg: T) => void {
+): { defer: (arg: T) => void; take: () => boolean } {
   const waiting = useRef<{ query: string; arg: T } | null>(null);
   useEffect(() => {
     const w = waiting.current;
@@ -146,8 +147,15 @@ export function useDeferredEnter<T>(
     waiting.current = null;
     if (w.query === query) run(w.arg);
   });
-  return (arg) => {
-    waiting.current = { query, arg };
+  return {
+    defer: (arg) => {
+      waiting.current = { query, arg };
+    },
+    take: () => {
+      const pending = waiting.current !== null;
+      waiting.current = null;
+      return pending;
+    },
   };
 }
 

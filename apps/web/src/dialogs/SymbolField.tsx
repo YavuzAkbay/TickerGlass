@@ -53,7 +53,7 @@ export function SymbolField({
         active,
       ),
     );
-  const deferEnter = useDeferredEnter<void>(search.fresh, query, pick);
+  const enter = useDeferredEnter<void>(search.fresh, query, pick);
 
   return (
     <div className="sym-field">
@@ -72,6 +72,8 @@ export function SymbolField({
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => {
+          // Leaving the field (Done, Tab) before the results arrive keeps the typed symbol.
+          if (enter.take()) commit(text);
           // Let a click on a suggestion land first.
           setTimeout(() => setOpen(false), 120);
         }}
@@ -84,7 +86,7 @@ export function SymbolField({
           } else if (e.key === 'Enter') {
             e.preventDefault();
             if (search.fresh) pick();
-            else deferEnter();
+            else enter.defer();
           } else if (e.key === 'Escape' && open) {
             e.stopPropagation();
             setText(value);
