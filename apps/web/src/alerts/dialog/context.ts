@@ -24,7 +24,7 @@ export function currentAlertContext(): AlertContext {
           volume: store.volume[last]!,
         }
       : null;
-  const hint = chart?.symbolInfo?.priceHint;
+  const hint = chart?.symbolDecimals ?? chart?.symbolInfo?.priceHint;
   const panes = useIndicatorRuntime.getState().panes;
   return {
     symbol: app.symbol,

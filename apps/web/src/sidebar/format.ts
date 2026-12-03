@@ -1,4 +1,5 @@
 /** Number/date formatting shared by the sidebar panels. */
+import { displayDecimals } from '@tickerglass/engine';
 
 const DASH = '—';
 const FALLBACK_LOCALE = 'en-US';
@@ -38,12 +39,14 @@ function numberFormat(min: number, max: number): Intl.NumberFormat {
 export const isNum = (v: number | null | undefined): v is number =>
   typeof v === 'number' && Number.isFinite(v);
 
-/** Decimal places implied by a tick size (0.01 -> 2, 0.25 -> 2, 1 -> 0). */
-export function decimalsForTick(minTick: number | null | undefined): number {
+/** Decimals to show a symbol's prices with, trimming ticks finer than `price` needs. */
+export function priceDecimals(
+  info: { minTick?: number | null; type?: string | null } | null | undefined,
+  price: number | null | undefined,
+): number {
+  const minTick = info?.minTick;
   if (!isNum(minTick) || minTick <= 0) return 2;
-  let d = 0;
-  while (d < 10 && Math.abs(Math.round(minTick * 10 ** d) - minTick * 10 ** d) > 1e-7) d++;
-  return d;
+  return displayDecimals({ minTick, type: info?.type ?? null }, price);
 }
 
 export function fmtPrice(v: number | null | undefined, decimals = 2): string {

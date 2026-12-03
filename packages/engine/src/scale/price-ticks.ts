@@ -3,6 +3,8 @@ const MINUS = '−';
 function decimalsOf(x: number, max: number): number {
   for (let d = 0; d <= max; d++) {
     const v = x * 10 ** d;
+    // A non-zero value that still rounds to nothing (a 1e-10 tick) needs more places.
+    if (x !== 0 && Math.round(v) === 0) continue;
     if (Math.abs(v - Math.round(v)) < 1e-9 * Math.max(1, Math.abs(v))) return d;
   }
   return max;
@@ -270,6 +272,40 @@ export function logTicksSpaced(
 export function decimalsForMinTick(minTick: number): number {
   if (!(minTick > 0) || !Number.isFinite(minTick)) return 2;
   return decimalsOf(minTick, 10);
+}
+
+/** Instrument types that trade in cents once the price is at least one unit. */
+const CENT_TYPES = new Set(['equity', 'stock', 'etf', 'fund', 'mutualfund', 'index', 'adr']);
+
+/** Significant digits shown for other instruments priced at one unit or more. */
+const MAX_SIGNIFICANT = 7;
+
+/**
+ * Decimals to show for a symbol priced around `price`. The tick size is the
+ * ceiling; data providers often report one far finer than the price needs
+ * (a $290 stock with 4 decimals, a 97 000 pair with 8), so digits that carry
+ * no information are dropped.
+ */
+export function displayDecimals(
+  info: { minTick: number; type?: string | null },
+  price: number | null | undefined,
+): number {
+  const base = decimalsForMinTick(info.minTick);
+  const a = Math.abs(price ?? NaN);
+  if (!Number.isFinite(a) || a === 0) return base;
+  const exp = Math.floor(Math.log10(a));
+  if (a < 1) return Math.min(base, 4 - exp);
+  if (CENT_TYPES.has(info.type?.toLowerCase() ?? '')) return Math.min(base, 2);
+  return Math.min(base, Math.max(2, MAX_SIGNIFICANT - exp - 1));
+}
+
+/**
+ * Decimals for axis tick labels: only what the tick step needs, so whole steps
+ * read "290" and fractional ones keep cents ("290.50").
+ */
+export function tickDecimals(stepDecimals: number, symbolDecimals: number): number {
+  if (stepDecimals <= 0) return 0;
+  return Math.min(symbolDecimals, Math.max(stepDecimals, 2));
 }
 
 function signed(s: string, negative: boolean): string {

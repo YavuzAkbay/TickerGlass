@@ -4,6 +4,11 @@ export function font(theme: ChartTheme, size = theme.fontSize, weight = ''): str
   return `${weight} ${size}px ${theme.fontFamily}`.trim();
 }
 
+/** Font for price figures, so digits line up and do not shift as they tick. */
+export function numberFont(theme: ChartTheme, size = theme.fontSize, weight = ''): string {
+  return `${weight} ${size}px ${theme.numberFontFamily ?? theme.fontFamily}`.trim();
+}
+
 /** Horizontal 1-device-pixel line in device coordinates. */
 export function hLine(
   ctx: CanvasRenderingContext2D,
@@ -74,7 +79,7 @@ export function labelBox(
   padX = 6,
 ): void {
   ctx.fillStyle = bg;
-  roundRect(ctx, x, y, w, h, 2);
+  roundRect(ctx, x, y, w, h, 4);
   ctx.fill();
   ctx.fillStyle = fg;
   ctx.font = fontStr;

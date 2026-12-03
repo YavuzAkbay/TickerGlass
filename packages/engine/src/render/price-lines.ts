@@ -109,15 +109,15 @@ export function drawPriceLineAxisLabels(
     labelBox(
       ax,
       format(p.line.price),
-      1,
+      3,
       top,
-      axisWidth - 2,
+      axisWidth - 5,
       AXIS_LABEL_H,
       p.line.color,
       '#ffffff',
       fontStr,
       'left',
-      20,
+      18,
     );
     drawGlyph(ax, 'bell', 11, top + AXIS_LABEL_H / 2, 12, '#ffffff');
   }

@@ -1,6 +1,6 @@
 import {
   changeClass,
-  decimalsForTick,
+  priceDecimals,
   fmtPrice,
   fmtSigned,
   makeDateFormatter,
@@ -39,7 +39,7 @@ export function ReplayTrading() {
   const interval = useReplayView((s) => s.interval);
   const tzSetting = useReplayView((s) => s.timezone);
   const info = useReplaySymbolInfo();
-  const d = decimalsForTick(info?.minTick);
+  const d = priceDecimals(info, marks[symbol]);
   const fmtTime = makeDateFormatter(
     resolveTimezone(tzSetting, info?.timezone),
     !/[DWM]$/.test(interval),

@@ -43,6 +43,7 @@ export {
 } from './drawings/registry';
 export { LEGACY_DRAWING_TYPES, resolveDrawingType } from './drawings/legacy-ids';
 export { logicalToTime, timeToLogical } from './drawings/mapping';
+export { displayDecimals } from './scale/price-ticks';
 export type { AnchorTimeline } from './drawings/mapping';
 export { mapSyncTime } from './sync/time-map';
 export type { SyncTimeRef } from './sync/time-map';

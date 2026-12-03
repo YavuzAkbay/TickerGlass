@@ -32,6 +32,8 @@ export class Pane {
   collapsed = false;
   /** Decimals for this pane's labels, derived from the current tick step. */
   labelDecimals = 2;
+  /** Pane-relative y of each tick label drawn on the price axis. */
+  tickYs: number[] = [];
   // Layout result (CSS px, relative to chart root).
   top = 0;
   height = 0;

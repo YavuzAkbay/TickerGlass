@@ -14,11 +14,16 @@ export interface ChartTheme {
   extendedHoursBg: string;
   prevClose: string;
   fontFamily: string;
+  /** Face for price-axis figures; defaults to `fontFamily`. */
+  numberFontFamily?: string;
   fontSize: number;
 }
 
 const CHROME_FONT =
   "'Instrument Sans Variable', 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+const NUMBER_FONT =
+  "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 
 export const DARK_THEME: ChartTheme = {
   background: '#0F1214',
@@ -37,6 +42,7 @@ export const DARK_THEME: ChartTheme = {
   extendedHoursBg: '#9AA8FF0D',
   prevClose: '#8A949C',
   fontFamily: CHROME_FONT,
+  numberFontFamily: NUMBER_FONT,
   fontSize: 11,
 };
 

@@ -4,7 +4,16 @@ import { SeriesStore } from './model/series-store';
 import { DEFAULT_OPTIONS, type ChartOptions, type ChartTheme, type LegendOptions } from './options';
 import { Pane, div, place } from './pane';
 import { CanvasLayer } from './render/canvas';
-import { dashedLine, font, hLine, labelBox, vLine } from './render/draw';
+import {
+  AXIS_TAG_H,
+  AXIS_TAG_X,
+  AXIS_TEXT_X,
+  clearCoveredTicks,
+  drawAxisTag,
+  layoutAxisTags,
+  type AxisTag,
+} from './render/axis-tags';
+import { dashedLine, font, hLine, labelBox, numberFont, vLine } from './render/draw';
 import {
   drawMarkers,
   drawMarkerTooltip,
@@ -43,7 +52,14 @@ import {
   roundBoxSize,
 } from './transforms';
 import type { PriceScaleMode } from './scale/price-scale';
-import { decimalsForMinTick, formatPercent, formatPrice, formatVolume } from './scale/price-ticks';
+import {
+  decimalsForMinTick,
+  displayDecimals,
+  formatPercent,
+  formatPrice,
+  formatVolume,
+  tickDecimals,
+} from './scale/price-ticks';
 import {
   computeTimeWeights,
   formatCrosshairTime,
@@ -105,7 +121,7 @@ const MIN_AXIS_WIDTH = 56;
 const COLLAPSED_PANE_HEIGHT = 24;
 const MIN_PANE_HEIGHT = 30;
 const LAZY_LOAD_THRESHOLD = 150;
-const AXIS_LABEL_HEIGHT = 20;
+const AXIS_LABEL_HEIGHT = AXIS_TAG_H;
 /** Width of the "+" box at the right edge of the pane, left of the price axis. */
 const PLUS_WIDTH = 18;
 
@@ -436,6 +452,11 @@ export class Chart implements StudyApi, DrawingApi {
     this.resizeObserver = new ResizeObserver(() => this.invalidate(INVALIDATE_LAYOUT));
     this.resizeObserver.observe(container);
     this.watchDpr();
+    // Canvas text does not repaint by itself once the axis face arrives.
+    void globalThis.document?.fonts
+      ?.load(numberFont(this.theme))
+      .then(() => this.invalidate(INVALIDATE_LAYOUT))
+      .catch(() => {});
     this.countdownTimer = setInterval(() => {
       if (isIntraday(this.interval) && this.store.length) this.invalidate(INVALIDATE_OVERLAY);
     }, 1000);
@@ -2050,6 +2071,7 @@ export class Chart implements StudyApi, DrawingApi {
       });
       if (gen !== this.loadGen) return;
       this.raw.setAll(res.bars);
+      this.decimals = displayDecimals(info, this.raw.close[this.raw.length - 1]);
       this.rawEpoch++;
       this.brickSize = null;
       this.rebuildView();
@@ -2449,14 +2471,17 @@ export class Chart implements StudyApi, DrawingApi {
 
   private measureAxisWidth(): number {
     const ctx = this.timeAxisMain.ctx;
-    ctx.font = font(this.theme);
-    let max = 0;
+    const t = this.theme;
+    ctx.font = numberFont(t, t.fontSize - 1);
+    const countdown = this.countdown();
+    let max = countdown ? ctx.measureText(countdown).width : 0;
+    ctx.font = numberFont(t, t.fontSize, '600');
     for (const p of this.panes) {
       const ps = p.priceScale;
       const samples = [ps.max, ps.min].map((v) => this.formatAxisValue(p, ps.fromInternal(v)));
       for (const s of samples) max = Math.max(max, ctx.measureText(s).width);
     }
-    const w = Math.ceil(max + 22);
+    const w = Math.ceil(max + AXIS_TEXT_X * 2 + 4);
     // Grow freely, shrink only on big changes to avoid jitter while panning.
     if (w > this.axisWidth || w < this.axisWidth - 16) return Math.max(MIN_AXIS_WIDTH, w);
     return Math.max(MIN_AXIS_WIDTH, this.axisWidth);
@@ -2599,14 +2624,16 @@ export class Chart implements StudyApi, DrawingApi {
       const ac = pane.axisMain.begin();
       ac.fillStyle = t.background;
       ac.fillRect(0, 0, this.axisWidth, pane.height);
-      ac.fillStyle = t.text;
-      ac.font = font(t);
+      ac.fillStyle = t.textMuted;
+      ac.font = numberFont(t);
       ac.textBaseline = 'middle';
       ac.textAlign = 'left';
+      pane.tickYs.length = 0;
       for (const tk of ticks) {
         if (tk.y < 6 || tk.y > pane.height - 6) continue;
+        pane.tickYs.push(tk.y);
         const text = this.formatTick(pane, tk.value);
-        ac.fillText(text, 9, tk.y);
+        ac.fillText(text, AXIS_TEXT_X, tk.y);
         if (ac.measureText(text).width + 22 > this.axisWidth + 16) widthChanged = true;
       }
     }
@@ -2621,6 +2648,8 @@ export class Chart implements StudyApi, DrawingApi {
     tc.textAlign = 'center';
     for (const m of this.marks) {
       tc.font = font(t, t.fontSize, m.weight >= 50 ? '600' : '');
+      // Labels stop at the pane edge: the corner under the price axis holds the scale toggles.
+      if (m.x + tc.measureText(m.label).width / 2 > paneW) continue;
       tc.fillText(m.label, m.x, TIME_AXIS_HEIGHT / 2);
     }
 
@@ -2631,14 +2660,61 @@ export class Chart implements StudyApi, DrawingApi {
 
   private formatTick(pane: Pane, value: number): string {
     const ps = pane.priceScale;
-    if (ps.mode === 'percent') return `${formatPrice(value, 2)}%`;
-    if (ps.mode === 'indexed') return formatPrice(value, 2);
+    const percentDecimals = tickDecimals(pane.labelDecimals, 2);
+    if (ps.mode === 'percent') return `${formatPrice(value, percentDecimals)}%`;
+    if (ps.mode === 'indexed') return formatPrice(value, percentDecimals);
     const st = this.paneStudy(pane)?.study.spec;
     const text = st ? formatStudyTick(value, st.format, pane.labelDecimals) : null;
     if (text !== null) return text;
     return pane.id === 'main'
-      ? formatPrice(value, this.decimals)
+      ? formatPrice(value, tickDecimals(pane.labelDecimals, this.decimals))
       : formatAxisNumber(value, pane.labelDecimals);
+  }
+
+  /** Last price (with the bar countdown), study values, previous close and drawing prices. */
+  private drawAxisTags(ax: CanvasRenderingContext2D, pane: Pane): void {
+    const t = this.theme;
+    const ps = pane.priceScale;
+    const inPane = (y: number) => y >= 0 && y <= pane.height;
+    const tags: AxisTag[] = [];
+    for (const s of pane.series) {
+      if (!(s instanceof StudySeries)) continue;
+      for (const lv of s.lastValues()) {
+        const y = lv.y ?? ps.priceToY(lv.price);
+        if (inPane(y)) tags.push({ y, text: this.studyLabelText(pane, s, lv), color: lv.color });
+      }
+    }
+    const prevClose = pane.id === 'main' ? this.prevDayClose() : null;
+    if (prevClose !== null) {
+      const y = ps.priceToY(prevClose);
+      if (inPane(y))
+        tags.push({ y, text: this.formatAxisValue(pane, prevClose), color: t.prevClose });
+    }
+    const labels = this.axisLabelBuf;
+    labels.length = 0;
+    this.drawingLayer.axisLabels('price', pane, labels);
+    for (const l of labels) {
+      const y = ps.priceToY(l.value);
+      if (!inPane(y)) continue;
+      const text = this.formatAxisValue(pane, l.value);
+      tags.push({ y, text, color: l.color, textColor: l.textColor });
+    }
+    // Last in the list, so it paints over anything still touching it.
+    const last = pane.series[0]?.lastValue(t);
+    if (last) {
+      tags.push({
+        y: ps.priceToY(last.price),
+        text: this.formatAxisValue(pane, last.price),
+        color: last.color,
+        sub: pane.id === 'main' ? this.countdown() : null,
+        pinned: true,
+      });
+    }
+    const placed = layoutAxisTags(tags, pane.height);
+    clearCoveredTicks(ax, pane.tickYs, placed, this.axisWidth, t.background);
+    const priceFont = numberFont(t, t.fontSize, '600');
+    const subFont = numberFont(t, t.fontSize - 1);
+    for (const tag of placed) drawAxisTag(ax, tag, this.axisWidth, priceFont, subFont);
   }
 
   /** Crosshair-style price label at pane-relative `y`. */
@@ -2653,15 +2729,15 @@ export class Chart implements StudyApi, DrawingApi {
     labelBox(
       ax,
       this.formatAxisValue(pane, pane.priceScale.yToPrice(y)),
-      1,
+      AXIS_TAG_X,
       top,
-      this.axisWidth - 2,
+      this.axisWidth - AXIS_TAG_X - 2,
       AXIS_LABEL_HEIGHT,
       t.crosshairLabelBg,
       t.crosshairLabelText,
       fontStr,
       'left',
-      6,
+      AXIS_TEXT_X - AXIS_TAG_X,
     );
   }
 
@@ -2688,6 +2764,7 @@ export class Chart implements StudyApi, DrawingApi {
     const t = this.theme;
     const c = this.crosshair;
     const fontStr = font(t);
+    const axisFont = numberFont(t);
     const paneW = this.paneWidth;
     // Mirrored crosshair from another chart, only while this chart has none.
     let syncIndex = c ? NaN : this.syncedIndex();
@@ -2712,91 +2789,7 @@ export class Chart implements StudyApi, DrawingApi {
         }
       }
 
-      // Study last values (below the series' own label).
-      for (const s of pane.series) {
-        if (!(s instanceof StudySeries)) continue;
-        for (const lv of s.lastValues()) {
-          const y = lv.y ?? ps.priceToY(lv.price);
-          if (y < 0 || y > pane.height) continue;
-          const top = Math.max(
-            0,
-            Math.min(pane.height - AXIS_LABEL_HEIGHT, y - AXIS_LABEL_HEIGHT / 2),
-          );
-          const text = this.studyLabelText(pane, s, lv);
-          labelBox(
-            ax,
-            text,
-            1,
-            top,
-            this.axisWidth - 2,
-            AXIS_LABEL_HEIGHT,
-            lv.color,
-            '#ffffff',
-            fontStr,
-          );
-        }
-      }
-
-      // Last value labels (+ countdown on the main pane for intraday).
-      const last = pane.series[0]?.lastValue(t);
-      if (last) {
-        const y = ps.priceToY(last.price);
-        const text = this.formatAxisValue(pane, last.price);
-        const countdown = pane.id === 'main' ? this.countdown() : null;
-        const h = countdown ? AXIS_LABEL_HEIGHT + 14 : AXIS_LABEL_HEIGHT;
-        const top = Math.max(0, Math.min(pane.height - h, y - AXIS_LABEL_HEIGHT / 2));
-        labelBox(ax, text, 1, top, this.axisWidth - 2, h, last.color, '#ffffff', fontStr);
-        if (countdown) {
-          ax.font = font(t, t.fontSize - 1);
-          ax.fillText(countdown, 7, top + AXIS_LABEL_HEIGHT + 4);
-        }
-      }
-
-      const prevClose = pane.id === 'main' ? this.prevDayClose() : null;
-      if (prevClose !== null) {
-        const y = ps.priceToY(prevClose);
-        if (y >= 0 && y <= pane.height) {
-          const top = Math.max(
-            0,
-            Math.min(pane.height - AXIS_LABEL_HEIGHT, y - AXIS_LABEL_HEIGHT / 2),
-          );
-          labelBox(
-            ax,
-            this.formatAxisValue(pane, prevClose),
-            1,
-            top,
-            this.axisWidth - 2,
-            AXIS_LABEL_HEIGHT,
-            t.prevClose,
-            '#ffffff',
-            fontStr,
-          );
-        }
-      }
-
-      // Drawing price labels (above last-value labels, below the crosshair label).
-      const labels = this.axisLabelBuf;
-      labels.length = 0;
-      this.drawingLayer.axisLabels('price', pane, labels);
-      for (const l of labels) {
-        const y = ps.priceToY(l.value);
-        if (!(y >= 0 && y <= pane.height)) continue;
-        const top = Math.max(
-          0,
-          Math.min(pane.height - AXIS_LABEL_HEIGHT, y - AXIS_LABEL_HEIGHT / 2),
-        );
-        labelBox(
-          ax,
-          this.formatAxisValue(pane, l.value),
-          1,
-          top,
-          this.axisWidth - 2,
-          AXIS_LABEL_HEIGHT,
-          l.color,
-          l.textColor ?? '#ffffff',
-          fontStr,
-        );
-      }
+      this.drawAxisTags(ax, pane);
 
       if (lines.length) {
         drawPriceLineAxisLabels(
@@ -2805,13 +2798,13 @@ export class Chart implements StudyApi, DrawingApi {
           this.axisWidth,
           pane.height,
           (p) => this.formatAxisValue(pane, p),
-          fontStr,
+          axisFont,
         );
       }
 
       const hover = this.axisHover;
       if (!c && hover && hover.pane === pane) {
-        this.drawPriceLabel(ax, pane, hover.y, fontStr);
+        this.drawPriceLabel(ax, pane, hover.y, axisFont);
         this.drawPlusButton(ctx, pane);
       }
 
@@ -2823,7 +2816,7 @@ export class Chart implements StudyApi, DrawingApi {
         const y = ps.priceToY(syncPrice);
         if (!(y >= 0 && y <= pane.height)) continue;
         dashedLine(ctx, 0, y, paneW, y, this.dpr, [4, 4]);
-        this.drawPriceLabel(ax, pane, y, fontStr);
+        this.drawPriceLabel(ax, pane, y, axisFont);
         continue;
       }
       ctx.strokeStyle = t.crosshair;
@@ -2836,7 +2829,7 @@ export class Chart implements StudyApi, DrawingApi {
           ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
           ctx.fill();
         }
-        this.drawPriceLabel(ax, pane, c.y, fontStr);
+        this.drawPriceLabel(ax, pane, c.y, axisFont);
         this.drawPlusButton(ctx, pane);
       }
     }

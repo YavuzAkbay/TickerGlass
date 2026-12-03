@@ -9,7 +9,7 @@ import { useChartView } from '../../store/chartView';
 import {
   changeClass,
   changeClassPair,
-  decimalsForTick,
+  priceDecimals,
   fmtCompact,
   fmtInt,
   fmtPrice,
@@ -234,7 +234,7 @@ function SymbolDetails({ symbol }: { symbol: string }) {
   useFlash(q, lastRef, extRef);
   const [aboutOpen, setAboutOpen] = useState(false);
 
-  const d = decimalsForTick(meta.data?.minTick);
+  const d = priceDecimals(meta.data, q?.last);
   const info: DetailsInfo | undefined = fund.data?.info;
   const currency = meta.data?.currency ?? q?.currency ?? info?.currency ?? null;
   const cls = changeClassPair(q?.change, d, q?.changePercent);

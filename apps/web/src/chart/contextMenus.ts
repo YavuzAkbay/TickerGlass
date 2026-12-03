@@ -35,8 +35,7 @@ import { toast } from '../ui/Toast';
 
 function priceText(chart: Chart, price: number | undefined): string {
   if (price === undefined) return '';
-  const d = chart.symbolInfo ? Math.max(0, -Math.floor(Math.log10(chart.symbolInfo.minTick))) : 2;
-  return price.toFixed(d);
+  return price.toFixed(chart.symbolDecimals);
 }
 
 function scaleItems(chart: Chart, paneId: string): MenuItem[] {

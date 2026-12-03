@@ -12,7 +12,7 @@ import type { LiveQuote } from '../quotes/types';
 import type { SymbolMeta } from '../api/types';
 import {
   changeClassPair,
-  decimalsForTick,
+  priceDecimals,
   fmtCompact,
   fmtPrice,
   fmtSigned,
@@ -82,7 +82,7 @@ function Card({ session, symbol, expr }: { session: ChartSession; symbol: string
   const events = useApi<EventsResponse>(expr ? null : eventsPath(symbol), EVENTS_TTL_MS);
   const q = useLiveQuote(expr ? null : symbol);
   const now = useNow();
-  const d = decimalsForTick(meta.data?.minTick);
+  const d = priceDecimals(meta.data, q?.last);
   const cls = changeClassPair(q?.change, d, q?.changePercent);
   const glyph = cls === 'up' ? '▲' : cls === 'down' ? '▼' : '';
   const abs = isNum(q?.change) ? fmtSigned(q.change, d) : null;

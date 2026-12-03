@@ -4,7 +4,7 @@ import { useChartView } from '../../store/chartView';
 import { useChartStore } from '../../store/chart';
 import {
   changeClassPair,
-  decimalsForTick,
+  priceDecimals,
   fmtAuto,
   fmtCompact,
   fmtPrice,
@@ -46,7 +46,7 @@ export function DataWindow() {
   const index = crosshair?.bar && isNum(crosshair.index) ? crosshair.index : store.length - 1;
   const bar = store.bar(index);
   const prev = store.bar(index - 1);
-  const d = decimalsForTick(symbolInfo?.minTick);
+  const d = priceDecimals(symbolInfo, bar?.close);
   const change = bar && prev ? bar.close - prev.close : null;
   const changePct = change !== null && prev && prev.close ? (change / prev.close) * 100 : null;
   const cls = changeClassPair(change, d, changePct);
