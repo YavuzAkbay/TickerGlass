@@ -162,6 +162,11 @@ def record_log_entry(
             "type": "alert.fired",
             "entry": entry.model_dump(mode="json", by_alias=True),
             "alert": alert_payload,
+            # The alert's "desktop notification" choice, so the desktop shell can decide
+            # without loading the alert (the chart's own `notify` lives in the alert).
+            "notifyBrowser": notify.browser,
+            # Unique per log entry; the log id is reused by SQLite after a clear or prune.
+            "fireId": fire_id,
         },
         owner_id=owner_id,
     )

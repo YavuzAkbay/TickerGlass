@@ -289,12 +289,12 @@ New client op on the existing socket (`routes/live.py`):
 
 Frames (each carries `topic`):
 
-| Frame                                                                                              | Topic      | When                                                                                 |
-| -------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------ |
-| `{type:'alerts.changed', ids, deleted}`                                                            | `alerts`   | after create, PUT, PATCH, DELETE, status, final fire, lazy expiry, bundle import     |
-| `{type:'alert.fired', entry: AlertLogEntry, alert:{id, status, revision, fireCount, lastFiredAt}}` | `alerts`   | after a fire commits                                                                 |
-| `{type:'alerts.log', ids?, cleared?, readUpTo?}`                                                   | `alerts`   | log read/clear, delivery status changes (`ids` = log ids whose deliveries changed)   |
-| `{type:'drawings.changed', ids, deleted}`                                                          | `drawings` | after `POST /drawings/batch` and bundle import (all written and deleted drawing ids) |
+| Frame                                                                                                             | Topic      | When                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| `{type:'alerts.changed', ids, deleted}`                                                                           | `alerts`   | after create, PUT, PATCH, DELETE, status, final fire, lazy expiry, bundle import                                 |
+| `{type:'alert.fired', entry: AlertLogEntry, alert:{id, status, revision, fireCount, lastFiredAt}, notifyBrowser}` | `alerts`   | after a fire commits (`notifyBrowser`: the alert's own "desktop notification" choice, read by the desktop shell) |
+| `{type:'alerts.log', ids?, cleared?, readUpTo?}`                                                                  | `alerts`   | log read/clear, delivery status changes (`ids` = log ids whose deliveries changed)                               |
+| `{type:'drawings.changed', ids, deleted}`                                                                         | `drawings` | after `POST /drawings/batch` and bundle import (all written and deleted drawing ids)                             |
 
 Implementation: `LiveClient.topics: set[str]`; `LiveHub.publish(topic, frame)` fans out to clients holding the
 topic through `client.send` (same bounded queue as ticks). Routes are sync (`def`, threadpool), so they call

@@ -7,6 +7,8 @@ fn main() {
             "show_logs",
             "retry_start",
             "save_file",
+            "get_desktop_prefs",
+            "set_desktop_prefs",
         ]),
     ))
     .expect("failed to run the Tauri build script");

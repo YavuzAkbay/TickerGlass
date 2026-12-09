@@ -10,8 +10,9 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::alerts_ws::Target;
 use crate::backup::{self, BackupOutcome};
-use crate::config::{self, AppConfig, Paths, PortPlan};
+use crate::config::{self, AppConfig, DesktopPrefs, Paths, PortPlan};
 use crate::orphans::{self, SysOps};
 use crate::process::{Launch, ProcSpawner, SystemClock};
 use crate::sidecar::{Policy, State, Supervisor};
@@ -44,10 +45,23 @@ pub struct AppState {
     pub exit_started: AtomicBool,
     pub exit_done: AtomicBool,
     pub log_dir: PathBuf,
+    /// `desktop.json`.
+    pub config_file: PathBuf,
+    pub prefs: Mutex<DesktopPrefs>,
+    /// The menu-bar icon exists (closing the window may then hide it instead of quitting).
+    pub tray_ok: AtomicBool,
+    /// The user chose Quit (menu, tray): closing windows from here on is not "to the menu bar".
+    pub quit_requested: AtomicBool,
+    /// Launched at login: no splash, the main window stays hidden until asked for.
+    pub start_hidden: AtomicBool,
+    /// Where the alert listener connects (the API's port and the session token), when ready.
+    pub alerts_target: Mutex<Option<Target>>,
+    /// Page zoom of the main window (View menu).
+    pub zoom: Mutex<f64>,
 }
 
 impl AppState {
-    pub fn new(log_dir: PathBuf) -> Self {
+    pub fn new(log_dir: PathBuf, config_file: PathBuf, prefs: DesktopPrefs, hidden: bool) -> Self {
         Self {
             status: Mutex::new(Status {
                 phase: "starting",
@@ -61,6 +75,13 @@ impl AppState {
             exit_started: AtomicBool::new(false),
             exit_done: AtomicBool::new(false),
             log_dir,
+            config_file,
+            prefs: Mutex::new(prefs),
+            tray_ok: AtomicBool::new(false),
+            quit_requested: AtomicBool::new(false),
+            start_hidden: AtomicBool::new(hidden),
+            alerts_target: Mutex::new(None),
+            zoom: Mutex::new(1.0),
         }
     }
 
@@ -71,7 +92,7 @@ impl AppState {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -278,18 +299,22 @@ fn handle_changes(app: &AppHandle, sup: &Arc<Mutex<Sup>>, changes: Vec<State>, c
     let state = app.state::<AppState>();
     for change in changes {
         match change {
-            State::Starting | State::WaitingReady => state.set_status("starting", ctx.starting_msg),
+            State::Starting | State::WaitingReady => {
+                *lock(&state.alerts_target) = None;
+                state.set_status("starting", ctx.starting_msg);
+            }
             State::Restarting(n) => {
+                *lock(&state.alerts_target) = None;
                 log::warn!("the background service restarted ({n})");
                 state.set_status("restarting", "Restarting the background service…");
             }
             State::Failed(msg) => {
+                *lock(&state.alerts_target) = None;
                 log::error!("the background service failed: {msg}");
                 state.set_status("failed", &msg);
-                if ctx.main_opened {
-                    ctx.main_opened = false;
-                    window::back_to_splash(app);
-                }
+                // Also after a hidden login start: nothing else would show the error.
+                ctx.main_opened = false;
+                window::back_to_splash(app);
             }
             State::Ready => {
                 let Some(port) = lock(sup).api_port() else {
@@ -303,10 +328,17 @@ fn handle_changes(app: &AppHandle, sup: &Arc<Mutex<Sup>>, changes: Vec<State>, c
                 // Only the version is remembered: the port of a fallback launch is transient.
                 if ctx.cfg.last_version.as_deref() != Some(APP_VERSION) {
                     ctx.cfg.last_version = Some(APP_VERSION.to_string());
-                    if let Err(e) = ctx.cfg.save(&ctx.paths.config_file()) {
+                    // Re-read the file: the preferences may have changed since boot.
+                    if let Err(e) = AppConfig::update(&ctx.paths.config_file(), |c| {
+                        c.last_version = Some(APP_VERSION.to_string());
+                    }) {
                         log::warn!("cannot save the app config: {e}");
                     }
                 }
+                *lock(&state.alerts_target) = Some(Target {
+                    port,
+                    token: ctx.token.clone(),
+                });
                 if !ctx.main_opened {
                     match window::boot_url(port, &ctx.token)
                         .map_err(|e| e.to_string())
@@ -316,6 +348,7 @@ fn handle_changes(app: &AppHandle, sup: &Arc<Mutex<Sup>>, changes: Vec<State>, c
                         Err(e) => {
                             log::error!("cannot open the main window: {e}");
                             state.set_status("failed", "The app window could not be opened");
+                            window::back_to_splash(app);
                         }
                     }
                 }

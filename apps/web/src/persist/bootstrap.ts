@@ -10,6 +10,7 @@ import { startAlertNotifications } from '../alerts/notify';
 import { startAlertsSync } from '../alerts/sync';
 import { isDesktop } from '../desktop';
 import { refreshPermission } from '../desktop/notify';
+import { startDesktopMenuEvents } from '../desktop/prefs';
 import { DEFAULT_CHART_VIEW } from '../store/chartView';
 import type { ChartSession } from '../chart/session';
 import { useLayoutGrid } from '../layout/store';
@@ -158,6 +159,10 @@ export function startPersistence(): () => void {
   const stopAlertNotify = startAlertNotifications();
   // Desktop shell: learn the OS notification permission once (no module-level side effects).
   if (isDesktop()) void refreshPermission();
+  // The app menu's "Settings…" (desktop only; a no-op in a browser).
+  const stopMenuEvents = startDesktopMenuEvents(() =>
+    useUiStore.getState().openDialog('settings', { tab: 'desktop' }),
+  );
 
   // ---------------------------------------------------------------- layout changes
   let changeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -395,6 +400,7 @@ export function startPersistence(): () => void {
     sessionOffs = [];
     stopAlerts();
     stopAlertNotify();
+    stopMenuEvents();
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('beforeunload', onBeforeUnload);
     document.removeEventListener('visibilitychange', onVisible);

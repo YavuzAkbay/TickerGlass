@@ -5,6 +5,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +38,29 @@ impl Paths {
     }
 }
 
+/// What the user can change in Settings → Desktop (start at login is the OS's own state: the
+/// login item, not stored here).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DesktopPrefs {
+    /// Closing the window hides it to the menu bar and keeps the services (and alerts) running.
+    pub keep_running_in_background: bool,
+    /// Alert notifications from the background listener are muted (the app still evaluates).
+    pub pause_notifications: bool,
+    /// The one-time "still running in the menu bar" notification has been shown.
+    pub background_hint_shown: bool,
+}
+
+impl Default for DesktopPrefs {
+    fn default() -> Self {
+        Self {
+            keep_running_in_background: true,
+            pause_notifications: false,
+            background_hint_shown: false,
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppConfig {
@@ -48,9 +72,25 @@ pub struct AppConfig {
     pub preferred_port: Option<u16>,
     /// The app version that last started successfully (drives backup-before-migration).
     pub last_version: Option<String>,
+    #[serde(flatten)]
+    pub prefs: DesktopPrefs,
 }
 
+/// Serialises read-modify-write of `desktop.json` (the boot thread, the settings command and
+/// the tray all save it).
+static CONFIG_LOCK: Mutex<()> = Mutex::new(());
+
 impl AppConfig {
+    /// Loads the file fresh, applies `change` and saves, so one writer never overwrites what
+    /// another saved a moment ago.
+    pub fn update(path: &Path, change: impl FnOnce(&mut Self)) -> io::Result<Self> {
+        let _guard = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cfg = Self::load(path);
+        change(&mut cfg);
+        cfg.save(path)?;
+        Ok(cfg)
+    }
+
     /// A missing file is the first launch; an unreadable or corrupt one is logged and replaced
     /// by the defaults (the file is only a cache of preferences, never user data).
     pub fn load(path: &Path) -> Self {
@@ -202,6 +242,11 @@ mod tests {
         let cfg = AppConfig {
             preferred_port: Some(47821),
             last_version: Some("0.4.2".into()),
+            prefs: DesktopPrefs {
+                keep_running_in_background: false,
+                pause_notifications: true,
+                background_hint_shown: true,
+            },
         };
         cfg.save(&path).unwrap();
         assert_eq!(AppConfig::load(&path), cfg);
@@ -225,6 +270,40 @@ mod tests {
         cfg.save(&path).unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert!(!text.contains("\"port\""), "{text}");
+    }
+
+    #[test]
+    fn prefs_default_when_the_file_predates_them() {
+        let dir = TempDir::new("cfg");
+        let path = dir.0.join("desktop.json");
+        // Written by Phase 2/3 builds: no preference fields at all.
+        fs::write(&path, r#"{"preferredPort": 50000, "lastVersion": "0.4.2"}"#).unwrap();
+        let cfg = AppConfig::load(&path);
+        assert_eq!(cfg.preferred_port, Some(50000));
+        assert_eq!(cfg.last_version.as_deref(), Some("0.4.2"));
+        assert_eq!(cfg.prefs, DesktopPrefs::default());
+        assert!(cfg.prefs.keep_running_in_background);
+        assert!(!cfg.prefs.pause_notifications);
+        // One field set, the others keep their defaults (not zero values).
+        fs::write(&path, r#"{"pauseNotifications": true}"#).unwrap();
+        let cfg = AppConfig::load(&path);
+        assert!(cfg.prefs.pause_notifications);
+        assert!(cfg.prefs.keep_running_in_background);
+    }
+
+    #[test]
+    fn update_keeps_other_fields_and_other_writers_changes() {
+        let dir = TempDir::new("cfg");
+        let path = dir.0.join("desktop.json");
+        AppConfig::update(&path, |c| c.last_version = Some("0.4.2".into())).unwrap();
+        AppConfig::update(&path, |c| c.prefs.pause_notifications = true).unwrap();
+        // A boot that only knows `last_version` must not undo the preference.
+        AppConfig::update(&path, |c| c.last_version = Some("0.5.0".into())).unwrap();
+        let cfg = AppConfig::load(&path);
+        assert_eq!(cfg.last_version.as_deref(), Some("0.5.0"));
+        assert!(cfg.prefs.pause_notifications);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"keepRunningInBackground\": true"), "{text}");
     }
 
     #[test]

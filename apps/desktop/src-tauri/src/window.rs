@@ -7,14 +7,60 @@ use std::process::Command;
 use std::time::Duration;
 
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::runtime::AppState;
+
 pub const SPLASH: &str = "splash";
 pub const MAIN: &str = "main";
+
+/// Whether the app was started hidden (a login launch): no splash, the main window stays hidden.
+pub fn hidden_start(app: &AppHandle) -> bool {
+    app.state::<AppState>().start_hidden.load(Ordering::SeqCst)
+}
+
+/// A login start stays hidden only when there is a menu-bar icon to bring the window back.
+pub fn effective_hidden(requested: bool, tray_ok: bool) -> bool {
+    requested && tray_ok
+}
+
+/// What "bring the app forward" shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Front {
+    Main,
+    Splash,
+    /// No window exists yet (a click during a hidden boot): show the splash.
+    NewSplash,
+}
+
+pub fn front_choice(has_main: bool, has_splash: bool) -> Front {
+    if has_main {
+        Front::Main
+    } else if has_splash {
+        Front::Splash
+    } else {
+        Front::NewSplash
+    }
+}
+
+/// Polls `done` every `step` until it is true or `timeout` passes; true when it became true.
+pub fn wait_for(mut done: impl FnMut() -> bool, step: Duration, timeout: Duration) -> bool {
+    let end = std::time::Instant::now() + timeout;
+    loop {
+        if done() {
+            return true;
+        }
+        if std::time::Instant::now() >= end {
+            return false;
+        }
+        std::thread::sleep(step);
+    }
+}
 
 /// Creates the splash window (or shows the existing one).
 pub fn show_splash(app: &AppHandle) -> tauri::Result<()> {
@@ -79,7 +125,8 @@ pub fn desktop_marker_script() -> String {
 
 /// The IPC capability of the main window: pinned to the exact origin the API is served on
 /// (`http://127.0.0.1:<port>`, no wildcard port, no `localhost`). Native notifications and the
-/// save-file command only: no fs, shell, dialog, sidecar control.
+/// save-file command, the two desktop-preference commands and listening to events (the app menu's
+/// "Settings…"): no fs, shell, dialog, sidecar control.
 pub fn main_capability(port: u16) -> CapabilityBuilder {
     CapabilityBuilder::new(format!("main-{port}"))
         .local(false)
@@ -89,6 +136,10 @@ pub fn main_capability(port: u16) -> CapabilityBuilder {
         .permission("notification:allow-request-permission")
         .permission("notification:allow-notify")
         .permission("allow-save-file")
+        .permission("allow-get-desktop-prefs")
+        .permission("allow-set-desktop-prefs")
+        .permission("core:event:allow-listen")
+        .permission("core:event:allow-unlisten")
 }
 
 /// Grants the main window IPC for `port`, once per port (capabilities cannot be removed at
@@ -150,6 +201,7 @@ pub fn open_main(app: &AppHandle, url: Url) -> tauri::Result<()> {
         .visible(false)
         .on_page_load(move |_, payload| {
             if payload.event() == PageLoadEvent::Finished {
+                apply_zoom(&handle);
                 reveal_main(&handle);
             }
         })
@@ -162,11 +214,24 @@ pub fn open_main(app: &AppHandle, url: Url) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Puts the remembered page zoom on the main window: a reload or a recreated window starts at
+/// 100% again otherwise.
+fn apply_zoom(app: &AppHandle) {
+    let zoom = *crate::runtime::lock(&app.state::<AppState>().zoom);
+    if let Some(main) = app.get_webview_window(MAIN) {
+        if let Err(e) = main.set_zoom(zoom) {
+            log::warn!("cannot restore the page zoom: {e}");
+        }
+    }
+}
+
 fn reveal_main(app: &AppHandle) {
     let Some(main) = app.get_webview_window(MAIN) else {
         return;
     };
-    if let Err(e) = main.show().and_then(|_| main.set_focus()) {
+    if hidden_start(app) {
+        log::info!("started hidden: the main window stays in the menu bar");
+    } else if let Err(e) = main.show().and_then(|_| main.set_focus()) {
         log::warn!("cannot show the main window: {e}");
     }
     if let Some(splash) = app.get_webview_window(SPLASH) {
@@ -179,26 +244,65 @@ fn reveal_main(app: &AppHandle) {
 /// The background service failed after the app was open: swap back to the splash (which shows
 /// the error and the "Show logs" button).
 pub fn back_to_splash(app: &AppHandle) {
+    // The user has to see the error, even after a hidden login start.
+    app.state::<AppState>()
+        .start_hidden
+        .store(false, Ordering::SeqCst);
     if let Err(e) = show_splash(app) {
         log::error!("cannot show the splash window: {e}");
         return;
     }
     if let Some(main) = app.get_webview_window(MAIN) {
-        if let Err(e) = main.close() {
+        // Destroy, not close: a close is a "close to the menu bar" and would only hide it.
+        if let Err(e) = main.destroy() {
             log::warn!("cannot close the main window: {e}");
         }
     }
 }
 
+/// Brings the main window forward (menu bar, Dock click, "Show TickerGlass"); the splash when
+/// the app window is not there. Also ends a hidden login start.
+pub fn show_main(app: &AppHandle) {
+    app.state::<AppState>()
+        .start_hidden
+        .store(false, Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    if let Err(e) = app.show() {
+        log::debug!("cannot unhide the app: {e}");
+    }
+    focus_any(app);
+}
+
 /// A second launch asked us to come forward.
 pub fn focus_any(app: &AppHandle) {
-    let window: Option<WebviewWindow> = app
-        .get_webview_window(MAIN)
-        .or_else(|| app.get_webview_window(SPLASH));
-    if let Some(w) = window {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+    let main = app.get_webview_window(MAIN);
+    let splash = app.get_webview_window(SPLASH);
+    match front_choice(main.is_some(), splash.is_some()) {
+        Front::NewSplash => {
+            if let Err(e) = show_splash(app) {
+                log::error!("cannot show the splash window: {e}");
+            }
+        }
+        Front::Main | Front::Splash => {
+            let window: Option<WebviewWindow> = main.or(splash);
+            if let Some(w) = window {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }
+    }
+}
+
+/// Opens one of our own fixed http(s) links (help menu) in the browser.
+pub fn open_url(url: &str) {
+    match Url::parse(url) {
+        Ok(u) => {
+            if let Err(e) = open_external(&u) {
+                log::warn!("cannot open a link in the browser: {e}");
+            }
+        }
+        Err(e) => log::warn!("bad link: {e}"),
     }
 }
 
@@ -236,6 +340,40 @@ fn open_with_system(target: &OsStr) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hidden_start_needs_a_tray_icon() {
+        assert!(effective_hidden(true, true));
+        assert!(!effective_hidden(true, false));
+        assert!(!effective_hidden(false, true));
+    }
+
+    #[test]
+    fn bringing_the_app_forward_always_shows_something() {
+        assert_eq!(front_choice(true, true), Front::Main);
+        assert_eq!(front_choice(true, false), Front::Main);
+        assert_eq!(front_choice(false, true), Front::Splash);
+        assert_eq!(front_choice(false, false), Front::NewSplash);
+    }
+
+    #[test]
+    fn wait_for_returns_when_done_or_times_out() {
+        let mut n = 0;
+        let ok = wait_for(
+            || {
+                n += 1;
+                n >= 3
+            },
+            Duration::from_millis(1),
+            Duration::from_secs(2),
+        );
+        assert!(ok);
+        assert!(!wait_for(
+            || false,
+            Duration::from_millis(1),
+            Duration::from_millis(20)
+        ));
+    }
 
     fn nav(url: &str) -> Nav {
         nav_decision(&Url::parse(url).unwrap(), 47821)
@@ -288,7 +426,11 @@ mod tests {
                 "notification:allow-is-permission-granted",
                 "notification:allow-request-permission",
                 "notification:allow-notify",
-                "allow-save-file"
+                "allow-save-file",
+                "allow-get-desktop-prefs",
+                "allow-set-desktop-prefs",
+                "core:event:allow-listen",
+                "core:event:allow-unlisten"
             ]
         );
         let other = main_capability(47822).build();

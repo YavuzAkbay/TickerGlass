@@ -213,15 +213,35 @@ describe('desktop notifications', () => {
     expect(await requestDesktopPermission()).toBe('unsupported');
   });
 
-  it('awaits the send and swallows (logs) a failure', async () => {
-    const { sendDesktopNotification } = await import('./notify');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    plugin.sendNotification.mockResolvedValue(undefined);
-    await sendDesktopNotification('AAPL', 'above 200');
-    expect(plugin.sendNotification).toHaveBeenCalledWith({ title: 'AAPL', body: 'above 200' });
-    plugin.sendNotification.mockRejectedValue(new Error('denied'));
-    await sendDesktopNotification('AAPL', 'x');
-    expect(warn).toHaveBeenCalled();
+  it('the web app sends no native notification in the desktop shell (Rust is the sender)', async () => {
+    setDesktop(true);
+    const ctor = vi.fn();
+    vi.stubGlobal('Notification', ctor);
+    const { showBrowserNotification } = await import('../alerts/notify');
+    showBrowserNotification('AAPL', { body: 'above 200', tag: 'alert-1' }, () => {});
+    expect(ctor).not.toHaveBeenCalled();
+    expect(plugin.sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('a browser still gets the Notification API', async () => {
+    const click = vi.fn();
+    const made: { onclick?: () => void; close: () => void }[] = [];
+    vi.stubGlobal(
+      'Notification',
+      class {
+        onclick?: () => void;
+        close = vi.fn();
+        constructor(
+          public title: string,
+          public options: unknown,
+        ) {
+          made.push(this);
+        }
+      },
+    );
+    const { showBrowserNotification } = await import('../alerts/notify');
+    showBrowserNotification('AAPL', { body: 'above 200', tag: 'alert-1' }, click);
+    expect(made).toHaveLength(1);
   });
 
   it('alerts route to the native notification on desktop, not Notification', async () => {

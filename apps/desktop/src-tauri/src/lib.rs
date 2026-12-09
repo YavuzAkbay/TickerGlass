@@ -1,22 +1,33 @@
 //! TickerGlass desktop shell: runs the bundled API and alerts service on the user's machine
 //! and shows the web app in a native window.
 
+mod alerts_ws;
 mod backup;
 mod config;
 mod files;
 mod logs;
+mod menu;
 mod orphans;
+mod prefs;
 mod process;
 mod runtime;
 mod sidecar;
+mod tray;
 mod window;
 
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
-use tauri::{Manager, RunEvent, State, WebviewWindow};
+use tauri::{Manager, RunEvent, State, WebviewWindow, WindowEvent};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+use tauri_plugin_notification::NotificationExt;
 
-use crate::runtime::{AppState, Status};
+use crate::config::AppConfig;
+use crate::prefs::CloseAction;
+use crate::runtime::{lock, AppState, Status};
+
+/// Argument the login item passes: start in the menu bar without showing a window.
+const HIDDEN_ARG: &str = "--hidden";
 
 /// These commands are for the bundled splash only (capabilities grant them to it alone; this
 /// label check is the second lock on that door).
@@ -71,9 +82,27 @@ pub fn run() {
     let app = tauri::Builder::default()
         // First: a second launch must stop here (one SQLite database, one set of sidecars).
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            window::focus_any(app);
+            window::show_main(app);
         }))
         .plugin(log_plugin)
+        // Size, position and maximized state of the main window (not the splash, and not
+        // "visible": a window hidden to the menu bar must not stay hidden next launch).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&[window::SPLASH])
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED
+                        | tauri_plugin_window_state::StateFlags::FULLSCREEN,
+                )
+                .build(),
+        )
+        // The login item (macOS LaunchAgent); driven from Rust only (`prefs.rs`).
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN_ARG]),
+        ))
         // Used from Rust only (`files::save_file`); no capability exposes it to JS.
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -81,8 +110,11 @@ pub fn run() {
             get_status,
             show_logs,
             retry_start,
-            files::save_file
+            files::save_file,
+            prefs::get_desktop_prefs,
+            prefs::set_desktop_prefs
         ])
+        .on_menu_event(|app, event| menu::handle(app, event.id().as_ref()))
         .setup(|app| {
             let handle = app.handle().clone();
             let paths = config::Paths {
@@ -90,8 +122,32 @@ pub fn run() {
                 log_dir: app.path().app_log_dir()?,
             };
             log::info!("TickerGlass {} starting", runtime::APP_VERSION);
-            app.manage(AppState::new(paths.log_dir.clone()));
-            window::show_splash(&handle)?;
+            let hidden = std::env::args().any(|a| a == HIDDEN_ARG);
+            let saved = AppConfig::load(&paths.config_file());
+            app.manage(AppState::new(
+                paths.log_dir.clone(),
+                paths.config_file(),
+                saved.prefs,
+                hidden,
+            ));
+            if let Err(e) = menu::install(&handle) {
+                log::warn!("cannot build the app menu: {e}");
+            }
+            let tray_ok = tray::create(&handle);
+            // A hidden start without a menu-bar icon would leave no way to the window.
+            let hidden = window::effective_hidden(hidden, tray_ok);
+            if !hidden {
+                handle
+                    .state::<AppState>()
+                    .start_hidden
+                    .store(false, Ordering::SeqCst);
+            }
+            alerts_ws::spawn(handle.clone());
+            if hidden {
+                log::info!("launched at login: starting in the menu bar");
+            } else {
+                window::show_splash(&handle)?;
+            }
             // SIGTERM/SIGINT/SIGHUP: leave through the normal exit path so the sidecars stop.
             let for_signal = handle.clone();
             if let Err(e) = ctrlc::set_handler(move || for_signal.exit(0)) {
@@ -134,8 +190,80 @@ pub fn run() {
                 handle.exit(0);
             }
         }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == window::MAIN => {
+            let state = handle.state::<AppState>();
+            let current = lock(&state.prefs).clone();
+            let action = prefs::close_action(
+                &current,
+                state.tray_ok.load(Ordering::SeqCst),
+                prefs::quitting(handle),
+            );
+            if action == CloseAction::HideToTray {
+                api.prevent_close();
+                hide_to_menu_bar(handle);
+            }
+        }
+        // Dock icon clicked while no window is showing.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => window::show_main(handle),
         // Safety net (e.g. an exit that bypassed the request): idempotent and quick when done.
         RunEvent::Exit => runtime::shutdown(handle),
         _ => {}
     });
+}
+
+/// The window was closed but the app keeps running (alerts keep evaluating): hide it, and tell
+/// the user once where it went.
+fn hide_to_menu_bar(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window(window::MAIN) {
+        if w.is_fullscreen().unwrap_or(false) {
+            // Hiding a full-screen window leaves an empty Space behind: leave full screen
+            // first and hide once the transition is over (it is animated and asynchronous).
+            let app = app.clone();
+            let spawned = std::thread::Builder::new()
+                .name("hide-fullscreen".into())
+                .spawn(move || {
+                    let Some(w) = app.get_webview_window(window::MAIN) else {
+                        return;
+                    };
+                    if let Err(e) = w.set_fullscreen(false) {
+                        log::warn!("cannot leave full screen: {e}");
+                    }
+                    let left = window::wait_for(
+                        || !w.is_fullscreen().unwrap_or(false),
+                        Duration::from_millis(100),
+                        Duration::from_secs(3),
+                    );
+                    if !left {
+                        log::warn!("full screen did not end in time; hiding anyway");
+                    }
+                    if let Err(e) = w.hide() {
+                        log::warn!("cannot hide the main window: {e}");
+                    }
+                });
+            if let Err(e) = spawned {
+                log::warn!("cannot hide the full-screen window: {e}");
+            }
+        } else if let Err(e) = w.hide() {
+            log::warn!("cannot hide the main window: {e}");
+        }
+    }
+    log::info!("main window closed: still running in the menu bar");
+    if prefs::hint_pending(app) && alerts_ws::notifications_allowed(app) {
+        match app
+            .notification()
+            .builder()
+            .title("TickerGlass")
+            .body("TickerGlass is still running in the menu bar")
+            .show()
+        {
+            // Only a hint that was really shown counts as shown.
+            Ok(()) => prefs::mark_hint_shown(app),
+            Err(e) => log::warn!("cannot show the menu-bar hint: {e}"),
+        }
+    }
 }

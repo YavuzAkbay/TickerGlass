@@ -206,6 +206,7 @@ def test_entered_symbols_log_once_with_deliveries(env: Env) -> None:
     (frame,) = env.published
     assert frame["topic"] == "alerts" and frame["type"] == "alert.fired"
     assert frame["alert"] is None and frame["entry"]["alertId"] is None
+    assert frame["notifyBrowser"] is False
     assert frame["entry"]["message"] == entry.message
     assert env.client.get("/api/alerts/log").json()["entries"][0]["message"] == entry.message
 

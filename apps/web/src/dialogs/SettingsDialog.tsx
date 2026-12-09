@@ -5,6 +5,7 @@ import {
   ChartCandlestick,
   ChevronDown,
   Database,
+  Monitor,
   Paintbrush,
   PanelTop,
   Plug,
@@ -48,7 +49,9 @@ import { useAppStore, type Theme } from '../store/app';
 import { DEFAULT_STATUS_LINE, useChartView, type StatusLineSettings } from '../store/chartView';
 import { TradingTab } from '../replay/TradingTab';
 import { AccountTab } from '../settings/AccountTab';
+import { isDesktop } from '../desktop';
 import { AiTab } from '../settings/AiTab';
+import { DesktopTab } from '../settings/DesktopTab';
 import { McpTab } from '../settings/McpTab';
 import { isAdminInfo } from '../auth/access';
 import { ServerTab } from '../settings/ServerTab';
@@ -75,6 +78,7 @@ type TabId =
   | 'server'
   | 'ai'
   | 'mcp'
+  | 'desktop'
   | 'account'
   | 'users';
 
@@ -95,6 +99,7 @@ const TABS: {
   { id: 'server', label: 'settings.tab.server', icon: Server },
   { id: 'ai', label: 'settings.tab.ai', icon: Sparkles },
   { id: 'mcp', label: 'settings.tab.mcp', icon: Plug },
+  { id: 'desktop', label: 'settings.tab.desktop', icon: Monitor },
   { id: 'account', label: 'settings.tab.account', icon: UserRound },
   { id: 'users', label: 'settings.tab.users', icon: Users },
 ];
@@ -105,7 +110,8 @@ export function visibleTabs(info: AuthState | null): typeof TABS {
     (def) =>
       (def.id !== 'account' || !!info?.user?.id) &&
       (def.id !== 'users' || !!info?.canManageUsers) &&
-      (def.id !== 'ai' || isAdminInfo(info)),
+      (def.id !== 'ai' || isAdminInfo(info)) &&
+      (def.id !== 'desktop' || isDesktop()),
   );
 }
 
@@ -625,6 +631,8 @@ export default function SettingsDialog({ onClose, arg }: { onClose: () => void; 
     content = <AiTab />;
   } else if (tab === 'mcp') {
     content = <McpTab />;
+  } else if (tab === 'desktop') {
+    content = <DesktopTab />;
   } else if (tab === 'account') {
     content = <AccountTab />;
   } else if (tab === 'users') {

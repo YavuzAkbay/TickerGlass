@@ -55,13 +55,3 @@ export async function requestDesktopPermission(): Promise<Permission> {
   }
   return cached;
 }
-
-/** A native notification. Clicks cannot be observed on desktop, so there is no click handler. */
-export async function sendDesktopNotification(title: string, body: string): Promise<void> {
-  try {
-    const { sendNotification } = await import('@tauri-apps/plugin-notification');
-    await sendNotification({ title, body });
-  } catch (err) {
-    console.warn('desktop notification failed', err);
-  }
-}

@@ -148,6 +148,7 @@ export const en = {
   'settings.tab.account': 'Account',
   'settings.tab.users': 'Users',
   'settings.tab.mcp': 'MCP',
+  'settings.tab.desktop': 'Desktop',
   'settings.dataSource.title': 'Market data provider',
   'settings.dataSource.note':
     'Applies immediately, not with Ok or Cancel: the page reloads on the new provider and cached market data is cleared. Other changes in this dialog that are not applied with Ok are discarded.',
@@ -220,6 +221,24 @@ export const en = {
   'users.create': 'Create user',
   'users.created': 'User {name} created',
   'users.error.usernameRequired': 'Enter a username.',
+
+  // Desktop settings tab (desktop app only)
+  'desktop.intro':
+    'How the TickerGlass app behaves on this computer. These settings belong to this computer, not to your account.',
+  'desktop.section.background': 'Background',
+  'desktop.keepRunning': 'Keep running in the menu bar when the window is closed',
+  'desktop.keepRunningHint':
+    'Closing the window hides it instead of quitting, so your alerts keep being checked. Quit from the menu bar icon or with ⌘Q.',
+  'desktop.startAtLogin': 'Start at login',
+  'desktop.startAtLoginHint': 'Opens TickerGlass in the menu bar when you log in.',
+  'desktop.section.notifications': 'Notifications',
+  'desktop.pause': 'Pause alert notifications',
+  'desktop.pauseHint':
+    'Mutes the system notifications for fired alerts while the window is out of sight. Alerts are still checked and logged.',
+  'desktop.loading': 'Loading…',
+  'desktop.loadFail': 'Could not read the desktop settings: {error}',
+  'desktop.saveFail': 'Could not save the desktop setting: {error}',
+  'desktop.retry': 'Try again',
 
   // MCP settings tab
   'mcp.intro':

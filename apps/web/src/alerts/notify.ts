@@ -1,11 +1,7 @@
 /** In-app alert notifications: toast, sound and browser Notification (docs/alerts.md §5.6). */
 import type { AlertLogEntry, AlertNotify } from '@tickerglass/alerts';
 import { isDesktop } from '../desktop';
-import {
-  desktopPermission,
-  requestDesktopPermission,
-  sendDesktopNotification,
-} from '../desktop/notify';
+import { desktopPermission, requestDesktopPermission } from '../desktop/notify';
 import { actionToast } from '../ui/Toast';
 import { onAlertFired, type FiredAlertInfo } from './events';
 import { openAlertLog, useAlerts } from './store';
@@ -91,6 +87,29 @@ export async function requestBrowserPermission(): Promise<NotifPermission> {
   }
 }
 
+/**
+ * The browser's Notification for a hidden tab. Not in the desktop shell: a hidden webview is
+ * throttled, so the shell's own `/ws` listener (`alerts_ws.rs`) sends the native notification
+ * and is the only sender. The toast and sound here still run.
+ */
+export function showBrowserNotification(
+  title: string,
+  options: { body: string; tag: string },
+  onClick: () => void,
+): void {
+  if (isDesktop()) return;
+  try {
+    const n = new Notification(title, options);
+    n.onclick = () => {
+      window.focus();
+      onClick();
+      n.close();
+    };
+  } catch (err) {
+    console.warn('browser notification failed', err);
+  }
+}
+
 const liveDeps = (): NotifyDeps => ({
   visibility: () => (document.visibilityState === 'hidden' ? 'hidden' : 'visible'),
   permission: browserPermission,
@@ -101,23 +120,7 @@ const liveDeps = (): NotifyDeps => ({
   toast: (message, ms, openLog) =>
     void actionToast(message, [{ label: 'Open log', run: openLog }], 'info', ms),
   sound: (p) => void playSound(p.sound, p.volume),
-  browser: (title, options, onClick) => {
-    if (isDesktop()) {
-      // The native notification cannot report clicks; the toast and the alert log still can.
-      void sendDesktopNotification(title, options.body);
-      return;
-    }
-    try {
-      const n = new Notification(title, options);
-      n.onclick = () => {
-        window.focus();
-        onClick();
-        n.close();
-      };
-    } catch (err) {
-      console.warn('browser notification failed', err);
-    }
-  },
+  browser: showBrowserNotification,
   openLog: (id) => openAlertLog(id),
 });
 
