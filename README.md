@@ -9,11 +9,12 @@
 No subscription, no ads, no telemetry. Your watchlists, drawings, alerts and trades stay in your own database.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7b8cff)](LICENSE)
-[![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](#quick-start)
+[![macOS app](https://img.shields.io/badge/macOS-app%20%7C%20Homebrew-000000?logo=apple&logoColor=white)](#macos-app)
+[![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](#docker)
 [![Self-hosted](https://img.shields.io/badge/self--hosted-yes-34c38f)](docs/self-hosting.md)
 [![PWA](https://img.shields.io/badge/PWA-installable-5a0fc8)](#install-as-an-app)
 
-[Quick start](#quick-start) · [Features](#features) · [Screenshots](#a-closer-look) · [Self-hosting guide](docs/self-hosting.md) · [Docs](#documentation)
+[Download for Mac](#macos-app) · [Quick start](#quick-start) · [Features](#features) · [Screenshots](#a-closer-look) · [Self-hosting guide](docs/self-hosting.md) · [Docs](#documentation)
 
 <br>
 
@@ -38,8 +39,9 @@ TickerGlass gives you those features as free, open-source software that you run 
 - 🔌 **Bring your own data.** Yahoo Finance works without an API key. You can also switch to
   Twelve Data, Alpaca, Tiingo, Massive (Polygon.io), Stooq or public crypto exchange data, or to a
   fully offline demo feed.
-- 🐳 **One command to run.** Docker Compose on Linux, macOS or Windows, with ready-made templates for
-  Unraid, TrueNAS, CasaOS, Umbrel and Kubernetes (Helm).
+- 🖥️ **A native Mac app.** Install it with Homebrew or a DMG, no Docker needed.
+- 🐳 **One command to self-host.** Docker Compose on Linux, macOS or Windows, with ready-made
+  templates for Unraid, TrueNAS, CasaOS, Umbrel and Kubernetes (Helm).
 
 ### Features that are usually paid add-ons
 
@@ -134,9 +136,34 @@ TickerGlass gives you those features as free, open-source software that you run 
 
 ## Quick start
 
+Use the [macOS app](#macos-app) on a Mac, or [Docker](#docker) to run TickerGlass on a server, NAS,
+Linux or Windows.
+
+### macOS app
+
+Install with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask yavuzakbay/tap/tickerglass
+```
+
+Or download the DMG from the [latest release](https://github.com/YavuzAkbay/TickerGlass/releases/latest),
+open it and drag TickerGlass to Applications.
+
+Then open TickerGlass and click **Start**. Everything runs on your Mac, with your data in a local
+database. The app can also connect to a server you already host.
+
+- Requires macOS 12 or newer on **Apple Silicon** (M1 or later). There is no Intel build.
+- Signed and notarized by Apple, and updates itself.
+- Menu-bar icon and native notifications, so alerts keep running with the window closed.
+
+Details, data locations and uninstalling: [Desktop app](docs/desktop.md).
+
+### Docker
+
 Requirements: Docker Engine and the Docker Compose plugin.
 
-### Prebuilt images (recommended)
+#### Prebuilt images (recommended)
 
 You don't need to clone or build anything. Multi-arch images (amd64 and arm64) are published with every release:
 
@@ -153,7 +180,7 @@ Open <http://localhost:8080>. That's it.
 
 To update later, run `docker compose pull && docker compose up -d`. To pin a version, set `TICKERGLASS_TAG` in `.env`. See the [self-hosting guide](docs/self-hosting.md) for details.
 
-### Build from source
+#### Build from source
 
 ```sh
 git clone https://github.com/YavuzAkbay/TickerGlass.git
@@ -164,7 +191,7 @@ docker compose up -d --build
 
 The web UI is at <http://localhost:8080>, and the API health endpoint is at <http://localhost:8000/api/health>.
 
-### App stores and NAS platforms
+#### App stores and NAS platforms
 
 Templates for **Unraid, TrueNAS, CasaOS, Umbrel** and a **Helm chart** for Kubernetes are in [`deploy/`](deploy). A single-container all-in-one image (`ghcr.io/yavuzakbay/tickerglass`, port 8080) backs the Unraid and CasaOS templates. See [Option C in the self-hosting guide](docs/self-hosting.md#option-c-app-stores).
 
@@ -189,7 +216,7 @@ docker compose --profile postgres up -d --build
 
 ## Install as an app
 
-**macOS desktop app (Apple Silicon).** A native app that runs everything on your computer, with no Docker: download the DMG from the [latest release](https://github.com/YavuzAkbay/TickerGlass/releases/latest) or run `brew install --cask yavuzakbay/tap/tickerglass`. It can also connect to a server you already host. See [Desktop app](docs/desktop.md).
+**macOS.** Use the native [macOS app](#macos-app).
 
 **Browser (PWA).** The web app is a PWA. In Chrome or Edge on the desktop, and in Android browsers, use the install icon in the address bar ("Install TickerGlass" or "Add to home screen"). On iOS, use Share → Add to Home Screen. The installed app opens without the browser UI, and the charts you have open keep working while the server is briefly unreachable.
 
