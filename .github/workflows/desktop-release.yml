@@ -241,6 +241,32 @@ jobs:
           releaseDraft: ${{ env.REHEARSAL != 'true' }}
           uploadUpdaterJson: ${{ env.REHEARSAL != 'true' }}
 
+      # Tauri notarizes the .app only. Gatekeeper also assesses the downloaded disk image, so it
+      # gets its own ticket, and the stapled file replaces the one tauri-action uploaded.
+      - name: Notarize and staple the DMG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          dmg="apps/desktop/src-tauri/target/release/bundle/dmg/TickerGlass_${version}_aarch64.dmg"
+          if [ "$NOTARY_METHOD" = api ]; then
+            auth=(--key "$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+          else
+            auth=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
+          fi
+          xcrun notarytool submit "$dmg" "${auth[@]}" --wait
+          xcrun stapler staple "$dmg"
+          spctl -a -vv -t open --context context:primary-signature "$dmg"
+          if [ "$REHEARSAL" != 'true' ]; then
+            gh release upload "$TAG" "$dmg" --clobber --repo "$GITHUB_REPOSITORY"
+          fi
+
       - name: Smoke test of the shipped artifacts (DMG copy and updater archive)
         run: |
           set -euo pipefail
@@ -260,7 +286,7 @@ jobs:
           version="$(tr -d '[:space:]' < VERSION)"
           assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
           echo "$assets"
-          for want in "TickerGlass_${version}_aarch64.dmg" "TickerGlass.app.tar.gz" "TickerGlass.app.tar.gz.sig" "latest.json"; do
+          for want in "TickerGlass_${version}_aarch64.dmg" "TickerGlass_${version}_aarch64.app.tar.gz" "TickerGlass_${version}_aarch64.app.tar.gz.sig" "latest.json"; do
             echo "$assets" | grep -qx "$want" || { echo "::error::release asset $want is missing"; exit 1; }
           done
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$RUNNER_TEMP"

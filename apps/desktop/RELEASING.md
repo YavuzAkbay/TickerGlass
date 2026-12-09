@@ -139,7 +139,7 @@ or touched, no `latest.json` is published and `bump-cask` is skipped.
 2. Commit, push, then tag `vX.Y.Z` (the tag must equal `VERSION`, final versions only).
    `release.yml` publishes the images; `desktop-release.yml` waits for your approval (environment
    `release`), builds and publishes the desktop app, then updates the cask.
-3. Verify: the release has `TickerGlass_X.Y.Z_aarch64.dmg`, `TickerGlass.app.tar.gz`, its `.sig` and
+3. Verify: the release has `TickerGlass_X.Y.Z_aarch64.dmg`, `TickerGlass_X.Y.Z_aarch64.app.tar.gz`, its `.sig` and
    `latest.json`; on a Mac with the previous version, **Check for Updates...** installs it and the
    data is still there; `brew install --cask yavuzakbay/tap/tickerglass` works.
 
