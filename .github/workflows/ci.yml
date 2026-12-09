@@ -39,3 +39,84 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest
+
+  # --- desktop app -------------------------------------------------------------------------
+  # Only when something the desktop app is made of changes (it is the slow, macOS-minutes part).
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            rust:
+              - 'apps/desktop/**'
+              - 'VERSION'
+              - '.github/workflows/ci.yml'
+            e2e:
+              - 'api/**'
+              - 'apps/web/**'
+              - 'packages/**'
+              - 'e2e/**'
+              - 'e2e-desktop/**'
+              - 'pnpm-lock.yaml'
+              - 'VERSION'
+              - 'playwright.desktop.config.ts'
+              - '.github/workflows/ci.yml'
+
+  desktop:
+    # The Rust shell: format, lints, unit tests, and the version-sync check. No sidecars are
+    # built here (Python/Node freezes take minutes and are covered by the release workflow's
+    # packaged smoke test); empty resource folders are enough for the Tauri build script.
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: apps/desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node ../scripts/sync-desktop-version.mjs --check
+      # The version and components come from src-tauri/rust-toolchain.toml (the working directory).
+      - run: rustup toolchain install --no-self-update && rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Empty resource folders (tauri-build only checks that they exist)
+        run: |
+          for d in web api alerts; do mkdir -p resources/$d && touch resources/$d/.keep; done
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  e2e-desktop:
+    # The Playwright suite against the API's own origin in desktop mode (what the app's webview
+    # shows): the API serves the built web app and checks Host and the desktop cookie.
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v6
+      - run: pnpm install --frozen-lockfile
+      - run: uv sync --frozen
+        working-directory: api
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e:desktop

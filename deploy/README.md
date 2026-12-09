@@ -28,7 +28,11 @@ deploy/smoke-aio.sh tickerglass:smoke 99 100   # the Unraid user
 When `VERSION` changes, bump together: `helm/tickerglass/Chart.yaml` (`version` and `appVersion`),
 `umbrel/tickerglass-store-tickerglass/umbrel-app.yml` (`version`) and the three image tags in
 `umbrel/tickerglass-store-tickerglass/docker-compose.yml`. `check.py` fails until they all match.
-The other templates track `latest` and need no edit.
+The other templates track `latest` and need no edit. Also run
+`node apps/desktop/scripts/sync-desktop-version.mjs` (it writes `VERSION` into the desktop app's
+`package.json`, `src-tauri/Cargo.toml` and `Cargo.lock`; CI runs it with `--check` and fails on drift),
+then follow [apps/desktop/RELEASING.md](../apps/desktop/RELEASING.md) for the signed macOS build that
+the `v*` tag triggers (`.github/workflows/desktop-release.yml`).
 
 ## Keeping environment variables in sync
 

@@ -308,6 +308,18 @@ pub fn main_capability(port: u16) -> CapabilityBuilder {
     )
 }
 
+/// Local mode only: the page may check for and install an update of the app. Never granted to a
+/// remote origin (a server must not be able to install software), and `local_caller_ok` checks
+/// the mode again at every call.
+pub fn update_capability(port: u16) -> CapabilityBuilder {
+    CapabilityBuilder::new(format!("main-update-{port}"))
+        .window(MAIN)
+        .local(false)
+        .remote(format!("http://127.0.0.1:{port}"))
+        .permission("allow-check-update")
+        .permission("allow-install-update")
+}
+
 /// The capability's URL pattern for a server origin (`scheme://host[:port]`): the host is
 /// escaped so nothing in it is read as pattern syntax (an IPv6 literal's `[` and `:` would
 /// otherwise not even parse).
@@ -357,6 +369,9 @@ fn grant_main_capability(app: &AppHandle, scope: &NavScope) -> tauri::Result<()>
         NavScope::Remote { server } => remote_capability(granted.len(), server),
     };
     app.add_capability(capability)?;
+    if let NavScope::Local { port } = scope {
+        app.add_capability(update_capability(*port))?;
+    }
     granted.push(origin);
     Ok(())
 }
@@ -378,6 +393,16 @@ pub fn main_caller_ok(window: &WebviewWindow) -> Result<(), String> {
         Ok(())
     } else {
         Err("not available from this page".into())
+    }
+}
+
+/// `main_caller_ok`, and the app runs its own bundled server (not a remote one).
+pub fn local_caller_ok(window: &WebviewWindow) -> Result<(), String> {
+    main_caller_ok(window)?;
+    if *lock(&window.state::<AppState>().active_mode) == Some(Mode::Local) {
+        Ok(())
+    } else {
+        Err("not available when connected to a server".into())
     }
 }
 
@@ -1014,6 +1039,29 @@ mod tests {
         "core:event:allow-listen",
         "core:event:allow-unlisten",
     ];
+
+    #[test]
+    fn the_update_capability_is_local_and_exactly_two_commands() {
+        use tauri::ipc::RuntimeCapability;
+        use tauri::utils::acl::capability::CapabilityFile;
+        let CapabilityFile::Capability(c) = update_capability(47821).build() else {
+            panic!("a single capability");
+        };
+        assert_eq!(c.identifier, "main-update-47821");
+        assert!(!c.local);
+        assert_eq!(
+            c.remote.expect("remote").urls,
+            vec!["http://127.0.0.1:47821".to_string()]
+        );
+        let perms: Vec<String> = c
+            .permissions
+            .iter()
+            .map(|p| p.identifier().get().to_string())
+            .collect();
+        assert_eq!(perms, ["allow-check-update", "allow-install-update"]);
+        // The shared main/remote permission set has no update command.
+        assert!(!MAIN_PERMISSIONS.iter().any(|p| p.contains("update")));
+    }
 
     #[test]
     fn the_remote_capability_has_the_same_permissions_pinned_to_the_server() {

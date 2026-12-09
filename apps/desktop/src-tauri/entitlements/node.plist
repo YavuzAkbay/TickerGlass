@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The bundled Node.js (`alerts/node`, runs the alerts service).
+  - allow-jit: V8 maps its generated code with MAP_JIT; without it the hardened runtime kills
+    node at start.
+  - disable-library-validation: node loads the isolated-vm addon (`.node`). Under ad-hoc signing
+    the addon has no Team ID and library validation refuses it; with the Developer ID build both
+    share a Team ID and only allow-jit may be needed. Kept until a notarized build proves
+    otherwise.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>

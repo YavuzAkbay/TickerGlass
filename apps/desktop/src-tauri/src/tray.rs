@@ -78,7 +78,7 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
     let icon = Image::from_bytes(ICON)?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon_templated(icon)
-        .tooltip("TickerGlass")
+        .tooltip(DEFAULT_TOOLTIP)
         .menu(&menu)
         // Left click shows the window; the menu is for the right click.
         .show_menu_on_left_click(false)
@@ -96,6 +96,18 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
         .build(app)?;
     app.manage(TrayHandles { pause, back });
     Ok(())
+}
+
+/// The tooltip the tray icon has when nothing else is going on.
+pub const DEFAULT_TOOLTIP: &str = "TickerGlass";
+
+/// Sets the tray icon's tooltip (progress of an update). Nothing happens without a tray icon.
+pub fn set_tooltip(app: &AppHandle, text: &str) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        if let Err(e) = tray.set_tooltip(Some(text)) {
+            log::debug!("cannot set the tray tooltip: {e}");
+        }
+    }
 }
 
 /// Puts the pause check mark in the tray in line with the setting.

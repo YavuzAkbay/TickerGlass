@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Main TickerGlass binary (the Tauri shell). Hardened runtime with NO exceptions: the web view
+  runs in WebKit's own helper processes (they have their own entitlements), the shell loads no
+  third-party code, uses no JIT and is not sandboxed. Do not add keys here without a failing
+  launch that proves the need (see apps/desktop/RELEASING.md, "Entitlements").
+-->
+<plist version="1.0">
+  <dict/>
+</plist>

@@ -201,6 +201,33 @@ pub fn shutdown(app: &AppHandle) {
     }
 }
 
+/// Stops the local services for an update install WITHOUT quitting: the running start is
+/// overtaken (the boot thread idles) and the services are gone. False when there were none
+/// (remote mode, nothing started). `resume_services` starts them again.
+pub fn pause_services(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let Some(sup) = lock(&state.supervisor).clone() else {
+        return false;
+    };
+    {
+        let mut s = lock(&state.status);
+        // Under the status lock, like `begin_switch`: the old start never writes after this.
+        state.generation.fetch_add(1, Ordering::SeqCst);
+        s.phase = "starting";
+        s.message = "Installing the update…".into();
+    }
+    lock(&sup).shutdown();
+    *lock(&state.supervisor) = None;
+    *lock(&state.alerts_target) = None;
+    true
+}
+
+/// Starts the local mode again after `pause_services` (the update could not be installed).
+pub fn resume_services(app: &AppHandle) {
+    log::info!("starting the services again after a failed update");
+    begin_switch(app, Mode::Local, None);
+}
+
 /// "Try again" on the splash: only meaningful after a failure.
 pub fn request_retry(state: &AppState) -> bool {
     let mut s = lock(&state.status);

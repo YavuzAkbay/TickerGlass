@@ -16,6 +16,8 @@ fn main() {
             "cancel_chooser",
             "test_server",
             "open_mode_chooser",
+            "check_update",
+            "install_update",
         ]),
     ))
     .expect("failed to run the Tauri build script");

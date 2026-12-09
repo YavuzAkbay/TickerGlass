@@ -11,7 +11,8 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:desktop": "VITE_E2E=1 pnpm --filter @tickerglass/web build && playwright test -c playwright.desktop.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

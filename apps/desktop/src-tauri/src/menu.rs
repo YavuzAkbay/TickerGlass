@@ -130,7 +130,13 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             ..Default::default()
         }),
     )?;
-    let updates = MenuItem::with_id(app, ID_UPDATES, "Check for Updates…", false, None::<&str>)?;
+    let updates = MenuItem::with_id(
+        app,
+        ID_UPDATES,
+        "Check for Updates…",
+        crate::updater::enabled(app),
+        None::<&str>,
+    )?;
     let settings = MenuItem::with_id(app, ID_SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?;
     let quit = MenuItem::with_id(app, ID_QUIT, "Quit TickerGlass", true, Some("CmdOrCtrl+Q"))?;
     let change = MenuItem::with_id(
@@ -260,6 +266,7 @@ pub fn handle(app: &AppHandle, id: &str) {
                 log::warn!("cannot ask the app to open Settings: {e}");
             }
         }
+        ID_UPDATES => crate::updater::menu_check(app),
         ID_QUIT | crate::tray::ID_QUIT => quit(app),
         ID_CHANGE_SERVER => {
             if let Err(e) = window::show_chooser(app, true) {

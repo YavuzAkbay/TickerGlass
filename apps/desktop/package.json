@@ -1,6 +1,6 @@
 {
   "name": "@tickerglass/desktop",
-  "version": "0.0.0",
+  "version": "0.4.2",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -11,7 +11,10 @@
     "build:app": "node scripts/build-sidecars.mjs && tauri build",
     "build:debug": "node scripts/build-sidecars.mjs && tauri build --debug",
     "cargo:test": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "cargo:lint": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings"
+    "cargo:lint": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "sign:sidecars": "node scripts/sign-sidecars.mjs",
+    "sync-version": "node scripts/sync-desktop-version.mjs",
+    "build:release": "node scripts/sync-desktop-version.mjs --check && node scripts/build-sidecars.mjs && node scripts/sign-sidecars.mjs && tauri build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

@@ -1,7 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn();
-vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
+class FakeChannel<T> {
+  onmessage: (m: T) => void = () => {};
+}
+const channels: FakeChannel<unknown>[] = [];
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...a: unknown[]) => invoke(...a),
+  Channel: class extends FakeChannel<unknown> {
+    constructor() {
+      super();
+      channels.push(this);
+    }
+  },
+}));
 
 const plugin = vi.hoisted(() => ({
   isPermissionGranted: vi.fn(),
@@ -337,8 +349,61 @@ describe('desktop notifications', () => {
 });
 
 describe('desktop updater', () => {
-  it('is unsupported for now', async () => {
+  it('is unsupported in a browser and when connected to a remote server', async () => {
     const { checkForDesktopUpdate } = await import('./updater');
     expect(await checkForDesktopUpdate()).toBe('unsupported');
+    setDesktop(true, 'remote');
+    expect(await checkForDesktopUpdate()).toBe('unsupported');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('maps the shell answers', async () => {
+    setDesktop(true);
+    const { checkForDesktopUpdate } = await import('./updater');
+    invoke.mockResolvedValueOnce({ status: 'unsupported' });
+    expect(await checkForDesktopUpdate()).toBe('unsupported');
+    invoke.mockResolvedValueOnce({ status: 'upToDate', version: '0.4.2' });
+    expect(await checkForDesktopUpdate()).toEqual({ available: false, version: '0.4.2' });
+    invoke.mockResolvedValueOnce({
+      status: 'available',
+      version: '0.5.0',
+      notes: 'Fixes',
+      date: null,
+    });
+    expect(await checkForDesktopUpdate()).toEqual({
+      available: true,
+      version: '0.5.0',
+      notes: 'Fixes',
+      date: undefined,
+    });
+    expect(invoke).toHaveBeenCalledWith('check_update');
+    invoke.mockResolvedValueOnce({ status: 'nonsense' });
+    await expect(checkForDesktopUpdate()).rejects.toThrow('Unexpected');
+  });
+
+  it('installs with progress over a channel and never in remote mode', async () => {
+    const { installDesktopUpdate, parseInstallEvent } = await import('./updater');
+    setDesktop(true, 'remote');
+    await expect(installDesktopUpdate(() => {})).rejects.toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+
+    setDesktop(true);
+    const seen: unknown[] = [];
+    invoke.mockImplementationOnce(async (_cmd: string, args: { onEvent: FakeChannel<unknown> }) => {
+      args.onEvent.onmessage({ event: 'started', total: 200 });
+      args.onEvent.onmessage({ event: 'progress', downloaded: 50 });
+      args.onEvent.onmessage({ event: 'bogus' });
+      args.onEvent.onmessage({ event: 'installing' });
+      args.onEvent.onmessage({ event: 'restarting' });
+    });
+    await installDesktopUpdate((p) => seen.push(p));
+    expect(invoke.mock.calls[0]?.[0]).toBe('install_update');
+    expect(seen).toEqual([
+      { phase: 'downloading', downloaded: 0, total: 200 },
+      { phase: 'downloading', downloaded: 50, total: 200 },
+      { phase: 'installing' },
+      { phase: 'restarting' },
+    ]);
+    expect(parseInstallEvent(null)).toBeNull();
   });
 });

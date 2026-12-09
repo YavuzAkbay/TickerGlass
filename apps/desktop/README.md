@@ -20,11 +20,20 @@ version and its SHA-256, and the exact PyInstaller versions, are in `scripts/bui
 (fingerprints hash file contents). `TG_RESOURCE_DIR=<dir>` makes a debug build use another
 resources folder (same layout); release builds ignore it.
 
+## Package, sign, release
+
+`pnpm --filter @tickerglass/desktop build:release` (sidecars, sign them, `tauri build`) and
+`scripts/smoke-app.sh <app>` for a built app; `APPLE_SIGNING_IDENTITY=-` signs ad-hoc for local
+tests. Signing, notarization, the updater key, the Homebrew cask and the CI workflow
+(`.github/workflows/desktop-release.yml`, dormant until `DESKTOP_RELEASE=true`) are in
+[RELEASING.md](RELEASING.md). User documentation: [docs/desktop.md](../../docs/desktop.md).
+
 ## Design notes
 
 - **Bundle id** `app.tickerglass.desktop` lives only in `src-tauri/tauri.conf.json` (placeholder
-  until locked before Phase 5). Product name `TickerGlass`. The version comes from
-  `src-tauri/Cargo.toml` and must equal the root `VERSION` (sync script: Phase 5).
+  until locked before the first release; changing it is that one line, see `RELEASING.md`). Product
+  name `TickerGlass`. The version comes from `src-tauri/Cargo.toml` and must equal the root
+  `VERSION`: `node scripts/sync-desktop-version.mjs` writes it (and `--check` fails on drift; CI runs it).
 - **Layout** inside the app's resources: `api/tgapi/tgapi` (PyInstaller onedir), `alerts/node` +
   `alerts/dist` + `alerts/node_modules/{isolated-vm,node-gyp-build}` + `alerts/alerts-launch.mjs`,
   `web/` (the API serves it).
@@ -58,6 +67,12 @@ resources folder (same layout); release builds ignore it.
   API is not started and the splash says so.
 - **Logs**: `~/Library/Logs/app.tickerglass.desktop/` (`tickerglass.log`, `api.log`, `alerts.log`;
   size-capped with one rotated generation). The splash's "Show logs" button opens that folder.
+- **Updates** (`updater.rs`): disabled while `plugins.updater.pubkey` is empty. Enabled: the app
+  menu's "Check for Updates..." (native dialogs, both modes) and the commands `check_update` /
+  `install_update` (progress over a channel) for the main window in local mode only (own
+  capability `main-update-<port>`, plus a mode check in the command). Install order: download and
+  verify, stop the sidecars, swap the bundle, relaunch through a small `sh` that waits for this
+  process to exit (single-instance would otherwise hand the new launch to the old one).
 - **Capabilities**: `splash` gets `core:default` and its three commands. `main` (the window that
   shows `http://127.0.0.1:<port>`; `capabilities/main.json`, remote URLs `127.0.0.1:*` and
   `localhost:*`) gets only notification (check/request/notify) and `allow-save-file`: no fs, shell,

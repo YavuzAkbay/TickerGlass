@@ -15,6 +15,7 @@ mod runtime;
 mod server;
 mod sidecar;
 mod tray;
+mod updater;
 mod window;
 
 use std::sync::atomic::Ordering;
@@ -114,6 +115,9 @@ pub fn run() {
         // Used from Rust only (`files::save_file`); no capability exposes it to JS.
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        // Reads its key and endpoint from `plugins.updater` in tauri.conf.json; no window is
+        // granted its JS commands (`updater.rs` has our own, local mode only).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_status,
             show_logs,
@@ -130,7 +134,10 @@ pub fn run() {
             mode::cancel_chooser,
             server::test_server,
             // Main window (either mode).
-            mode::open_mode_chooser
+            mode::open_mode_chooser,
+            // Main window, local mode only.
+            updater::check_update,
+            updater::install_update
         ])
         .on_menu_event(|app, event| menu::handle(app, event.id().as_ref()))
         .setup(|app| {
@@ -142,6 +149,7 @@ pub fn run() {
             log::info!("TickerGlass {} starting", runtime::APP_VERSION);
             let hidden = std::env::args().any(|a| a == HIDDEN_ARG);
             let saved = AppConfig::load(&paths.config_file());
+            app.manage(updater::UpdateState::default());
             app.manage(AppState::new(
                 paths.log_dir.clone(),
                 paths.config_file(),

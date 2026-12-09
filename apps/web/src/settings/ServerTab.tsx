@@ -9,7 +9,12 @@ import { useAuthStore } from '../store/auth';
 import { clearMarketCache, fetchServerStatus, type ServerStatus } from '../api/server';
 import { isDesktop } from '../desktop';
 import { saveFile } from '../desktop/save';
-import { checkForDesktopUpdate } from '../desktop/updater';
+import {
+  checkForDesktopUpdate,
+  installDesktopUpdate,
+  type InstallProgress,
+  type UpdateStatus,
+} from '../desktop/updater';
 import { checkForUpdate, type UpdateCheck } from '../api/updates';
 import { useT } from '../i18n';
 import { confirmDialog } from '../ui/Prompt';
@@ -30,6 +35,14 @@ function formatUptime(seconds: number): string {
   return `${m}m`;
 }
 
+/** The line under the install button: "Downloading… 42%", "Installing…", "Restarting…". */
+function progressText(t: ReturnType<typeof useT>, p: InstallProgress): string {
+  if (p.phase === 'installing') return t('srv.desktopInstalling');
+  if (p.phase === 'restarting') return t('srv.desktopRestarting');
+  const pct = p.total ? ` ${Math.min(100, Math.floor((p.downloaded / p.total) * 100))}%` : '';
+  return `${t('srv.desktopDownloading')}${pct}`;
+}
+
 /** Settings → Server: what the instance runs and holds, plus maintenance actions. */
 export function ServerTab() {
   const t = useT();
@@ -37,6 +50,9 @@ export function ServerTab() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'backup' | 'cache' | 'updates' | 'logout' | null>(null);
   const [update, setUpdate] = useState<UpdateCheck | null>(null);
+  // Desktop app: an update found by the shell, and the progress of installing it.
+  const [desktopUpdate, setDesktopUpdate] = useState<Extract<UpdateStatus, object> | null>(null);
+  const [progress, setProgress] = useState<InstallProgress | null>(null);
   const authInfo = useAuthStore((s) => s.info);
   const admin = useIsAdmin();
 
@@ -89,8 +105,10 @@ export function ServerTab() {
       checkForDesktopUpdate()
         .then((r) => {
           if (r === 'unsupported') toast(t('srv.desktopUpdatesUnsupported'));
-          else if (r.available) toast(t('srv.updateAvailable', { version: r.version ?? '' }));
-          else toast(t('srv.upToDate', { version: __APP_VERSION__ }), 'success');
+          else {
+            setDesktopUpdate(r);
+            if (!r.available) toast(t('srv.upToDate', { version: __APP_VERSION__ }), 'success');
+          }
         })
         .catch((err) => toast(errorMessage(err), 'error'))
         .finally(() => setBusy(null));
@@ -100,6 +118,17 @@ export function ServerTab() {
       .then(setUpdate)
       .catch((err) => toast(errorMessage(err), 'error'))
       .finally(() => setBusy(null));
+  };
+
+  const installDesktop = () => {
+    setBusy('updates');
+    setProgress({ phase: 'downloading', downloaded: 0 });
+    installDesktopUpdate(setProgress)
+      .catch((err) => toast(errorMessage(err), 'error', 8000))
+      .finally(() => {
+        setProgress(null);
+        setBusy(null);
+      });
   };
 
   const signOut = () => {
@@ -227,6 +256,23 @@ export function ServerTab() {
               </>
             ) : null}
           </p>
+        ) : null}
+        {desktopUpdate?.available ? (
+          <div className="dlg-note srv-update">
+            <p>{t('srv.updateAvailable', { version: desktopUpdate.version })}</p>
+            {desktopUpdate.notes ? (
+              <p style={{ whiteSpace: 'pre-wrap' }}>{desktopUpdate.notes}</p>
+            ) : null}
+            <button
+              type="button"
+              className="io-btn"
+              disabled={busy !== null}
+              onClick={installDesktop}
+            >
+              <Download size={14} /> {t('srv.desktopInstall')}
+            </button>
+            {progress ? <p aria-live="polite">{progressText(t, progress)}</p> : null}
+          </div>
         ) : null}
         {alerts?.online && alerts.version ? (
           <p className="dlg-note">

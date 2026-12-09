@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The frozen API (PyInstaller onedir `api/tgapi/tgapi`).
+  - disable-library-validation: the PyInstaller bootloader dlopen()s libpython and every
+    extension module (.so) from `_internal/`. Under ad-hoc signing (local test builds) they have
+    no Team ID, so library validation rejects them; with the Developer ID build they share the
+    app's Team ID and the key may be unnecessary. It is kept on this one executable until a
+    notarized build has been shown to run without it (then delete it here).
+  No JIT / unsigned-memory keys: CPython needs none (verified on the spike).
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>

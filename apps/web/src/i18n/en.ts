@@ -338,7 +338,11 @@ export const en = {
   'srv.checkUpdates': 'Check for updates',
   'srv.upToDate': 'Up to date ({version})',
   'srv.desktopUpdatesUnsupported':
-    'Automatic updates for the desktop app are not available yet. Check the releases page for a new version.',
+    'Updates are not available here. Use TickerGlass > Check for Updates in the menu bar, or the releases page.',
+  'srv.desktopInstall': 'Install and restart',
+  'srv.desktopDownloading': 'Downloading…',
+  'srv.desktopInstalling': 'Installing… the background services stop and the app restarts',
+  'srv.desktopRestarting': 'Restarting…',
   'srv.updateAvailable': 'Version {version} is available',
   'srv.releaseNotes': 'Release notes',
   'srv.checkFail': 'Could not check for updates ({reason})',

@@ -1,0 +1,6 @@
+# Pins the Rust the desktop shell is built, linted and released with (CI and the release workflow
+# read this file through rustup). Bump it deliberately, together with `cargo clippy` fixes.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

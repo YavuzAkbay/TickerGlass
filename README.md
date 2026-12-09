@@ -189,7 +189,9 @@ docker compose --profile postgres up -d --build
 
 ## Install as an app
 
-The web app is a PWA. In Chrome or Edge on the desktop, and in Android browsers, use the install icon in the address bar ("Install TickerGlass" or "Add to home screen"). On iOS, use Share → Add to Home Screen. The installed app opens without the browser UI, and the charts you have open keep working while the server is briefly unreachable.
+**macOS desktop app (Apple Silicon).** A native app that runs everything on your computer, with no Docker: download the DMG from the [latest release](https://github.com/YavuzAkbay/TickerGlass/releases/latest) or run `brew install --cask yavuzakbay/tap/tickerglass`. It can also connect to a server you already host. See [Desktop app](docs/desktop.md).
+
+**Browser (PWA).** The web app is a PWA. In Chrome or Edge on the desktop, and in Android browsers, use the install icon in the address bar ("Install TickerGlass" or "Add to home screen"). On iOS, use Share → Add to Home Screen. The installed app opens without the browser UI, and the charts you have open keep working while the server is briefly unreachable.
 
 ## Market data and offline use
 
@@ -375,6 +377,7 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [MCP server (AI clients)](docs/mcp.md)     | [Calendar](docs/calendar.md)               |
 | [Fundamentals](docs/fundamentals.md)       | [Options](docs/options.md)                 |
 | [Known limitations](docs/LIMITATIONS.md)   | [Imported data (CSV)](docs/local-data.md)  |
+| [Desktop app (macOS)](docs/desktop.md)     |                                            |
 
 ## Development
 

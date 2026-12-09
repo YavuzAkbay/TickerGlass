@@ -21,3 +21,4 @@ apps/desktop/.cache
 apps/desktop/src-tauri/resources
 apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen
+apps/desktop/src-tauri/THIRD_PARTY_NOTICES.md
