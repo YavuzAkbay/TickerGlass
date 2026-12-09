@@ -93,7 +93,8 @@ describe('transform invariants on a 10k random walk', () => {
 });
 
 // 50 ms locally; 4x on shared CI runners, which still catches O(n^2) regressions.
-const PERF_BUDGET_MS = process.env.CI ? 200 : 50;
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+const PERF_BUDGET_MS = env?.CI ? 200 : 50;
 
 describe(`transform performance (100k bars, budget ${PERF_BUDGET_MS}ms)`, () => {
   const src = randomWalk(100_000, 7);
