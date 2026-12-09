@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useUiStore, type DialogId } from '../store/ui';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { retryableLazy, type RetryableLazy } from '../ui/lazyRetry';
@@ -54,6 +54,26 @@ export function reportDialogError(id: DialogId, arg: unknown, error: Error): voi
   );
 }
 
+/** A modal-shaped placeholder while a lazy dialog's chunk loads; nothing for the first 100ms. */
+function DialogSkeleton() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShow(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!show) return null;
+  return (
+    <div className="io-modal-overlay" aria-hidden="true">
+      <div className="io-skel-dialog">
+        <span className="io-skel io-skel-title" />
+        <span className="io-skel" />
+        <span className="io-skel" />
+        <span className="io-skel" style={{ width: '70%' }} />
+      </div>
+    </div>
+  );
+}
+
 /** Renders the single open dialog (one at a time). */
 export function DialogHost() {
   const dialog = useUiStore((s) => s.dialog);
@@ -67,7 +87,7 @@ export function DialogHost() {
       fallback={() => null}
       onError={(error) => reportDialogError(dialog, arg, error)}
     >
-      <Suspense fallback={null}>
+      <Suspense fallback={<DialogSkeleton />}>
         <Component onClose={close} arg={arg} />
       </Suspense>
     </ErrorBoundary>

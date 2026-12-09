@@ -3,6 +3,7 @@ import { DARK_THEME, LIGHT_THEME } from '@tickerglass/engine';
 import { SymbolCard } from '../center/SymbolCard';
 import { AxisControls } from './AxisControls';
 import { ChartError } from './ChartError';
+import { ChartLoadBar } from './ChartLoadBar';
 import { ChartLiveRegion, useChartLabel } from './ChartLiveRegion';
 import { feed } from './feed';
 import { PerfOverlay } from './PerfOverlay';
@@ -213,6 +214,7 @@ export function ChartView({ id }: { id: string }) {
     >
       <div ref={hostRef} className="chart-host" role="img" aria-label={label} />
       {session ? <ChartLiveRegion session={session} /> : null}
+      {session ? <ChartLoadBar session={session} /> : null}
       {session ? <ChartError session={session} /> : null}
       {PERF && session ? <PerfOverlay session={session} /> : null}
       {session ? <CompareLegends session={session} /> : null}

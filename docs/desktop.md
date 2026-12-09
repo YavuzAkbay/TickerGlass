@@ -27,12 +27,13 @@ The app updates itself, so `brew upgrade` is optional (the cask is marked `auto_
 
 ## First launch: local or server
 
-The first time, TickerGlass asks how to run:
+The first time, TickerGlass shows a welcome screen with a **Start** button and a small
+**Connect to my server** link underneath:
 
-- **Use on this computer** (recommended). The app starts its own server and alerts service on
+- **Start** (the default). The app starts its own server and alerts service on
   `127.0.0.1` (never reachable from the network) and keeps your watchlists, layouts, alerts and
   notes in a local database.
-- **Connect to my server.** Enter the address of your own self-hosted TickerGlass
+- **Connect to my server.** The link opens a second screen (with a Back link) where you enter the address of your own self-hosted TickerGlass
   ([self-hosting guide](self-hosting.md)). The address is checked first: it must answer
   `/api/health`, https is required except for addresses on your own network, and a self-signed
   certificate is refused with an explanation. Nothing runs locally in this mode.

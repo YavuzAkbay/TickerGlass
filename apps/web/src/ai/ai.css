@@ -193,8 +193,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 0.12s,
-    background 0.12s;
+    border-color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
 }
 .ai-suggestion-icon {
   display: grid;
@@ -206,8 +206,8 @@
   background: var(--raised);
   color: var(--muted);
   transition:
-    color 0.12s,
-    background 0.12s;
+    color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
 }
 .ai-suggestion-text {
   flex: 1;
@@ -219,8 +219,8 @@
   opacity: 0;
   transform: translate(-3px, 3px);
   transition:
-    opacity 0.12s,
-    transform 0.12s;
+    opacity var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 .ai-suggestion:hover:not(:disabled) {
   border-color: var(--border-strong);
@@ -476,8 +476,8 @@
   border-radius: var(--radius-float);
   background: var(--input-bg);
   transition:
-    border-color 0.12s,
-    box-shadow 0.12s;
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
 }
 .ai-box:focus-within {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
@@ -581,9 +581,9 @@
   font-weight: 500;
   cursor: pointer;
   transition:
-    color 0.12s,
-    background 0.12s,
-    border-color 0.12s;
+    color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
 }
 .ai-toggle:hover {
   background: var(--hover);
@@ -650,14 +650,11 @@
   color: var(--on-accent);
   cursor: pointer;
   transition:
-    background 0.12s,
-    transform 0.08s;
+    background var(--dur-1) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
 }
 .ai-send:hover:not(:disabled) {
   background: var(--accent-hover);
-}
-.ai-send:active:not(:disabled) {
-  transform: scale(0.94);
 }
 .ai-send:disabled {
   background: var(--raised);

@@ -34,9 +34,6 @@
   border-radius: 999px;
   font-weight: 600;
 }
-.bt-run:active {
-  transform: scale(0.97);
-}
 .bt-body {
   flex: 1;
   min-height: 0;
@@ -108,8 +105,8 @@
   border-radius: var(--radius-float);
   background: var(--surface);
   transition:
-    border-color 0.12s,
-    box-shadow 0.12s;
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
 }
 .bt-cond:hover {
   border-color: var(--border-strong);
@@ -322,8 +319,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    background 0.12s,
-    border-color 0.12s;
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
 }
 .bt-trade:hover {
   border-color: var(--border);

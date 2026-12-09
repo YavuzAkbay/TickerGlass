@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { equalSizes, leaf, sumOf, type GridNode, type GridSplit } from './grid';
-import { applyAligned, CELL_MIN, dragSplitter, equalise, minExtent, SPLITTER_PX } from './splitter';
+import {
+  applyAligned,
+  CELL_MIN,
+  dragExcess,
+  dragSplitter,
+  equalise,
+  minExtent,
+  rubberBand,
+  RUBBER_MAX_PX,
+  SPLITTER_PX,
+} from './splitter';
 import { template } from './templates';
 
 /** Deterministic PRNG (mulberry32), so failures reproduce. */
@@ -116,5 +126,31 @@ describe('applyAligned / equalise', () => {
     const grid = applyAligned(template('2x2')!, [0], [0.9, 0.1]);
     expect(equalise(grid)).toEqual(template('2x2'));
     expect(equalise(grid, [1])).toEqual(template('2x2'));
+  });
+});
+
+describe('rubber banding', () => {
+  const sizes = [0.5, 0.5];
+  const mins = [180, 180];
+
+  it('reports no excess inside the limits and signed excess beyond them', () => {
+    expect(dragExcess(sizes, 0, 100, 1000, mins)).toBe(0);
+    expect(dragExcess(sizes, 0, 400, 1000, mins)).toBeCloseTo(80); // hi = 0.82 -> want 0.9
+    expect(dragExcess(sizes, 0, -400, 1000, mins)).toBeCloseTo(-80); // lo = 0.18 -> want 0.1
+    expect(dragExcess(sizes, 5, 100, 1000, mins)).toBe(0);
+    expect(dragExcess(sizes, 0, 100, 0, mins)).toBe(0);
+  });
+
+  it('is 0 at the limit, monotonic, odd, and never past the cap', () => {
+    expect(rubberBand(0)).toBe(0);
+    let prev = 0;
+    for (const e of [1, 10, 50, 200, 1000, 1e6]) {
+      const v = rubberBand(e);
+      expect(v).toBeGreaterThan(prev);
+      expect(v).toBeLessThan(RUBBER_MAX_PX);
+      expect(rubberBand(-e)).toBe(-v);
+      prev = v;
+    }
+    expect(rubberBand(NaN)).toBe(0);
   });
 });

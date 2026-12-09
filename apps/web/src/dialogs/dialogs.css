@@ -105,7 +105,7 @@
   max-height: calc(100vh - 260px);
   overflow-y: auto;
   padding: 4px 0 8px;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 .dlg-list.stale {
   opacity: 0.6;
@@ -302,6 +302,26 @@
 }
 
 /* ---- command palette ---- */
+/* High-frequency surface: fade + 4px rise only, no scale. The extra [data-state]
+   keeps specificity above the Modal rules in ui.css whatever the load order. */
+.io-modal-overlay[data-state]:has(> .dlg-palette) {
+  transition-duration: var(--dur-1);
+}
+.io-modal-overlay[data-state='closed']:has(> .dlg-palette) {
+  transition-duration: var(--dur-exit);
+}
+.io-modal-overlay[data-state] .io-modal.dlg-palette {
+  scale: 1;
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    translate var(--dur-1) var(--ease-out);
+}
+.io-modal-overlay[data-state='closed'] .io-modal.dlg-palette {
+  translate: 0 4px;
+  scale: 1;
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-in);
+}
 .dlg-palette .io-modal-header {
   display: none;
 }

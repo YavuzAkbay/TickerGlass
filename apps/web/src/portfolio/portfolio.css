@@ -187,8 +187,8 @@
   font-size: 12px;
   text-align: left;
   transition:
-    background 0.12s,
-    border-color 0.12s;
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
 }
 button.pf-row {
   cursor: pointer;
@@ -446,8 +446,8 @@ button.pf-row:focus-visible {
   text-align: left;
   cursor: pointer;
   transition:
-    background 0.12s,
-    border-color 0.12s;
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
 }
 .pf-entry:hover {
   border-color: var(--border);

@@ -18,7 +18,7 @@
   background: var(--glass);
   -webkit-backdrop-filter: blur(22px) saturate(170%);
   backdrop-filter: blur(22px) saturate(170%);
-  box-shadow: var(--glass-shadow), var(--shadow);
+  box-shadow: var(--edge-hi), var(--elev-2);
 }
 
 .login-mark {

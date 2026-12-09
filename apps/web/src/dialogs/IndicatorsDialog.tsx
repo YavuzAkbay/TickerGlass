@@ -40,6 +40,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -60,6 +61,7 @@ import { useIndicatorPrefs, useIndicatorStore } from '../indicators/store';
 import { useScriptsStore } from '../scripts/store';
 import { Modal } from '../ui/Modal';
 import { useIsMobile } from '../ui/useMediaQuery';
+import { staggerIndex, useStagger } from '../ui/useStagger';
 import { IndicatorPreview, useChartSample, type ChartSample } from './IndicatorPreview';
 import './dialogs.css';
 import './indicatorPicker.css';
@@ -273,6 +275,8 @@ export default function IndicatorsDialog({ onClose, arg }: { onClose: () => void
     return all.filter((d) => d.category === cat);
   }, [q, cat, all, favorites, onChart]);
 
+  // Only the opening of the dialog staggers; searching and category changes stay instant.
+  const stagger = useStagger();
   const sections = useMemo(() => buildSections({ q, cat, defs, recents }), [q, cat, defs, recents]);
 
   // Flat rows for keyboard navigation: sections flattened, or the plain list.
@@ -357,6 +361,7 @@ export default function IndicatorsDialog({ onClose, arg }: { onClose: () => void
       key={d.id}
       def={d}
       index={rowIndex.get(d) ?? 0}
+      stg={staggerIndex(stagger, rowIndex.get(d) ?? 0)}
       active={rowIndex.get(d) === idx}
       flash={flash === d.id}
       fav={favorites.includes(d.id)}
@@ -584,6 +589,8 @@ interface RowProps {
   onHover: (index: number) => void;
   onAdd: (def: AnyIndicatorDefinition) => void;
   onToggleFavorite: (type: string) => void;
+  /** First-appearance stagger position (only while the dialog is opening). */
+  stg?: number | undefined;
 }
 
 /** One picker row: category tile, name and summary, on-chart badge, star, add. */
@@ -598,6 +605,7 @@ function Row({
   onHover,
   onAdd,
   onToggleFavorite,
+  stg,
 }: RowProps) {
   const script = isUserScriptType(def.id);
   const Icon = script ? Code : (CATEGORY.get(def.category)?.icon ?? ChartSpline);
@@ -605,6 +613,8 @@ function Row({
     <div
       id={`indp-opt-${def.id}`}
       data-index={index}
+      data-stg={stg === undefined ? undefined : ''}
+      style={stg === undefined ? undefined : ({ '--i': stg } as CSSProperties)}
       role="option"
       aria-selected={active}
       className={`ind-row${active ? ' active' : ''}${flash ? ' ind-row-added' : ''}`}

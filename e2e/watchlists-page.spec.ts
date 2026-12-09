@@ -48,6 +48,36 @@ async function openScreen(page: Page) {
   await expect(page.getByTestId('wlp-root')).toBeVisible();
 }
 
+test('first appearance staggers the page rows (--i) and drops the marker afterwards', async ({
+  page,
+  server,
+}) => {
+  await mockMarket(page, { quotes: QUOTES });
+  await seed(page, server);
+  await page.goto('/?feed=synthetic');
+  await page.waitForFunction(() => window.chart?.getState() != null);
+  await openPanel(page);
+  // Record the rows' marker the moment they mount (the window is short).
+  await page.evaluate(() => {
+    const seen: Record<string, string> = {};
+    (window as unknown as { stg: Record<string, string> }).stg = seen;
+    new MutationObserver(() => {
+      for (const el of document.querySelectorAll<HTMLElement>(
+        '[data-stg][data-testid^="wlp-row-"]',
+      ))
+        seen[el.dataset['testid']!] = el.style.getPropertyValue('--i');
+    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  await page.getByTestId('nav-open-watchlists').click();
+  await expect(page.getByTestId('wlp-root')).toBeVisible();
+  await expect(row(page, 'TSLA')).toBeVisible();
+  const seen = await page.evaluate(
+    () => (window as unknown as { stg: Record<string, string> }).stg,
+  );
+  expect(seen).toMatchObject({ 'wlp-row-AAPL': '0', 'wlp-row-MSFT': '1', 'wlp-row-TSLA': '2' });
+  await expect(row(page, 'MSFT')).not.toHaveAttribute('data-stg', '', { timeout: 2000 });
+});
+
 const row = (page: Page, symbol: string) => page.getByTestId(`wlp-row-${symbol}`);
 const pageRows = (page: Page) => page.locator('.wlp-body .wlp-sym-text');
 const grid = (page: Page) => page.getByRole('grid', { name: 'Watchlist symbols' });

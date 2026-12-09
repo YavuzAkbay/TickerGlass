@@ -9,27 +9,20 @@
   </head>
   <body>
     <main>
-      <div class="logo" aria-hidden="true"></div>
-      <h1>Welcome to TickerGlass</h1>
-      <p class="lead">How do you want to use it?</p>
-
-      <section class="card recommended" aria-labelledby="local-title">
-        <div class="card-head">
-          <h2 id="local-title">Use on this computer</h2>
-          <span class="badge">Recommended</span>
+      <section id="view-start" class="view" aria-labelledby="start-title">
+        <img class="logo" src="../logo.svg" alt="" aria-hidden="true" />
+        <h1 id="start-title">Welcome to TickerGlass</h1>
+        <p class="lead">Charts, watchlists and alerts, all kept on this computer.</p>
+        <button id="local" class="primary big" type="button">Start</button>
+        <div class="foot">
+          <button id="to-server" class="link" type="button">Connect to my server</button>
         </div>
-        <p>
-          TickerGlass runs inside this app and keeps your charts, watchlists and alerts on this
-          computer. Nothing to set up.
-        </p>
-        <button id="local" class="primary" type="button">Use on this computer</button>
       </section>
 
-      <section class="card" aria-labelledby="remote-title">
-        <div class="card-head">
-          <h2 id="remote-title">Connect to my server</h2>
-        </div>
-        <p>
+      <section id="view-server" class="view" aria-labelledby="server-title" hidden>
+        <img class="logo small" src="../logo.svg" alt="" aria-hidden="true" />
+        <h1 id="server-title">Connect to your server</h1>
+        <p class="lead">
           Already run TickerGlass on a home server or NAS? Enter its address and this app shows your
           server.
         </p>
@@ -46,13 +39,14 @@
             placeholder="https://tickerglass.example.com"
           />
         </label>
-        <p id="note" class="note" role="status" hidden></p>
-        <div class="actions">
-          <button id="connect" type="button">Connect</button>
+        <p id="note" class="note" role="status" aria-live="polite" hidden></p>
+        <button id="connect" class="primary big" type="button">Connect</button>
+        <div class="foot">
+          <button id="back" class="link" type="button">Back</button>
         </div>
       </section>
 
-      <button id="cancel" class="link" type="button" hidden>Cancel</button>
+      <button id="cancel" class="link cancel" type="button" hidden>Cancel</button>
     </main>
     <script src="chooser.js"></script>
   </body>

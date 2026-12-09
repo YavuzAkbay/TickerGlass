@@ -1,74 +1,117 @@
-html,
-body {
-  overflow-y: auto;
-}
-body {
-  align-items: flex-start;
-}
 main {
-  max-width: 440px;
+  position: relative;
   width: 100%;
+  max-width: 400px;
   box-sizing: border-box;
-  padding: 28px 24px 20px;
+  padding: 32px 24px;
   margin: 0 auto;
 }
-.lead {
+.view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: view-in 0.25s ease both;
+}
+.view[hidden] {
+  display: none;
+}
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view {
+    animation: none;
+  }
+}
+.logo {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 20px;
+}
+.logo.small {
+  width: 48px;
+  height: 48px;
   margin-bottom: 16px;
 }
-.card {
-  text-align: left;
-  margin: 0 0 12px;
-  padding: 14px 16px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
+h1 {
+  margin-bottom: 8px;
+  font-size: 24px;
 }
-.card.recommended {
-  border-color: rgba(76, 201, 240, 0.55);
+.lead {
+  margin: 0 0 28px;
+  max-width: 330px;
+  font-size: 14px;
 }
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-h2 {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.badge {
-  padding: 1px 8px;
-  font-size: 11px;
-  color: #0b0f17;
-  background: #4cc9f0;
-  border-radius: 999px;
-}
-.card p {
-  margin: 0 0 12px;
-  font-size: 13px;
-}
-.card button {
+button.big {
+  min-width: 200px;
+  height: 40px;
   margin-top: 0;
+  padding: 0 24px;
+  font-size: 14px;
 }
+/* The app's primary button (io-btn-primary): iris accent, 9px radius, ink on accent. */
 button.primary {
-  color: #0b0f17;
-  font-weight: 600;
-  background: #4cc9f0;
-  border-color: transparent;
+  color: #0f1214;
+  font-weight: 550;
+  background: #9aa8ff;
+  border: 1px solid #9aa8ff;
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(154, 168, 255, 0.18);
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
 }
 button.primary:hover {
-  background: #7ad8f5;
+  background: #b1bcff;
+  border-color: #b1bcff;
 }
 button:disabled {
   opacity: 0.6;
   cursor: default;
 }
+button:focus-visible,
+button.link:focus-visible {
+  outline: 2px solid rgba(154, 168, 255, 0.55);
+  outline-offset: 2px;
+}
+.foot {
+  margin-top: 40px;
+}
+button.link {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: #8a949c;
+  background: none;
+  border: none;
+  text-decoration: none;
+}
+button.link:hover {
+  color: #aab6ff;
+}
+button.cancel {
+  display: block;
+  margin: 12px auto 0;
+}
+button.cancel[hidden] {
+  display: none;
+}
+.field {
+  display: block;
+  width: 100%;
+}
 .field input {
   box-sizing: border-box;
   width: 100%;
-  margin: 0 0 10px;
-  padding: 7px 10px;
+  margin: 0 0 12px;
+  padding: 9px 12px;
   color: inherit;
   font: inherit;
   user-select: text;
@@ -76,31 +119,29 @@ button:disabled {
   cursor: text;
   background: rgba(0, 0, 0, 0.3);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
+  border-radius: 9px;
 }
 .field input:focus {
-  outline: 2px solid rgba(76, 201, 240, 0.6);
-  outline-offset: 0;
+  outline: none;
+  border-color: #9aa8ff;
+  box-shadow: 0 0 0 3px rgba(154, 168, 255, 0.14);
 }
 .note {
+  width: 100%;
+  margin: 0 0 16px;
+  font-size: 13px;
+  text-align: left;
   color: #a9b4c8;
   white-space: pre-line;
+}
+.note[hidden] {
+  display: none;
 }
 .note.error {
   color: #ff8a8a;
 }
 .note.warn {
   color: #f2c46d;
-}
-.actions {
-  justify-content: flex-start;
-}
-button.link {
-  margin-top: 4px;
-  background: none;
-  border: none;
-  color: #a9b4c8;
-  text-decoration: underline;
 }
 .sr-only {
   position: absolute;

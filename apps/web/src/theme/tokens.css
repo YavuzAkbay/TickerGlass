@@ -26,7 +26,12 @@
   --down-soft: rgba(242, 98, 107, 0.14);
   --star: #e6b450;
   --overlay: rgba(5, 7, 9, 0.5);
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  --shadow: var(--elev-2);
+  /* Depth: a 1px top-edge highlight plus a tight contact shadow and a soft ambient one.
+     elev-1: chrome over the chart (islands, dock, chips); elev-2: popovers and modals. */
+  --edge-hi: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
+  --elev-2: 0 1px 3px rgba(0, 0, 0, 0.34), 0 14px 36px rgba(0, 0, 0, 0.38);
   --grid-line: rgba(230, 234, 237, 0.045);
   --tip-bg: #e6eaed;
   --tip-text: #0f1214;
@@ -34,7 +39,7 @@
   --glass-strong: rgba(26, 31, 36, 0.86);
   --glass-edge: rgba(255, 255, 255, 0.09);
   --glass-hi: rgba(255, 255, 255, 0.1);
-  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --glass-shadow: var(--edge-hi), var(--elev-1);
   color-scheme: dark;
 }
 
@@ -60,7 +65,10 @@
   --down-soft: rgba(210, 63, 74, 0.1);
   --star: #b7841f;
   --overlay: rgba(21, 25, 29, 0.22);
-  --shadow: 0 10px 30px rgba(21, 25, 29, 0.12);
+  --shadow: var(--elev-2);
+  --edge-hi: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --elev-1: 0 1px 2px rgba(21, 25, 29, 0.08), 0 6px 18px rgba(21, 25, 29, 0.07);
+  --elev-2: 0 1px 3px rgba(21, 25, 29, 0.1), 0 14px 36px rgba(21, 25, 29, 0.13);
   --grid-line: rgba(21, 25, 29, 0.05);
   --tip-bg: #15191d;
   --tip-text: #f4f6f8;
@@ -68,11 +76,20 @@
   --glass-strong: rgba(255, 255, 255, 0.9);
   --glass-edge: rgba(21, 25, 29, 0.08);
   --glass-hi: rgba(255, 255, 255, 0.85);
-  --glass-shadow: 0 10px 30px rgba(21, 25, 29, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --glass-shadow: var(--edge-hi), var(--elev-1);
   color-scheme: light;
 }
 
 :root {
+  /* Motion: ease-out for entrances and hover, ease-in for exits, ease-move for on-screen moves. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-move: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-press: 100ms;
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 280ms;
+  --dur-exit: 90ms;
   --radius-control: 8px;
   --radius-float: 12px;
   --radius-island: 14px;

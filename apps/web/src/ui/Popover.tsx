@@ -1,6 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useIsMobile } from './useMediaQuery';
+import { usePresence } from './usePresence';
 
 export type Placement = 'bottom-start' | 'bottom-end' | 'right-start' | 'left-start' | 'top-start';
 
@@ -16,6 +24,8 @@ interface Props {
   ignore?: (HTMLElement | null)[];
   /** On phones render as a bottom action sheet (with a dimmed backdrop) instead of anchored. */
   sheet?: boolean;
+  /** Unmount immediately on close instead of playing the exit (e.g. a sibling submenu took over). */
+  instantExit?: boolean;
 }
 
 let insetProbe: HTMLDivElement | null = null;
@@ -47,11 +57,19 @@ export function Popover({
   className,
   ignore,
   sheet,
+  instantExit,
 }: Props) {
   const mobile = useIsMobile();
   const asSheet = !!sheet && mobile;
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; origin: string } | null>(null);
+  const { mounted, state } = usePresence(open && !!anchor, ref, !instantExit);
+  // While the exit plays the parent may already have cleared its content and anchor
+  // (context menus): keep showing what was last open.
+  const [last, setLast] = useState({ children, anchor });
+  if (open && anchor && (last.children !== children || last.anchor !== anchor))
+    setLast({ children, anchor });
+  const shown = open && anchor ? { children, anchor } : last;
 
   useLayoutEffect(() => {
     if (!open || !anchor || !ref.current || asSheet) return;
@@ -63,32 +81,49 @@ export function Popover({
     const vh = window.innerHeight;
     let left: number;
     let top: number;
+    // Which corner of the panel sits at the anchor: the scale/fade grows from there.
+    let originX = 'left';
+    let originY = 'top';
     if ('getBoundingClientRect' in anchor) {
       const r = anchor.getBoundingClientRect();
       if (placement === 'right-start') {
         left = r.right + 4;
         top = r.top;
         if (left + w > vw) left = r.left - w - 4;
+        if (left < r.left) originX = 'right';
       } else if (placement === 'left-start') {
         left = r.left - w - 4;
         top = r.top;
         if (left < 0) left = r.right + 4;
+        else originX = 'right';
       } else if (placement === 'top-start') {
         left = r.left;
         top = r.top - h - 4;
         if (top < 0) top = r.bottom + 4;
+        else originY = 'bottom';
       } else {
         left = placement === 'bottom-end' ? r.right - w : r.left;
+        if (placement === 'bottom-end') originX = 'right';
         top = r.bottom + 4;
-        if (top + h > vh) top = r.top - h - 4;
+        if (top + h > vh) {
+          top = r.top - h - 4;
+          originY = 'bottom';
+        }
       }
     } else {
       left = anchor.x;
       top = anchor.y;
-      if (left + w > vw) left = anchor.x - w;
-      if (top + h > vh) top = anchor.y - h;
+      if (left + w > vw) {
+        left = anchor.x - w;
+        originX = 'right';
+      }
+      if (top + h > vh) {
+        top = anchor.y - h;
+        originY = 'bottom';
+      }
     }
     setPos({
+      origin: `${originY} ${originX}`,
       left: Math.max(4 + inset.left, Math.min(left, vw - w - 4 - inset.right)),
       top: Math.max(4 + inset.top, Math.min(top, vh - h - 4 - inset.bottom)),
     });
@@ -123,18 +158,31 @@ export function Popover({
     };
   }, [open, onClose, ignore]);
 
-  if (!open || !anchor) return null;
+  if (!mounted) return null;
+  const live = open && !!anchor;
   return createPortal(
     <>
-      {asSheet ? <div className="io-popover-backdrop" onClick={onClose} /> : null}
+      {asSheet ? (
+        <div
+          className="io-popover-backdrop"
+          data-state={state}
+          onClick={live ? onClose : undefined}
+        />
+      ) : null}
       <div
         ref={ref}
         className={`io-popover ${asSheet ? 'io-sheet ' : ''}${className ?? ''}`}
+        data-state={state}
+        inert={!live}
         style={
-          asSheet ? undefined : pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }
+          asSheet
+            ? undefined
+            : pos
+              ? ({ left: pos.left, top: pos.top, '--io-origin': pos.origin } as CSSProperties)
+              : { left: -9999, top: -9999 }
         }
       >
-        {children}
+        {shown.children}
       </div>
     </>,
     document.body,

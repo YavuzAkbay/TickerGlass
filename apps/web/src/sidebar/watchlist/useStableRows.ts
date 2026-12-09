@@ -38,7 +38,7 @@ export function useStableRows(
 function usePopoverOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const check = () => setOpen(!!document.querySelector('.io-popover'));
+    const check = () => setOpen(!!document.querySelector('.io-popover:not([inert])'));
     check();
     const mo = new MutationObserver(check);
     mo.observe(document.body, { childList: true });

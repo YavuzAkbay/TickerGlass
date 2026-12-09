@@ -32,6 +32,8 @@ interface Props {
   dnd: HTMLAttributes<HTMLDivElement>;
   dropPos: 'above' | 'below' | null;
   hint?: string;
+  /** Added to the list a moment ago: plays the one-shot entrance. */
+  fresh?: boolean;
 }
 
 /** One symbol row: flag strip, symbol, the visible columns and the heat strip. */
@@ -51,6 +53,7 @@ export const SymbolRow = memo(function SymbolRow({
   dnd,
   dropPos,
   hint,
+  fresh = false,
 }: Props) {
   const lastRef = useRef<HTMLSpanElement>(null);
   const extRef = useRef<HTMLSpanElement>(null);
@@ -68,7 +71,7 @@ export const SymbolRow = memo(function SymbolRow({
       data-wl-index={index}
       data-flag={flag ?? undefined}
       title={hint}
-      className={`wl-row${current ? ' current' : ''}${selected ? ' selected' : ''}${flag ? ' flagged' : ''}${dropPos ? ` drop-${dropPos}` : ''}`}
+      className={`wl-row${current ? ' current' : ''}${selected ? ' selected' : ''}${flag ? ' flagged' : ''}${dropPos ? ` drop-${dropPos}` : ''}${fresh ? ' wl-row-new' : ''}`}
       style={flag ? { borderLeftColor: `var(--wl-flag-${flag})` } : undefined}
       onClick={() => onActivate(symbol)}
       onContextMenu={(e) => {

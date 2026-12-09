@@ -60,6 +60,41 @@ export function dragSplitter(
   return withRemainder(out);
 }
 
+/** Furthest a splitter may visually stretch past its limit while dragged, px. */
+export const RUBBER_MAX_PX = 24;
+
+/**
+ * How far (px, signed) a drag of `dxPx` goes beyond what `dragSplitter` allows:
+ * positive past the far limit, negative past the near one, 0 when in range.
+ */
+export function dragExcess(
+  sizes: readonly number[],
+  k: number,
+  dxPx: number,
+  lenPx: number,
+  mins: readonly number[],
+): number {
+  if (!(lenPx > 0) || !Number.isFinite(dxPx) || k < 0 || k + 1 >= sizes.length) return 0;
+  const pair = sizes[k]! + sizes[k + 1]!;
+  const lo = (mins[k] ?? 0) / lenPx;
+  const hi = pair - (mins[k + 1] ?? 0) / lenPx;
+  if (lo > hi) return 0;
+  const want = sizes[k]! + dxPx / lenPx;
+  if (want > hi) return (want - hi) * lenPx;
+  if (want < lo) return (want - lo) * lenPx;
+  return 0;
+}
+
+/**
+ * Rubber-band resistance: maps the px dragged past a limit onto a visual
+ * overshoot that grows ever slower and never exceeds `maxPx`.
+ */
+export function rubberBand(excessPx: number, maxPx: number = RUBBER_MAX_PX): number {
+  if (!Number.isFinite(excessPx) || excessPx === 0 || !(maxPx > 0)) return 0;
+  const e = Math.abs(excessPx);
+  return Math.sign(excessPx) * (1 - 1 / ((e * 0.55) / maxPx + 1)) * maxPx;
+}
+
 /** `sizes` with the last entry absorbing rounding error, so they sum to exactly 1. */
 function withRemainder(sizes: number[]): number[] {
   const head = sizes.slice(0, -1);

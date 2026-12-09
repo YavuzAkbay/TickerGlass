@@ -46,7 +46,7 @@ export function registerGridCommands(): () => void {
       enabled: () =>
         useUiStore.getState().screen === 'charts' &&
         isMaximized() &&
-        !document.querySelector('[data-modal-open], [role="menu"], .io-popover') &&
+        !document.querySelector('[data-modal-open], [role="menu"], .io-popover:not([inert])') &&
         isCursorTool(useUiStore.getState().activeTool) &&
         useDrawingRuntime.getState().selection.length === 0,
       run: toggleMaximize,

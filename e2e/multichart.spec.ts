@@ -119,6 +119,30 @@ test('dragging a splitter resizes the cells and the fractions survive a reload',
   expect(Math.abs(e0! - e1!)).toBeLessThanOrEqual(1);
 });
 
+test('over-dragging a splitter stretches it past the limit, then springs back without resizing', async ({
+  page,
+}) => {
+  await open(page);
+  await chooseTemplate(page, '2c');
+  await expect(cells(page)).toHaveCount(2);
+  const handle = page.locator('.grid-splitter.vertical');
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 3000, y, { steps: 8 });
+  const stretch = async () =>
+    handle.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
+  const held = await stretch();
+  expect(held).toBeGreaterThan(8);
+  expect(held).toBeLessThanOrEqual(24);
+  const clamped = (await cells(page).first().boundingBox())!.width;
+  await page.mouse.up();
+  await expect.poll(stretch).toBe(0);
+  expect((await cells(page).first().boundingBox())!.width).toBeCloseTo(clamped, 0);
+});
+
 test('the interval of the clicked chart changes, the other keeps its own', async ({ page }) => {
   await open(page);
   await chooseTemplate(page, '2c');

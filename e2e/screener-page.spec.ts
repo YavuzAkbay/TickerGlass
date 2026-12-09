@@ -123,7 +123,9 @@ test('sector filter chips and the show-more limit knob', async ({ page }) => {
   // Rows per page: 50 → 2 pages; keyboard PageDown walks them.
   await page.getByTestId('scr-options-btn').click();
   await page.getByRole('menuitem', { name: 'Rows per page' }).click(); // opens the submenu
+  await expect(page.locator('.io-popover[data-state="open"]')).toHaveCount(2);
   await page.getByRole('menuitem', { name: '50', exact: true }).click();
+  await expect(page.locator('.io-popover')).toHaveCount(0); // both exits finished and unmounted
   await expect(page.getByTestId('scr-page-info')).toContainText('Page 1 of 2');
   await grid(page).press('End');
   await expect(row(page, 'TMO')).toHaveAttribute('aria-current', 'true'); // #50 of the top 100
@@ -212,6 +214,8 @@ test('price filters say they only judge subscribed symbols; the order can be pau
   );
   await expect(pageRows(page)).toHaveText(['TSLA']); // the only +5 % mover
   await page.getByRole('button', { name: 'Done' }).click();
+  // The popover's exit leaves the pointer over the rows, which holds their order.
+  await page.mouse.move(0, 0);
 
   const toggle = page.getByTestId('scr-live-toggle');
   await expect(toggle).toHaveText('Live');

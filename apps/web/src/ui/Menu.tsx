@@ -122,12 +122,14 @@ export function Menu({ items, onClose, autoFocus = true }: Props) {
               <span className="io-menu-shortcut">{formatShortcut(it.shortcut)}</span>
             ) : null}
             {it.submenu ? <ChevronRight size={14} className="io-menu-arrow" /> : null}
-            {it.submenu && openSub?.index === i ? (
+            {it.submenu ? (
               <Popover
-                anchor={openSub.el}
-                open
+                anchor={openSub?.index === i ? openSub.el : null}
+                open={openSub?.index === i}
                 placement="right-start"
                 sheet
+                // Another submenu taking over removes this one at once (no stacked exits).
+                instantExit={openSub !== null && openSub.index !== i}
                 onClose={() => setOpenSub(null)}
               >
                 <Menu

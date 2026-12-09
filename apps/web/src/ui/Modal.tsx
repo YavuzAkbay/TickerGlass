@@ -1,8 +1,9 @@
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { useIsMobile } from './useMediaQuery';
+import { playExitGhost, useEnterState } from './usePresence';
 
 interface Props {
   title: ReactNode;
@@ -47,6 +48,8 @@ export function Modal({
   const t = useT();
   const mobile = useIsMobile();
   const ref = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const state = useEnterState(overlayRef);
   const titleId = useId();
   // The element focused when the dialog opened (restored on close).
   const [opener] = useState(() => document.activeElement);
@@ -92,6 +95,16 @@ export function Modal({
     };
   }, []);
 
+  // The parent unmounts the dialog to close it: leave a decorative copy that fades out.
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    // A previous dialog's fading copy must not outlive the next dialog's open.
+    for (const g of document.querySelectorAll('body > .io-ghost.io-modal-overlay')) g.remove();
+    return () => {
+      if (overlay) playExitGhost(overlay);
+    };
+  }, []);
+
   // Initial focus (unless a field inside already took it) and restore on close.
   useEffect(() => {
     const root = ref.current;
@@ -107,6 +120,8 @@ export function Modal({
 
   return createPortal(
     <div
+      ref={overlayRef}
+      data-state={state}
       className={`io-modal-overlay${top ? ' io-modal-top' : ''}${dim ? '' : ' io-modal-clear'}`}
       data-modal-open
       onPointerDown={(e) => {

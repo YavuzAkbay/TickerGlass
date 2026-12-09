@@ -6,6 +6,7 @@ import { openContextMenu } from '../../ui/ContextMenu';
 import type { MenuItem } from '../../ui/Menu';
 import { confirmDialog } from '../../ui/Prompt';
 import { cloneAlert, deleteAlert, setAlertStatus } from '../sync';
+import { useAlerts } from '../store';
 
 const TRIGGER_LABELS: Record<Alert['spec']['trigger'], string> = {
   once: 'Only once',
@@ -88,6 +89,8 @@ export function AlertRow({
     alertMenu(alert, e.clientX, e.clientY);
   };
   const expiry = expiryText(alert);
+  // One soft pulse per fire; the overlay remounts (and replays) with each new `seq`.
+  const pulse = useAlerts((s) => (s.pulse?.alertId === alert.id ? s.pulse.seq : 0));
   return (
     <div
       className={`al-row al-${alert.status}`}
@@ -100,6 +103,7 @@ export function AlertRow({
       }}
       onContextMenu={menuAt}
     >
+      {pulse ? <span key={pulse} className="al-pulse" aria-hidden="true" /> : null}
       <span
         className={`al-dot al-dot-${alert.status}`}
         title={alert.status}

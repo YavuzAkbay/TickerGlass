@@ -119,6 +119,15 @@
   color: var(--muted);
   font-size: 11px;
 }
+.wlp-tab-tick {
+  animation: wlp-tick var(--dur-2) var(--ease-out);
+}
+@keyframes wlp-tick {
+  from {
+    opacity: 0.35;
+    translate: 0 -3px;
+  }
+}
 .wlp-tab.active .wlp-tab-count {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--accent-text);

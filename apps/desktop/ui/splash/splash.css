@@ -31,9 +31,9 @@ main {
   width: 56px;
   height: 56px;
   margin: 0 auto 12px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #4cc9f0, #4361ee);
-  box-shadow: 0 8px 24px rgba(67, 97, 238, 0.35);
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 18px rgba(154, 168, 255, 0.35));
 }
 h1 {
   margin: 0 0 6px;

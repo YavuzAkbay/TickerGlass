@@ -82,7 +82,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s;
+  transition: background var(--dur-1) var(--ease-out);
 }
 .cal-row:hover {
   background: var(--hover);

@@ -1,5 +1,7 @@
 import { X } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
+import { playExitGhost, useEnterState } from './usePresence';
 
 type Kind = 'info' | 'success' | 'error';
 
@@ -56,35 +58,50 @@ export function dismissToast(id: number): void {
   useToasts.setState((s) => ({ items: s.items.filter((t) => t.id !== id) }));
 }
 
+function ToastView({ t }: { t: ToastItem }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const state = useEnterState(ref);
+  // Gone from the list: a decorative copy slides out where it was; the rest reflow.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    return () => {
+      if (el) playExitGhost(el, true);
+    };
+  }, []);
+  return (
+    <div ref={ref} data-state={state} className={`io-toast io-toast-${t.kind}`} role="status">
+      <span>{t.message}</span>
+      {t.actions.map((a) => (
+        <button
+          key={a.label}
+          type="button"
+          className="io-btn io-toast-action"
+          onClick={() => {
+            dismissToast(t.id);
+            a.run();
+          }}
+        >
+          {a.label}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="io-icon-btn"
+        aria-label="Dismiss"
+        onClick={() => dismissToast(t.id)}
+      >
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
+
 export function ToastHost() {
   const items = useToasts((s) => s.items);
   return (
     <div className="io-toasts" aria-live="polite">
       {items.map((t) => (
-        <div key={t.id} className={`io-toast io-toast-${t.kind}`} role="status">
-          <span>{t.message}</span>
-          {t.actions.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              className="io-btn io-toast-action"
-              onClick={() => {
-                dismissToast(t.id);
-                a.run();
-              }}
-            >
-              {a.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="io-icon-btn"
-            aria-label="Dismiss"
-            onClick={() => dismissToast(t.id)}
-          >
-            <X size={14} />
-          </button>
-        </div>
+        <ToastView key={t.id} t={t} />
       ))}
     </div>
   );

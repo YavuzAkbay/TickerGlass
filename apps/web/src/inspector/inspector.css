@@ -71,7 +71,7 @@
   background: var(--glass-strong);
   -webkit-backdrop-filter: blur(22px) saturate(170%);
   backdrop-filter: blur(22px) saturate(170%);
-  box-shadow: var(--glass-shadow), var(--shadow);
+  box-shadow: var(--edge-hi), var(--elev-2);
 }
 .inspector.floating .inspector-head {
   padding: 0 8px 0 16px;
@@ -247,7 +247,7 @@
   border-radius: 999px;
   background: var(--border-strong);
   appearance: none;
-  transition: background 120ms ease;
+  transition: background var(--dur-1) var(--ease-out);
 }
 .insp-settings .insp-switch input::before,
 .insp-settings .drw-prop-row .dlg-check input::before {
@@ -259,7 +259,7 @@
   height: 14px;
   border-radius: 50%;
   background: #fff;
-  transition: translate 120ms ease;
+  transition: translate var(--dur-1) var(--ease-out);
 }
 .insp-settings .insp-switch input:checked,
 .insp-settings .drw-prop-row .dlg-check input:checked {

@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol, TypedDict, cast, runtime_checkable
+from typing import Any, Literal, Protocol, TypedDict, cast, runtime_checkable
 
 import pandas as pd
 
@@ -209,6 +209,8 @@ class ConfigField:
     set: bool
     #: None for secrets: their values never leave the process.
     value: Any | None
+    #: Where the value comes from: the environment, or entered in the app (None: unset).
+    source: Literal["env", "app"] | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -219,6 +221,7 @@ class ConfigField:
             "required": self.required,
             "set": self.set,
             "value": None if self.secret else self.value,
+            "source": self.source,
         }
 
 

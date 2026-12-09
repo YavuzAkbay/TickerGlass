@@ -9,6 +9,7 @@ import { persist } from 'zustand/middleware';
 import { isObj } from '../persist/net';
 import { normalizeSymbol } from '../store/app';
 import { MAX_SECTION_TITLE, MAX_WATCHLIST_ITEMS, SYMBOL_RE, sectionCollapsed } from './model';
+import { markJustAdded } from './justAdded';
 import { useWatchlistPagePrefs } from './page/pagePrefs';
 import { useWatchlistPrefs } from './prefs';
 import type { FlagColor, WatchlistEntry, WatchlistItem } from './types';
@@ -303,6 +304,7 @@ export const useWatchlistStore = create<WatchlistState>()(
             const pos = at === undefined || at < 0 || at >= items.length ? items.length : at + 1;
             return [...items.slice(0, pos), ...fresh, ...items.slice(pos)];
           });
+          markJustAdded(id, added);
           return added;
         },
 

@@ -165,6 +165,26 @@
 .wl-row:hover {
   background: var(--hover);
 }
+/* Just added: fade + 4px rise, and a faint iris wash that fades out (selection colour, not price). */
+.wl-row-new {
+  animation:
+    wl-row-in var(--dur-2) var(--ease-out),
+    wl-row-wash 600ms var(--ease-out);
+}
+@keyframes wl-row-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@keyframes wl-row-wash {
+  from {
+    background-color: var(--accent-soft);
+  }
+  to {
+    background-color: transparent;
+  }
+}
 .wl-row.current {
   background: var(--active-bg);
 }
@@ -266,7 +286,7 @@
   color: var(--text-strong);
 }
 .wl-chevron {
-  transition: transform 0.12s;
+  transition: transform var(--dur-1) var(--ease-out);
 }
 .wl-chevron.open {
   transform: rotate(90deg);
@@ -381,8 +401,8 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color 0.12s,
-    background 0.12s;
+    color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
 }
 .wl-seg button:hover {
   color: var(--text);

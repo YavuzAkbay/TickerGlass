@@ -1,11 +1,17 @@
 import { ChevronsRight, Maximize2, PencilRuler, Plus, X } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { commands } from '../commands/registry';
 import { useT } from '../i18n';
 import { selectAiEnabled, useAiStatus } from '../ai/store';
 import { useIsAdmin } from '../auth/access';
 import { useReplayStore } from '../replay/store';
-import { DEFAULT_NAV_WIDTH, MAX_NAV_WIDTH, MIN_NAV_WIDTH, useUiStore } from '../store/ui';
+import {
+  DEFAULT_NAV_WIDTH,
+  MAX_NAV_WIDTH,
+  MIN_NAV_WIDTH,
+  useUiStore,
+  type NavSection,
+} from '../store/ui';
 import { IconButton } from '../ui/IconButton';
 import { useIsMobile } from '../ui/useMediaQuery';
 import '../sidebar/sidebar.css';
@@ -50,6 +56,17 @@ export function Navigator() {
   const def = sections.find((s) => s.id === navSection) ?? sections[0];
   const open = navOpen && !!def;
   const sheet = mobile && open;
+
+  // The incoming section eases in on a tab change only (not on unrelated re-renders or when
+  // the panel merely reopens). The class may stay on: dropping it replays nothing.
+  const sectionId = def?.id ?? null;
+  const [nav, setNav] = useState<{ id: NavSection | null; switched: boolean }>({
+    id: sectionId,
+    switched: false,
+  });
+  if (nav.id !== sectionId || (!open && nav.switched))
+    setNav({ id: sectionId, switched: open && nav.id !== sectionId });
+  const switched = nav.switched;
 
   // The sheet closes on Escape (anything with its own Escape handling goes first).
   useEffect(() => {
@@ -120,7 +137,9 @@ export function Navigator() {
           style={mobile ? undefined : { width }}
         >
           <header className="nav-head">
-            <h2 className="nav-title">{t(def.title)}</h2>
+            <h2 key={def.id} className={`nav-title${switched ? ' nav-entering' : ''}`}>
+              {t(def.title)}
+            </h2>
             <div className="nav-actions">
               {def.id === 'watchlist' ? (
                 <>
@@ -155,7 +174,7 @@ export function Navigator() {
               />
             </div>
           </header>
-          <div className="nav-body" key={def.id}>
+          <div className={`nav-body${switched ? ' nav-entering' : ''}`} key={def.id}>
             {def.render()}
           </div>
           {mobile ? null : (

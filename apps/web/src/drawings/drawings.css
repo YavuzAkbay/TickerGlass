@@ -10,7 +10,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--popover);
-  box-shadow: var(--shadow);
+  box-shadow: var(--edge-hi), var(--elev-1);
   user-select: none;
 }
 .drw-tb-grip {

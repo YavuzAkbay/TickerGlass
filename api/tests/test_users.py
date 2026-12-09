@@ -366,6 +366,7 @@ ADMIN_ONLY: list[tuple[str, str, dict[str, Any] | None]] = [
     ("GET", "/api/server/backup", None),
     ("POST", "/api/providers/active", {"id": "demo"}),
     ("POST", "/api/providers/test", None),
+    ("PUT", "/api/providers/demo/config", {"values": {}}),
     ("POST", "/api/screener/runs", {"kind": "snapshot"}),
 ]
 

@@ -9,7 +9,7 @@ import {
 import { getDesktopPrefs } from '../desktop/prefs';
 import { actionToast } from '../ui/Toast';
 import { onAlertFired, type FiredAlertInfo } from './events';
-import { openAlertLog, useAlerts } from './store';
+import { openAlertLog, pulseAlert, useAlerts } from './store';
 import { readAlertPrefs, type AlertPrefs } from './prefs';
 import { playSound } from './sound';
 
@@ -153,5 +153,6 @@ const liveDeps = (): NotifyDeps => ({
 export function startAlertNotifications(deps: NotifyDeps = liveDeps()): () => void {
   return onAlertFired((entry: AlertLogEntry, _alert: FiredAlertInfo | null) => {
     notifyFire(deps, entry);
+    if (entry.alertId) pulseAlert(entry.alertId);
   });
 }

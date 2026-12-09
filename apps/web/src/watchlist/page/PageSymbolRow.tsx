@@ -1,4 +1,5 @@
 import { memo, useRef, type HTMLAttributes } from 'react';
+import { staggerAttrs } from '../../ui/useStagger';
 import type { LiveQuote } from '../../quotes/types';
 import type { SnapshotRow } from '../../screener/server/snapshot';
 import type { ColumnId, FlagColor } from '../types';
@@ -42,6 +43,8 @@ interface Props {
   dnd: HTMLAttributes<HTMLDivElement>;
   dropPos: 'above' | 'below' | null;
   hint?: string;
+  /** First-appearance stagger position (set only while the list is first appearing). */
+  stg?: number | undefined;
 }
 
 /** Day-range bar for `q` (the page's detail pane draws it too). */
@@ -84,6 +87,7 @@ export const PageSymbolRow = memo(function PageSymbolRow({
   dnd,
   dropPos,
   hint,
+  stg,
 }: Props) {
   const lastRef = useRef<HTMLSpanElement>(null);
   const extRef = useRef<HTMLSpanElement>(null);
@@ -102,7 +106,11 @@ export const PageSymbolRow = memo(function PageSymbolRow({
       data-flag={flag ?? undefined}
       title={hint}
       className={`wlp-row${current ? ' current' : ''}${selected ? ' selected' : ''}${active ? ' active' : ''}${flag ? ' flagged' : ''}${dropPos ? ` drop-${dropPos}` : ''}`}
-      style={flag ? { borderLeftColor: `var(--wl-flag-${flag})` } : undefined}
+      data-stg={stg === undefined ? undefined : ''}
+      style={{
+        ...(flag ? { borderLeftColor: `var(--wl-flag-${flag})` } : null),
+        ...staggerAttrs(stg).style,
+      }}
       onClick={(e) =>
         onSelection(symbol, e.shiftKey ? 'range' : e.metaKey || e.ctrlKey ? 'toggle' : 'single')
       }

@@ -5,7 +5,8 @@ test('first run shows the data source with a connection test, once', async ({ pa
   await page.goto('/?feed=synthetic&firstRun=1');
   const dialog = page.getByRole('dialog', { name: 'Welcome to TickerGlass' });
   await expect(dialog).toBeVisible();
-  const list = dialog.getByRole('list', { name: 'Data providers' });
+  // Providers sit in groups (free / own key / testing) inside one labelled group.
+  const list = dialog.getByRole('group', { name: 'Data providers' });
   await expect(list.getByRole('listitem')).not.toHaveCount(0);
   await expect(list.locator('[aria-current="true"]')).toHaveCount(1);
   // The test runs on open; the result is either a quote or an error, never stuck.

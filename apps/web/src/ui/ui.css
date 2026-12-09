@@ -75,10 +75,24 @@
 }
 
 /* ---- popovers + menus ---- */
+/* Enter and exit are transitions on [data-state] (see usePresence), so a reopen
+   mid-exit reverses smoothly. The closed style is also the first-frame style. */
+.io-popover[data-state='closed'] {
+  opacity: 0;
+  translate: 0 -3px;
+  scale: 0.97;
+  pointer-events: none;
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-in);
+}
 .io-popover {
   position: fixed;
   z-index: 900;
-  animation: io-pop-in 120ms ease-out;
+  transform-origin: var(--io-origin, top center);
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    translate var(--dur-1) var(--ease-out),
+    scale var(--dur-1) var(--ease-out);
   /* Floating chrome: the glass material, a little denser than the chart islands so long
      menus stay readable over busy content. */
   background: var(--glass-strong);
@@ -86,7 +100,7 @@
   backdrop-filter: blur(22px) saturate(170%);
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-island);
-  box-shadow: var(--glass-shadow), var(--shadow);
+  box-shadow: var(--edge-hi), var(--elev-2);
   max-height: calc(100vh - 16px);
   overflow: auto;
 }
@@ -162,6 +176,13 @@
   align-items: center;
   justify-content: center;
   background: var(--overlay);
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.io-modal-overlay[data-state='closed'] {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-in);
 }
 .io-modal-overlay.io-modal-top {
   align-items: flex-start;
@@ -182,14 +203,23 @@
   backdrop-filter: blur(24px) saturate(170%);
   border: 1px solid var(--glass-edge);
   border-radius: 18px;
-  box-shadow: var(--glass-shadow), var(--shadow);
-  animation: io-modal-in 160ms ease-out;
+  box-shadow: var(--edge-hi), var(--elev-2);
+  /* translate/scale (not transform): the header drag owns `transform`. */
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    translate var(--dur-2) var(--ease-out),
+    scale var(--dur-2) var(--ease-out);
 }
-@keyframes io-modal-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.985);
-  }
+.io-modal-overlay[data-state='closed'] .io-modal {
+  opacity: 0;
+  translate: 0 -6px;
+  scale: 0.985;
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-in);
+}
+/* Decorative exit copies (see playExitGhost) never take input. */
+.io-ghost {
+  pointer-events: none !important;
 }
 .io-modal-header {
   display: flex;
@@ -289,7 +319,16 @@
   -webkit-backdrop-filter: blur(22px) saturate(170%);
   backdrop-filter: blur(22px) saturate(170%);
   border: 1px solid var(--glass-edge);
-  box-shadow: var(--glass-shadow), var(--shadow);
+  box-shadow: var(--edge-hi), var(--elev-2);
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    translate var(--dur-2) var(--ease-out);
+}
+.io-toast[data-state='closed'] {
+  opacity: 0;
+  translate: 16px 0;
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-in);
 }
 /* Status dot: iris for information, jade for success, coral for errors. */
 .io-toast::before {
@@ -334,6 +373,12 @@
   border-color: var(--down);
   color: var(--on-accent);
 }
+.io-btn-danger-quiet {
+  color: var(--down);
+}
+.io-btn-danger-quiet:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+}
 .io-spacer {
   flex: 1;
 }
@@ -342,14 +387,6 @@
   margin: 15vh auto;
   padding: 24px;
   line-height: 1.5;
-}
-
-/* Menus and popovers settle in instead of appearing at once. */
-@keyframes io-pop-in {
-  from {
-    opacity: 0;
-    translate: 0 -3px;
-  }
 }
 
 /* ======== touch + phone ======== */
@@ -414,7 +451,13 @@
     inset: 0;
     z-index: 899;
     background: var(--overlay);
-    animation: io-fade-in 120ms ease-out;
+    transition: opacity var(--dur-2) var(--ease-out);
+  }
+  .io-popover-backdrop[data-state='closed'] {
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: var(--dur-exit);
+    transition-timing-function: var(--ease-in);
   }
   .io-popover.io-sheet {
     left: 0 !important;
@@ -427,7 +470,13 @@
     border-width: 1px 0 0;
     border-radius: 14px 14px 0 0;
     overscroll-behavior: contain;
-    animation: io-sheet-in 160ms ease-out;
+    transform-origin: bottom center;
+    transition-duration: var(--dur-2);
+  }
+  .io-popover.io-sheet[data-state='closed'] {
+    translate: 0 24px;
+    scale: 1;
+    transition-duration: var(--dur-exit);
   }
   @supports (height: 100dvh) {
     .io-popover.io-sheet {
@@ -459,6 +508,9 @@
     top: calc(8px + env(safe-area-inset-top));
     bottom: auto;
   }
+  .io-toast[data-state='closed'] {
+    translate: 0 12px;
+  }
   .io-toast {
     min-width: 0;
     max-width: none;
@@ -481,6 +533,10 @@
     border: 0;
     border-radius: 0;
     transform: none !important;
+  }
+  .io-modal-overlay[data-state='closed'] .io-modal {
+    translate: 0 16px;
+    scale: 1;
   }
   @supports (height: 100dvh) {
     .io-modal {
@@ -546,14 +602,123 @@
   }
 }
 
-@keyframes io-sheet-in {
+/* ---- loading skeleton for lazy dialogs (shown after a short delay) ---- */
+.io-skel-dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 20px;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-edge);
+  border-radius: 18px;
+  box-shadow: var(--edge-hi), var(--elev-2);
+  animation: io-skel-in var(--dur-2) var(--ease-out);
+}
+.io-skel {
+  display: block;
+  height: 12px;
+  margin: 12px 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--panel-2) 0%, var(--hover) 50%, var(--panel-2) 100%);
+  background-size: 200% 100%;
+  animation: io-skel-shimmer 1.2s linear infinite;
+}
+.io-skel-title {
+  width: 40%;
+  height: 16px;
+  margin-top: 0;
+}
+@keyframes io-skel-in {
   from {
-    translate: 0 24px;
     opacity: 0;
   }
 }
-@keyframes io-fade-in {
+@keyframes io-skel-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* ---- first-appearance stagger (useStagger): 30ms per item, the first 8, then together ---- */
+[data-stg] {
+  animation: io-stagger-in var(--dur-1) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+@keyframes io-stagger-in {
   from {
     opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* ---- press-down: one shared feedback for the app's buttons ----
+   Individual `scale`/`translate` (not `transform`) so it composes with anything already
+   transformed. Zero specificity (:where) so a component can opt out or tune it. Drag handles,
+   splitters, list rows, inputs and the chart canvas are not buttons and are not matched. */
+:where(
+    button[class*='-btn'],
+    button[class*='-chip'],
+    .io-btn,
+    .io-icon-btn,
+    .nav-tab,
+    .bt-run,
+    .ai-send
+  ):active:not(:disabled, [aria-disabled='true'], [draggable='true']) {
+  translate: 0 0.5px;
+  scale: 0.97;
+  transition:
+    translate var(--dur-press) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(button, .io-btn, .io-icon-btn):active:not(
+      :disabled,
+      [aria-disabled='true'],
+      [draggable='true']
+    ) {
+    translate: none;
+    scale: none;
+  }
+}
+
+/* ---- Fitts: hit areas past the visual box ----
+   Pseudo-elements enlarge the target without changing the painted size or the
+   layout. Along a row of neighbours the growth is capped at half the gap. */
+.io-icon-btn.drw-tb-btn::before {
+  content: '';
+  position: absolute;
+  inset: -1px; /* 30px -> 32px; 2px gap */
+}
+.ax-chip {
+  position: relative;
+}
+.ax-chip::before {
+  content: '';
+  position: absolute;
+  inset: -4px -1px; /* 24px -> 32px tall; 2px gap */
+}
+/* Chips float in an island with 4px of padding: never reach past it onto the canvas. */
+.chart-cell.multi:not(:hover) .ax-ranges:not(:focus-within) .ax-chip::before {
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .ax-chip::before {
+    inset: -4px -1px; /* 32px -> 40px tall, still inside the island */
+  }
+  .io-icon-btn.drw-tb-btn::before {
+    inset: -2px -1px;
+  }
+}
+@media (max-width: 768px) {
+  /* Phone chips live in the strip (no canvas under it), so they can reach its full 44px. */
+  .ax-chip::before {
+    inset: -6px -1px;
+  }
+  /* The tab bar's tabs sit flush; the width comes from flex-basis. */
+  .nav-tab::after {
+    content: '';
+    position: absolute;
+    inset: -2px 0; /* 40px -> 44px tall; the width comes from flex-basis */
   }
 }

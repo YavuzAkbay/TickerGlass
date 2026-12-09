@@ -59,7 +59,7 @@
   color: var(--text-muted);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.1s;
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 .lt-group:hover .lt-arrow,
 .lt-group.open .lt-arrow,
@@ -402,7 +402,7 @@
   height: 14px;
   border-radius: 7px;
   background: var(--border-strong);
-  transition: background 0.15s;
+  transition: background var(--dur-1) var(--ease-out);
 }
 .lt-opt-switch::after {
   content: '';
@@ -413,7 +413,7 @@
   height: 10px;
   border-radius: 50%;
   background: var(--surface);
-  transition: transform 0.15s;
+  transition: transform var(--dur-1) var(--ease-out);
 }
 .lt-opt-toggle.on .lt-opt-switch {
   background: var(--accent);
@@ -525,5 +525,15 @@
     width: 40px;
     height: 40px;
     visibility: visible;
+  }
+}
+
+/* Phones: dock buttons are full 44px targets (no room to borrow from neighbours). */
+@media (max-width: 768px) {
+  .io-icon-btn.lt-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
   }
 }

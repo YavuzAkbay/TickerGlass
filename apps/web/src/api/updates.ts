@@ -76,8 +76,7 @@ export async function checkForUpdate(current = __APP_VERSION__): Promise<UpdateC
   } catch {
     return { ...base, error: 'unknown' };
   }
-  if (typeof release.tag_name !== 'string')
-    return { ...base, error: 'unknown' };
+  if (typeof release.tag_name !== 'string') return { ...base, error: 'unknown' };
   const latest = normalize(release.tag_name);
   return {
     ...base,

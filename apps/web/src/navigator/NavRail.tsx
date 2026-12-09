@@ -1,5 +1,5 @@
 import { ScanSearch } from 'lucide-react';
-import { type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { commands } from '../commands/registry';
 import { useAlerts } from '../alerts/store';
 import { useT } from '../i18n';
@@ -18,6 +18,9 @@ interface Props {
 export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
   const t = useT();
   const unread = useAlerts((s) => s.unread);
+  const createdSeq = useAlerts((s) => s.createdSeq);
+  // Only creations after mount pop the icon.
+  const [mountSeq] = useState(createdSeq);
   const toggleNav = useUiStore((s) => s.toggleNav);
 
   const nextKey = orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight';
@@ -96,7 +99,13 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
             onClick={() => toggleNav(s.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
           >
-            <Icon size={18} strokeWidth={1.6} />
+            {s.id === 'alerts' && createdSeq !== mountSeq ? (
+              <span key={createdSeq} className="nav-pop">
+                <Icon size={18} strokeWidth={1.6} />
+              </span>
+            ) : (
+              <Icon size={18} strokeWidth={1.6} />
+            )}
             {s.id === 'alerts' && unread ? (
               <span
                 className="rs-badge rs-icon-badge"

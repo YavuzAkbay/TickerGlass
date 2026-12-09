@@ -36,6 +36,7 @@ import {
   groupKeyOf,
 } from './groupBy';
 import { columnSortKey, scrColumns, SCR_SORT_KEYS } from './pageColumns';
+import { useStagger, staggerIndex } from '../../ui/useStagger';
 import { ResultRow } from './ResultRow';
 
 /** Why the live order is held: the pointer is over the rows, or the keyboard is in the grid. */
@@ -136,6 +137,8 @@ export function ResultsTable({
     () => (server ? rows : pageResults(rows, page, pageSize)),
     [server, rows, page, pageSize],
   );
+  // Entrance stagger: only when the first rows of a result set appear, never on re-sort/filter.
+  const stagger = useStagger(shown.length > 0);
   const by = effectiveGroupBy(groupBy, !!server);
   // Collapsed groups are remembered per grouping, so switching the grouping starts expanded.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -424,6 +427,7 @@ export function ResultsTable({
                     key={s.symbol}
                     s={s}
                     index={range.start + i}
+                    stg={staggerIndex(stagger, range.start + i)}
                     q={quotes[s.symbol]}
                     missing={!!missing[s.symbol] && !quotes[s.symbol]}
                     columns={shownColumns}

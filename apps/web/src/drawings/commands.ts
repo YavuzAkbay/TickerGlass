@@ -13,7 +13,7 @@ import { useDrawingClipboard, useDrawingRuntime } from './store';
 
 const selection = () => useDrawingRuntime.getState().selection;
 const hasSelection = () => selection().length > 0;
-const modalOpen = () => !!document.querySelector('[data-modal-open], .io-popover');
+const modalOpen = () => !!document.querySelector('[data-modal-open], .io-popover:not([inert])');
 
 /**
  * Mod+C/V/A act on drawings only when the user is not copying/pasting/

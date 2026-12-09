@@ -120,8 +120,29 @@
   background: var(--surface);
   cursor: pointer;
   transition:
-    border-color 0.12s,
-    background 0.12s;
+    border-color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
+}
+.al-row {
+  position: relative;
+}
+/* Fired just now: one soft event-tint wash, then gone. */
+.al-pulse {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--star) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--star) 45%, transparent);
+  pointer-events: none;
+  animation: al-pulse 700ms var(--ease-out) both;
+}
+@keyframes al-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 .al-row:hover {
   border-color: var(--border-strong);
@@ -143,7 +164,7 @@
   height: 26px;
   border-radius: 7px;
   background: var(--raised);
-  transition: background 0.12s;
+  transition: background var(--dur-1) var(--ease-out);
 }
 .al-dot::after {
   content: '';
@@ -220,7 +241,7 @@
   height: 28px;
   color: var(--faint);
   opacity: 0.6;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 .al-row:hover .al-more,
 .al-more:focus-visible {

@@ -59,6 +59,8 @@ export interface ConfigField {
   /** The user set it (otherwise the default applies). */
   set: boolean;
   value: unknown;
+  /** Where the value comes from: the server environment, or saved in the app; null when unset. */
+  source?: 'env' | 'app' | null;
 }
 
 export interface ProviderInfo {
@@ -140,6 +142,26 @@ export const getProviders = (): Promise<ProvidersResponse> =>
  */
 export function setActiveProvider(id: string): Promise<ProvidersResponse> {
   return requestJson<ProvidersResponse>('POST', '/providers/active', { id });
+}
+
+/**
+ * Save (or clear: null / "") settings of a provider from the app (`PUT /providers/{id}/config`,
+ * admin only). Takes effect at once, no restart; the answer is the same body as `GET /providers`.
+ * Errors carry the server's `detail` (400 unknown field, 404 unknown provider, 422 invalid).
+ */
+export async function setProviderConfig(
+  id: string,
+  values: Record<string, string | null>,
+): Promise<ProvidersResponse> {
+  // Whatever the outcome, a cached `/providers` may now be stale.
+  clearJsonCache();
+  const r = await requestJson<ProvidersResponse>(
+    'PUT',
+    `/providers/${encodeURIComponent(id)}/config`,
+    { values },
+  );
+  clearJsonCache();
+  return r;
 }
 
 /** Name used in messages when the API runs on a custom provider. */

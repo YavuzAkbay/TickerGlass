@@ -21,10 +21,14 @@ describe('checkForUpdate', () => {
   it('detects an update and keeps the release URL', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        new Response(JSON.stringify({ tag_name: 'v1.2.3', html_url: 'https://x/re/tag/v1.2.3' }), {
-          status: 200,
-        }),
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ tag_name: 'v1.2.3', html_url: 'https://x/re/tag/v1.2.3' }),
+            {
+              status: 200,
+            },
+          ),
       ),
     );
     const r = await checkForUpdate('1.0.0');
@@ -46,11 +50,20 @@ describe('checkForUpdate', () => {
   });
 
   it('maps rate limiting, 404 and network failures to errors', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 403 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 403 })),
+    );
     expect((await checkForUpdate('0.1.0')).error).toBe('rate-limited');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 404 })),
+    );
     expect((await checkForUpdate('0.1.0')).error).toBe('no-releases');
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('down'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('down'))),
+    );
     expect((await checkForUpdate('0.1.0')).error).toBe('network');
   });
 

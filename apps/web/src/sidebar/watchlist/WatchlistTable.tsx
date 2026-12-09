@@ -18,6 +18,7 @@ import { useChartView } from '../../store/chartView';
 import { IconButton } from '../../ui/IconButton';
 import { DropdownMenu } from '../../ui/Menu';
 import { useVirtualRows } from '../../ui/virtualRows';
+import { justAddedKey, useJustAdded } from '../../watchlist/justAdded';
 import { buildRows, flagRows, isFlagRef } from '../../watchlist/model';
 import { useWatchlistPrefs } from '../../watchlist/prefs';
 import { useWatchlistStore } from '../../watchlist/store';
@@ -141,6 +142,7 @@ export function WatchlistTable({ listRef }: Props) {
 
   const canDrag = !sort && !isFlag;
   const listId = entry?.id ?? '';
+  const justAdded = useJustAdded();
 
   const coarse = useIsCoarsePointer();
   const rowH = coarse ? ROW_H_COARSE : ROW_H;
@@ -448,6 +450,7 @@ export function WatchlistTable({ listRef }: Props) {
                           onActivate={activate}
                           dnd={dndFor}
                           dropPos={dropPosOf(row)}
+                          fresh={listId !== '' && justAdded.has(justAddedKey(listId, row.symbol))}
                           {...(hint ? { hint } : {})}
                         />
                       ),

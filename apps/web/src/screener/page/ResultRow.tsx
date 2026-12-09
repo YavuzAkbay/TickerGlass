@@ -5,6 +5,7 @@ import { useFlash } from '../../sidebar/watchlist/columns';
 import { Sparkline } from '../../sidebar/watchlist/Sparkline';
 import { useT } from '../../i18n';
 import { useLongPress } from '../../ui/useLongPress';
+import { staggerAttrs } from '../../ui/useStagger';
 import { RowBadges, type Freshness } from '../../watchlist/badges';
 import { dayBounds, week52Bounds } from '../model';
 import type { ServerColumnDef } from '../server/columnDefs';
@@ -30,6 +31,8 @@ interface Props {
   missing: boolean;
   /** Indices are row positions (scroll anchoring and aria). */
   index: number;
+  /** First-appearance stagger position (set only while the list is first appearing). */
+  stg?: number | undefined;
 }
 
 /** Most rows are HTTP-polled (beyond the socket cap), so "delayed" would badge nearly every row. */
@@ -88,6 +91,7 @@ export const ResultRow = memo(function ResultRow({
   onMenu,
   missing,
   index,
+  stg,
 }: Props) {
   const t = useT();
   const lastRef = useRef<HTMLSpanElement>(null);
@@ -109,6 +113,7 @@ export const ResultRow = memo(function ResultRow({
         e.preventDefault();
         onMenu(s.symbol, e.clientX, e.clientY);
       }}
+      {...staggerAttrs(stg)}
       {...press}
     >
       <span

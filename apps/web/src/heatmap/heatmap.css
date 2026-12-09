@@ -130,7 +130,7 @@
   color: #fff;
   text-align: center;
   cursor: pointer;
-  transition: filter 0.12s ease;
+  transition: filter var(--dur-1) var(--ease-out);
 }
 .hm-tile.nodata {
   background: var(--raised);

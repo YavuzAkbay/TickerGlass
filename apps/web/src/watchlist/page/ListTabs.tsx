@@ -3,6 +3,7 @@ import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { commands } from '../../commands/registry';
 import { useT } from '../../i18n';
 import { flagLabel } from '../../sidebar/watchlist/rowMenu';
+import { justAddedKey, useJustAdded } from '../justAdded';
 import { isFlagRef, sortedLists } from '../model';
 import { useWatchlistStore } from '../store';
 import { flagRef, type FlagColor, type ListRef } from '../types';
@@ -26,6 +27,7 @@ export function ListTabs({ active, onPick }: Props) {
   const t = useT();
   const lists = useWatchlistStore((s) => s.lists);
   const flags = useWatchlistStore((s) => s.flags);
+  const justAdded = useJustAdded();
 
   const tabs = useMemo<Tab[]>(() => {
     const out: Tab[] = sortedLists(lists).map((l) => ({
@@ -95,7 +97,16 @@ export function ListTabs({ active, onPick }: Props) {
               />
             ) : null}
             <span className="wlp-tab-name">{tab.name}</span>
-            <span className="wlp-tab-count rs-num">{tab.count}</span>
+            {/* A symbol was just added: the pill settles in (position and opacity only). */}
+            {[...justAdded].some((k) => k.startsWith(justAddedKey(tab.ref, ''))) ? (
+              <span key="tick" className="wlp-tab-count wlp-tab-tick rs-num">
+                {tab.count}
+              </span>
+            ) : (
+              <span key="idle" className="wlp-tab-count rs-num">
+                {tab.count}
+              </span>
+            )}
           </button>
         ))}
       </div>

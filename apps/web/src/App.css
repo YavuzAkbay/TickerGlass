@@ -458,3 +458,38 @@
     opacity: 0;
   }
 }
+
+/* Indeterminate 2px line at the top of a chart pane while its data loads. */
+.chart-loadbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 4;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-in);
+}
+.chart-loadbar[data-on] {
+  opacity: 0.6;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+.chart-loadbar::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: chart-loadbar 1.1s var(--ease-move) infinite;
+}
+@keyframes chart-loadbar {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 285% 0;
+  }
+}

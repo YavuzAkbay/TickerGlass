@@ -48,6 +48,7 @@ import { PAGE_COLUMNS, pageTemplate } from './pageColumns';
 import { ColumnHeader, type ColumnDrop } from './ColumnHeader';
 import { bulkRowMenu } from './bulkMenu';
 import { useVirtualRows } from '../../ui/virtualRows';
+import { staggerIndex, useStagger } from '../../ui/useStagger';
 import { PageSymbolRow, type SelectMode } from './PageSymbolRow';
 import { neighborAfterRemoval } from './neighbor';
 
@@ -194,6 +195,8 @@ export function PageTable({
     [rows],
   );
   const { scrollerRef, range, scrollToRow } = useVirtualRows(rows.length, rowH);
+  // Entrance stagger on first appearance of a list only (not on sort, filter or scroll).
+  const stagger = useStagger(rows.length > 0, listRef);
 
   const canDrag = !sort && !filter && !isFlag;
   const listId = entry?.id ?? '';
@@ -654,6 +657,7 @@ export function PageTable({
                           active={row.symbol === active}
                           index={row.index}
                           rowIndex={seg.from + k + 2}
+                          stg={staggerIndex(stagger, seg.from + k)}
                           onOpen={onOpen}
                           onSelection={select}
                           dnd={dndFor}

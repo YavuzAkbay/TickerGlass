@@ -1,9 +1,10 @@
 """The market data provider this API runs on, and a connection test (first-run setup)."""
 
+import asyncio
 import time
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from pydantic_settings import BaseSettings
@@ -16,8 +17,11 @@ from ..providers.registry import (
     apply_setting_defaults,
     budget_of,
     config_fields,
+    construct_config,
     load_config,
+    stored_config,
 )
+from ..services.provider_config import save_provider_config
 from ..settings import Settings
 from ..stack import SwitchRefused
 
@@ -113,6 +117,57 @@ async def set_active(
             status_code=exc.status,
             headers=exc.headers,
         )
+    return providers_payload(request.app.state)
+
+
+class ProviderConfigBody(BaseModel):
+    #: Config field name -> new value; null or "" clears the stored value.
+    values: dict[str, str | None]
+
+
+@router.put("/{provider_id}/config", response_model=None)
+async def set_config(
+    _: AdminDep, provider_id: str, body: ProviderConfigBody, request: Request
+) -> dict[str, Any] | JSONResponse:
+    """Store settings (API keys) entered in the app and apply them now: the active provider
+    is rebuilt on them. The environment still wins over a stored value. Answers like
+    `GET /providers`."""
+    spec = PROVIDERS.get(provider_id)
+    if spec is None:
+        raise HTTPException(404, f"unknown provider {provider_id!r}")
+    known = spec.config.model_fields.keys() if spec.config is not None else set()
+    unknown = sorted(body.values.keys() - known)
+    if unknown:
+        raise HTTPException(400, f"unknown setting {', '.join(unknown)} for {spec.name}")
+    assert spec.config is not None or not body.values
+    merged = stored_config(provider_id)
+    for name, value in body.values.items():
+        if value is None or not value.strip():
+            merged.pop(name, None)
+        else:
+            merged[name] = value.strip()
+    if spec.config is not None:
+        try:
+            construct_config(spec.config, merged)
+        except ValidationError as exc:
+            # Required settings still missing is fine (saved partially); anything else is not.
+            # Only the field and the message are reported, never the value.
+            bad = [e for e in exc.errors() if e["type"] != "missing"]
+            if bad:
+                detail = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in bad)
+                raise HTTPException(422, f"invalid settings: {detail}") from None
+    engine = request.app.state.engine
+    await asyncio.to_thread(save_provider_config, engine, provider_id, merged)
+    runtime: ProviderRuntime = request.app.state.runtime
+    if runtime.spec is not None and runtime.spec.id == provider_id:
+        try:
+            await request.app.state.switcher.reload_active()
+        except SwitchRefused as exc:
+            return JSONResponse(
+                {"detail": exc.detail, "code": exc.code, **exc.extra},
+                status_code=exc.status,
+                headers=exc.headers,
+            )
     return providers_payload(request.app.state)
 
 

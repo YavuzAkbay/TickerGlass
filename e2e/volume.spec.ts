@@ -27,6 +27,15 @@ async function saved(page: Page) {
 
 /** Page point over a volume column (bottom of the price pane, not over a candle). */
 async function volumePoint(page: Page) {
+  // Hit-testing reads the last painted frame: wait for the first paint with columns.
+  let found: { x: number; y: number } | null = null;
+  await expect
+    .poll(async () => (found = await volumePointNow(page)), { timeout: 5000 })
+    .not.toBeNull();
+  return found;
+}
+
+async function volumePointNow(page: Page) {
   return page.evaluate((id) => {
     const c = window.chart;
     const pane = c.panes[0]!;

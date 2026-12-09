@@ -346,6 +346,7 @@ def test_providers_payload_never_contains_secrets(
         "required": True,
         "set": True,
         "value": None,
+        "source": "env",
     }
     assert fields["plan"]["value"] == "grow" and fields["plan"]["set"] is True
     assert (

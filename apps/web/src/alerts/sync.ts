@@ -12,7 +12,7 @@ import { commands } from '../commands/registry';
 import { useUiStore } from '../store/ui';
 import { actionToast, toast } from '../ui/Toast';
 import { startAlertEvents } from './events';
-import { mergeLog, useAlerts } from './store';
+import { mergeLog, popAlertCreated, useAlerts } from './store';
 
 export type AlertsApi = typeof alertsApi;
 
@@ -265,6 +265,7 @@ export class AlertsSync {
       saved = existing;
     }
     this.adopt(saved);
+    popAlertCreated();
     return saved;
   }
 

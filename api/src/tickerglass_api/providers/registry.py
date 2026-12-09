@@ -10,11 +10,11 @@ import types
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Union, get_args, get_origin
+from typing import Any, Literal, Union, get_args, get_origin
 
 import pandas as pd
 from pydantic import SecretStr, ValidationError
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, DotEnvSettingsSource, EnvSettingsSource
 
 from ..live import LiveSource
 from ..settings import Settings
@@ -192,15 +192,60 @@ def _env_prefix(model: type[BaseSettings]) -> str:
     return str(model.model_config.get("env_prefix") or "")
 
 
-def load_config(spec: ProviderSpec) -> BaseSettings | None:
-    """The provider's config from the environment (None without a config model).
+#: Config values the user entered in the app, by provider id then config field name. Filled
+#: at start-up and on every save (`services.provider_config`), so the synchronous
+#: `load_config` never touches the database.
+_STORED: dict[str, dict[str, str]] = {}
 
-    Raises `ProviderNotConfigured` naming the variables when required ones are missing, and
+
+def set_stored_config(provider_id: str, values: Mapping[str, str]) -> None:
+    """Replace the app-entered config of one provider (empty: none)."""
+    if values:
+        _STORED[provider_id] = dict(values)
+    else:
+        _STORED.pop(provider_id, None)
+
+
+def replace_stored_configs(all_values: Mapping[str, Mapping[str, str]]) -> None:
+    """Replace the app-entered config of every provider."""
+    _STORED.clear()
+    for provider_id, values in all_values.items():
+        set_stored_config(provider_id, values)
+
+
+def stored_config(provider_id: str) -> dict[str, str]:
+    return dict(_STORED.get(provider_id, {}))
+
+
+def env_provided(model: type[BaseSettings]) -> set[str]:
+    """Names of the fields the environment (or the model's `.env` file) sets."""
+    keys: set[str] = set(EnvSettingsSource(model)())
+    keys |= set(DotEnvSettingsSource(model)())
+    return keys
+
+
+def construct_config(
+    model: type[BaseSettings], stored: Mapping[str, str], *, env: bool = True
+) -> BaseSettings:
+    """The config of `model`: environment first, `stored` (app-entered) values for the
+    fields the environment does not set. Init values normally beat the environment in
+    pydantic-settings, hence stored values of env-provided fields are left out."""
+    known = model.model_fields.keys()
+    taken = env_provided(model) if env else set()
+    kwargs: dict[str, Any] = {k: v for k, v in stored.items() if k in known and k not in taken}
+    return model(**kwargs)
+
+
+def load_config(spec: ProviderSpec) -> BaseSettings | None:
+    """The provider's config from the environment, completed by the values entered in the
+    app (None without a config model).
+
+    Raises `ProviderNotConfigured` naming the settings when required ones are missing, and
     pydantic's `ValidationError` for invalid values."""
     if spec.config is None:
         return None
     try:
-        return spec.config()
+        return construct_config(spec.config, _STORED.get(spec.id, {}))
     except ValidationError as exc:
         missing = [str(e["loc"][0]) for e in exc.errors() if e["type"] == "missing" and e["loc"]]
         if len(missing) != len(exc.errors()):
@@ -213,8 +258,8 @@ def load_config(spec: ProviderSpec) -> BaseSettings | None:
 
 
 def is_configured(spec: ProviderSpec) -> bool:
-    """The provider can run: it has no config model, or the environment holds a valid one
-    (required settings set)."""
+    """The provider can run: it has no config model, or the environment and the app's
+    stored values hold a valid one (required settings set)."""
     try:
         load_config(spec)
     except (ProviderNotConfigured, ValidationError):
@@ -223,12 +268,12 @@ def is_configured(spec: ProviderSpec) -> bool:
 
 
 def missing_config(spec: ProviderSpec) -> list[str]:
-    """Environment variables of the provider's required settings that are not set (empty
-    when it is configured or its config is invalid for another reason)."""
+    """Names of the provider's required settings that are not set (empty when it is
+    configured or its config is invalid for another reason)."""
     if spec.config is None:
         return []
     try:
-        spec.config()
+        construct_config(spec.config, _STORED.get(spec.id, {}))
     except ValidationError as exc:
         prefix = _env_prefix(spec.config)
         return [
@@ -248,15 +293,20 @@ def _is_secret(annotation: Any) -> bool:
 
 
 def config_fields(spec: ProviderSpec, config: BaseSettings | None) -> list[ConfigField]:
-    """The provider's settings for display: which are set, and the values of non-secret
-    ones (secrets never carry a value). `config` None shows everything as unset."""
+    """The provider's settings for display: which are set (and from where), and the values
+    of non-secret ones (secrets never carry a value). `config` None shows everything as unset."""
     if spec.config is None:
         return []
     prefix = _env_prefix(spec.config)
+    from_env = env_provided(spec.config)
+    stored = _STORED.get(spec.id, {})
     out: list[ConfigField] = []
     for name, field in spec.config.model_fields.items():
         secret = _is_secret(field.annotation)
-        is_set = config is not None and name in config.model_fields_set
+        source: Literal["env", "app"] | None = (
+            "env" if name in from_env else "app" if name in stored else None
+        )
+        is_set = source is not None or (config is not None and name in config.model_fields_set)
         value: Any = None
         if not secret:
             if config is not None:
@@ -272,6 +322,7 @@ def config_fields(spec: ProviderSpec, config: BaseSettings | None) -> list[Confi
                 required=field.is_required(),
                 set=is_set,
                 value=value,
+                source=source,
             )
         )
     return out

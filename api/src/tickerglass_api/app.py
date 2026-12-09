@@ -84,6 +84,7 @@ from .services.cache_gate import CacheGate, CacheRetired
 from .services.cache_source import ensure_cache_source
 from .services.local import LocalStore
 from .services.provider_choice import SelectedBy, env_choice, resolve_startup_provider
+from .services.provider_config import load_into_registry
 from .services.screener.universe import seed_bundle
 from .services.stats import CacheStats
 from .settings import Settings, get_settings
@@ -167,6 +168,8 @@ def create_app(
             authenticator.accounts = accounts
         with system_session(app.state.sessionmaker) as seed_session, seed_session.begin():
             seed_bundle(seed_session, settings)
+        # Keys entered in the app, before the first provider is built.
+        load_into_registry(engine)
         stats = CacheStats()
         app.state.cache_stats = stats
         gate = CacheGate()

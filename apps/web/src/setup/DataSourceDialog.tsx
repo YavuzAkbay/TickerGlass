@@ -1,4 +1,4 @@
-import { Check, ChevronDown, CircleAlert, Loader2, Wifi, WifiOff } from 'lucide-react';
+import { Check, CircleAlert, Loader2, Wifi, WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { errorMessage, isNotConfigured, requestJson } from '../api/client';
 import {
@@ -17,7 +17,7 @@ import { useNow } from '../sidebar/hooks';
 import { formatResetTime } from '../topbar/BudgetStatus';
 import { Modal } from '../ui/Modal';
 import { markSetupDone } from './firstRun';
-import { EnvSwitch, lockedText, selectedByText, useChooseProvider } from './ProviderPicker';
+import { ProviderPicker, useChooseProvider } from './ProviderPicker';
 import './setup.css';
 
 export type TestResult =
@@ -82,14 +82,17 @@ export default function DataSourceDialog({ onClose, arg }: { onClose: () => void
       footer={
         <>
           {admin ? (
-            <button
-              type="button"
-              className="io-btn"
-              onClick={runTest}
-              disabled={test === 'running'}
-            >
-              Test connection
-            </button>
+            <>
+              <button
+                type="button"
+                className="io-btn"
+                onClick={runTest}
+                disabled={test === 'running'}
+              >
+                Test connection
+              </button>
+              <TestStatus test={test} />
+            </>
           ) : null}
           <div className="dlg-footer-spacer" />
           <button type="button" className="io-btn io-btn-primary" onClick={close}>
@@ -104,57 +107,59 @@ export default function DataSourceDialog({ onClose, arg }: { onClose: () => void
             ? 'Pick where market data comes from. You can change it any time in Settings → Data source.'
             : 'The market data provider this instance runs on.'}
         </p>
-        {admin ? <TestStatus test={test} /> : null}
         {loadError ? (
           <div className="rs-error" role="alert">
             Provider list unavailable: {loadError}
           </div>
         ) : null}
-        <ul className="ds-list" aria-label="Data providers">
-          {info?.providers.map((p) => (
-            <ProviderCard
-              key={p.id}
-              p={p}
-              active={info.active === p.id}
-              setting={info.setting}
-              selectedBy={info.active === p.id ? selectedByText(info) : undefined}
-              onUse={info.switchable && admin ? choose.use : undefined}
-              readOnly={!admin}
-              busy={choose.busy}
-              limits={info.effectiveLimits}
-              usage={usage}
-              now={now}
-            />
-          ))}
-        </ul>
-        {info && admin && lockedText(info) ? <p className="ds-note">{lockedText(info)}</p> : null}
+        {info ? (
+          <ProviderPicker
+            info={info}
+            onUse={choose.use}
+            busy={choose.busy}
+            readOnly={!admin}
+            onInfo={(fresh, id) => {
+              setInfo(fresh);
+              // A key for the provider in use changes what the connection test says.
+              if (admin && fresh.active === id) runTest();
+            }}
+            renderDetails={(p, active) => (
+              <ProviderDetails
+                p={p}
+                active={active}
+                limits={info.effectiveLimits}
+                usage={usage}
+                now={now}
+              />
+            )}
+          />
+        ) : null}
       </div>
     </Modal>
   );
 }
 
+/** The connection test as a small pill (footer): result and a one-line reason on failure. */
 export function TestStatus({ test }: { test: TestResult | 'running' }) {
   if (test === 'running')
     return (
       <div className="ds-test" role="status">
-        <Loader2 size={16} className="ds-spin" /> Testing the connection…
+        <Loader2 size={13} className="ds-spin" aria-hidden="true" /> Testing…
       </div>
     );
-  if (test.ok)
-    return (
-      <div className="ds-test ok" role="status">
-        <Check size={16} /> Connected · {test.symbol} {test.price.toFixed(2)} · {test.latencyMs} ms
-      </div>
-    );
-  if (test.code === 'not_configured')
-    return (
-      <div className="ds-test fail" role="status">
-        <CircleAlert size={16} /> Not configured: {test.error}
-      </div>
-    );
+  const text = test.ok
+    ? `Connected · ${test.symbol} ${test.price.toFixed(2)} · ${test.latencyMs} ms`
+    : test.code === 'not_configured'
+      ? `Not configured: ${test.error}`
+      : `No data${test.symbol ? ` for ${test.symbol}` : ''}: ${test.error}`;
   return (
-    <div className="ds-test fail" role="status">
-      <CircleAlert size={16} /> No data{test.symbol ? ` for ${test.symbol}` : ''}: {test.error}
+    <div className={`ds-test ${test.ok ? 'ok' : 'fail'}`} role="status" title={text}>
+      {test.ok ? (
+        <Check size={13} aria-hidden="true" />
+      ) : (
+        <CircleAlert size={13} aria-hidden="true" />
+      )}
+      <span className="ds-test-text">{text}</span>
     </div>
   );
 }
@@ -295,87 +300,7 @@ export function UsageBar({ usage, now }: { usage: Usage; now: number }) {
   );
 }
 
-export function ProviderCard({
-  p,
-  active,
-  setting,
-  selectedBy,
-  onUse,
-  busy,
-  limits,
-  usage,
-  now,
-  readOnly,
-}: {
-  p: ProviderInfo;
-  active: boolean;
-  setting: string;
-  /** Non-admin: no switching and no how-to-switch hints. */
-  readOnly?: boolean | undefined;
-  /** How the provider in use was chosen (shown on its card only). */
-  selectedBy?: string | undefined;
-  /** Switch to this provider from the app; absent: show how to set it in .env. */
-  onUse?: ((p: ProviderInfo) => void) | undefined;
-  busy?: boolean | undefined;
-  /** Effective limits of the provider in use (shown on its card only). */
-  limits?: EffectiveLimits;
-  usage?: Usage | null;
-  now: number;
-}) {
-  // Collapsed by default: the card answers "which one is running, how do I switch";
-  // what it can do and how it is configured is one click away.
-  const [open, setOpen] = useState(false);
-  const missing = p.config.filter((f) => f.required && !f.set);
-  return (
-    <li className={`ds-card${active ? ' active' : ''}`} aria-current={active || undefined}>
-      <div className="ds-card-head">
-        <span className="ds-name">{p.name}</span>
-        {active ? (
-          <span className="ds-tag ds-in-use">In use</span>
-        ) : onUse && p.configured ? (
-          <button
-            type="button"
-            className="io-btn ds-use"
-            aria-label={`Use ${p.name}`}
-            disabled={busy}
-            onClick={() => onUse(p)}
-          >
-            Use
-          </button>
-        ) : null}
-      </div>
-      <p className="ds-desc">{p.description}</p>
-      {p.configured ? null : (
-        <p className="ds-missing" role="alert">
-          Needs {missing.map((f) => f.env).join(', ') || 'its required settings'} set in .env and an{' '}
-          API restart.
-        </p>
-      )}
-      {/* Switching is locked: the env line is the only way to switch, so it stays out here. */}
-      {!active && !onUse && !readOnly ? <EnvSwitch p={p} setting={setting} /> : null}
-      <button
-        type="button"
-        className="ds-details-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        Details <ChevronDown size={14} className={open ? 'ds-rot' : ''} aria-hidden="true" />
-      </button>
-      {open ? (
-        <ProviderDetails
-          p={p}
-          active={active}
-          selectedBy={selectedBy}
-          limits={limits}
-          usage={usage}
-          now={now}
-        />
-      ) : null}
-    </li>
-  );
-}
-
-/** The disclosure content of a provider card: status, capabilities, settings, budget. */
+/** The disclosure content of a provider row: status, capabilities, settings, budget. */
 export function ProviderDetails({
   p,
   active,

@@ -7,7 +7,7 @@ import {
   type ProviderInfo,
   type Usage,
 } from '../api/provider';
-import { ProviderCard, ProviderDetails, TestStatus } from './DataSourceDialog';
+import { ProviderDetails, TestStatus } from './DataSourceDialog';
 
 const SECRET = 'sk-live-0123456789abcdef';
 
@@ -88,20 +88,6 @@ const usage: Usage = {
   retryAfterS: 0,
 };
 
-const render = (p: ProviderInfo, active = true, u: Usage | null = usage) =>
-  renderToStaticMarkup(
-    <ul>
-      <ProviderCard
-        p={p}
-        active={active}
-        setting="MARKET_PROVIDER"
-        limits={limits}
-        usage={u}
-        now={Date.parse('2026-10-27T10:00:00Z')}
-      />
-    </ul>,
-  );
-
 const renderDetails = (
   p: ProviderInfo,
   over: { active?: boolean; selectedBy?: string; usage?: Usage | null } = {},
@@ -116,44 +102,6 @@ const renderDetails = (
       now={Date.parse('2026-10-27T10:00:00Z')}
     />,
   );
-
-describe('ProviderCard', () => {
-  it('shows only the essentials while collapsed: name, description, status, details toggle', () => {
-    const html = render(twelve());
-    expect(html).toContain('Twelve Data');
-    expect(html).toContain('Stocks, forex and crypto over HTTP.');
-    expect(html).toContain('In use');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('Details');
-    // The technical detail lives behind the disclosure.
-    expect(html).not.toContain('ds-chip');
-    expect(html).not.toContain('TWELVEDATA_API_KEY');
-    expect(html).not.toContain('Plan: basic');
-    expect(html).not.toContain('credits per minute');
-    expect(html).not.toContain('progressbar');
-  });
-
-  it('shows the not-configured state as one line naming what to set', () => {
-    const html = render(
-      twelve({
-        configured: false,
-        config: [
-          field({ env: 'TWELVEDATA_API_KEY', label: 'API key', secret: true, required: true }),
-        ],
-      }),
-    );
-    expect(html).toContain('Needs TWELVEDATA_API_KEY set in .env and an API restart.');
-    expect(render(twelve())).not.toContain('ds-missing');
-  });
-
-  it('keeps the instructions for switching to a provider that is not in use when switching is locked', () => {
-    const html = render(twelve(), false);
-    expect(html).toContain('To use it, set');
-    expect(html).toContain('MARKET_PROVIDER=twelvedata');
-    expect(html).toContain('in .env and restart the API.');
-    expect(render(twelve(), true)).not.toContain('To use it, set');
-  });
-});
 
 describe('ProviderDetails', () => {
   it('lists the config env lines with set / missing / default badges', () => {
@@ -179,7 +127,6 @@ describe('ProviderDetails', () => {
     expect(html).not.toContain(SECRET);
     expect(html).not.toContain('sk-live');
     expect(html).not.toContain('TWELVEDATA_API_KEY=');
-    expect(render(twelve())).not.toContain(SECRET);
   });
 
   it('shows the status meta line, capability chips and the usage bar for the active provider', () => {
@@ -213,55 +160,6 @@ describe('ProviderDetails', () => {
 
   it('notes how the provider in use was chosen', () => {
     expect(renderDetails(twelve(), { selectedBy: 'selected in app' })).toContain('selected in app');
-    // The collapsed card stays free of it.
-    expect(render(twelve())).not.toContain('selected in app');
-  });
-});
-
-describe('ProviderCard onUse', () => {
-  const renderUse = (p: ProviderInfo, over: { onUse?: boolean; busy?: boolean } = {}) =>
-    renderToStaticMarkup(
-      <ul>
-        <ProviderCard
-          p={p}
-          active={false}
-          setting="MARKET_PROVIDER"
-          now={0}
-          onUse={over.onUse === false ? undefined : () => undefined}
-          busy={over.busy}
-        />
-      </ul>,
-    );
-
-  it('puts a Use button on a configured provider instead of the .env instructions', () => {
-    const html = renderUse(twelve());
-    expect(html).toContain('aria-label="Use Twelve Data"');
-    expect(html).not.toContain('To use it, set');
-    expect(html).not.toContain('MARKET_PROVIDER=twelvedata');
-  });
-
-  it('disables the button while a switch is under way', () => {
-    expect(renderUse(twelve(), { busy: true })).toMatch(
-      /aria-label="Use Twelve Data"[^>]*disabled/,
-    );
-  });
-
-  it('offers no Use for an unconfigured provider, only what to set', () => {
-    const html = renderUse(
-      twelve({
-        configured: false,
-        config: [field({ env: 'TWELVEDATA_API_KEY', secret: true, required: true })],
-      }),
-    );
-    expect(html).not.toContain('aria-label="Use Twelve Data"');
-    expect(html).toContain('Needs TWELVEDATA_API_KEY set in .env');
-  });
-
-  it('keeps the .env instructions without onUse (switching disabled)', () => {
-    const html = renderUse(twelve(), { onUse: false });
-    expect(html).toContain('To use it, set');
-    expect(html).toContain('MARKET_PROVIDER=twelvedata');
-    expect(html).not.toContain('aria-label="Use Twelve Data"');
   });
 });
 
@@ -286,6 +184,15 @@ describe('TestStatus', () => {
     );
     expect(html).toContain('Not configured: TWELVEDATA_API_KEY is not set');
     expect(html).not.toContain('No data');
+  });
+
+  it('is a compact pill with the full text as its tooltip', () => {
+    const html = renderToStaticMarkup(
+      <TestStatus test={{ ok: false, symbol: 'SPY', error: 'boom' }} />,
+    );
+    expect(html).toContain('ds-test fail');
+    expect(html).toContain('title="No data for SPY: boom"');
+    expect(renderToStaticMarkup(<TestStatus test="running" />)).toContain('Testing');
   });
 
   it('still reports other failures as no data', () => {

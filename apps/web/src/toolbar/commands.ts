@@ -41,7 +41,7 @@ export function setHideMode(mode: HideMode): void {
   ui.set({ hideAll: true, groupTools: { ...ui.groupTools, hide: mode } });
 }
 
-const modalOpen = () => !!document.querySelector('[data-modal-open], .io-popover');
+const modalOpen = () => !!document.querySelector('[data-modal-open], .io-popover:not([inert])');
 
 export function registerToolbarCommands(): () => void {
   const shortcutCommands: Command[] = TOOL_GROUPS.flatMap((g) =>

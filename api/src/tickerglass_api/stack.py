@@ -460,6 +460,43 @@ class ProviderSwitcher:
             log.warning("market data provider switched from %s to %s", previous.id, provider_id)
             return stack
 
+    async def reload_active(self) -> MarketStack:
+        """Rebuild the active provider from its (changed) config, so a new key takes effect
+        without a restart. A failed build changes nothing (`SwitchRefused`). The cache is
+        wiped only when the new config fills it under another source (a different feed)."""
+        async with self.lock:
+            if self._closed:
+                raise SwitchRefused(503, "shutting_down", "the API is shutting down")
+            current = self.current
+            spec = current.runtime.spec
+            if spec is None:
+                return current
+            try:
+                runtime = await asyncio.to_thread(
+                    build_runtime, spec, current.runtime.user_settings, self._stats
+                )
+            except Exception as exc:
+                log.exception("could not restart provider %s", spec.id)
+                raise SwitchRefused(
+                    500, "switch_failed", f"could not restart {spec.name}: {exc}"
+                ) from exc
+            generation = await asyncio.to_thread(self._gate.advance)
+            try:
+                # Not configured (yet): the cache keeps its marker.
+                if not isinstance(runtime.provider.inner, UnconfiguredProvider):
+                    await asyncio.to_thread(
+                        ensure_cache_source, self._engine, cache_source(spec, runtime.config)
+                    )
+            except Exception as exc:
+                log.exception("could not move the cache for provider %s", spec.id)
+                await self._activate(
+                    current, current.runtime, generation, current.selected_by, reset_hub=False
+                )
+                raise SwitchRefused(
+                    503, "switch_failed", f"could not restart {spec.name}: {exc}"
+                ) from exc
+            return await self._activate(current, runtime, generation, current.selected_by)
+
     async def clear_cache(self) -> tuple[MarketStack, dict[str, int], int]:
         """Wipe the cached market data and rebuild the stack on the same provider; returns
         the stack now installed, the rows deleted per table and the in-memory entries
@@ -521,7 +558,7 @@ class ProviderSwitcher:
             raise SwitchRefused(
                 409,
                 "not_configured",
-                f"{spec.name} is not configured: set {', '.join(missing)} and restart the API",
+                f"{spec.name} is not configured: {', '.join(missing)} not set",
                 missing=missing,
             )
         return spec

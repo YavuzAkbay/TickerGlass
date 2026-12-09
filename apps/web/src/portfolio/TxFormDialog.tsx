@@ -103,7 +103,12 @@ export function TxFormDialog({ portfolio, editing, initial, onClose }: Props) {
       footer={
         <>
           {editing ? (
-            <button type="button" className="io-btn" disabled={busy} onClick={() => void remove()}>
+            <button
+              type="button"
+              className="io-btn io-btn-danger-quiet"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
               Delete
             </button>
           ) : null}
