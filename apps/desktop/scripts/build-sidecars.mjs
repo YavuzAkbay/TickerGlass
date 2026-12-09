@@ -166,26 +166,39 @@ step(
   () => {
     const dist = join(CACHE, 'pyinstaller', 'dist');
     rmSync(dist, { recursive: true, force: true });
-    run('uv', [
-      'run',
-      '--project',
-      'api',
-      '--with',
-      PYINSTALLER,
-      '--with',
-      PYINSTALLER_HOOKS,
-      'pyinstaller',
-      '--noconfirm',
-      '--clean',
-      '--distpath',
-      dist,
-      '--workpath',
-      join(CACHE, 'pyinstaller', 'build'),
-      join(DESKTOP, 'sidecars', 'tgapi.spec'),
-    ]);
+    run(
+      'uv',
+      [
+        'run',
+        '--project',
+        'api',
+        '--with',
+        PYINSTALLER,
+        '--with',
+        PYINSTALLER_HOOKS,
+        'pyinstaller',
+        '--noconfirm',
+        '--clean',
+        '--distpath',
+        dist,
+        '--workpath',
+        join(CACHE, 'pyinstaller', 'build'),
+        join(DESKTOP, 'sidecars', 'tgapi.spec'),
+      ],
+      {
+        // Always freeze uv's own standalone Python. A system "framework" Python (the CI runner
+        // has one) is bundled with symlinks that Tauri turns into copies, and Apple's
+        // notarization then rejects their signatures. Its own venv leaves api/.venv alone.
+        env: {
+          ...process.env,
+          UV_PYTHON_PREFERENCE: 'only-managed',
+          UV_PROJECT_ENVIRONMENT: join(CACHE, 'pyinstaller', 'venv'),
+        },
+      },
+    );
     install(join(dist, 'tgapi'), join(RES, 'api', 'tgapi'));
   },
-  `${PYINSTALLER}\n${PYINSTALLER_HOOKS}\n${VERSION}`,
+  `${PYINSTALLER}\n${PYINSTALLER_HOOKS}\n${VERSION}\nmanaged-python`,
 );
 
 // --- alerts --------------------------------------------------------------------------------
