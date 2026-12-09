@@ -15,3 +15,9 @@ e2e/fixtures/screener-universe.json
 
 # Helm templates are Go templates, not YAML
 deploy/helm/*/templates
+
+# Desktop build outputs (sidecar bundles, Rust target, generated schemas)
+apps/desktop/.cache
+apps/desktop/src-tauri/resources
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/gen

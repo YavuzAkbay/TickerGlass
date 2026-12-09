@@ -5,7 +5,18 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'api/**', '.venv/**', '.claude/**'] },
+  {
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      'api/**',
+      '.venv/**',
+      '.claude/**',
+      // Desktop build outputs: sidecar bundles, Rust target, generated schemas.
+      'apps/desktop/.cache/**',
+      'apps/desktop/src-tauri/{resources,target,gen}/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

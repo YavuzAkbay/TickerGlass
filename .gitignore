@@ -21,3 +21,9 @@ e2e/.artifacts/
 # Local dev planning (agent sessions)
 .zcode/
 docs/plans/
+
+# Desktop app build outputs
+apps/desktop/.cache/
+apps/desktop/src-tauri/resources/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/

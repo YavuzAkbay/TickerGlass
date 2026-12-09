@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local",
+  "description": "The bundled splash window only. The window that shows the app (http://127.0.0.1:<port>) gets no IPC capability yet.",
+  "windows": ["splash"],
+  "permissions": ["core:default"]
+}
