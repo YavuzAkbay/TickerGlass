@@ -92,23 +92,31 @@ describe('transform invariants on a 10k random walk', () => {
   });
 });
 
-describe('transform performance (100k bars < 50ms)', () => {
+// 50 ms locally; 4x on shared CI runners, which still catches O(n^2) regressions.
+const PERF_BUDGET_MS = process.env.CI ? 200 : 50;
+
+describe(`transform performance (100k bars, budget ${PERF_BUDGET_MS}ms)`, () => {
   const src = randomWalk(100_000, 7);
   const box = lastAtr(src, 14);
   for (const [name, run] of Object.entries(runs)) {
     it(name, () => {
+      run(src, box); // warm-up (JIT)
       let best = Infinity;
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 5; k++) {
         const t0 = performance.now();
         run(src, box);
         best = Math.min(best, performance.now() - t0);
       }
-      expect(best).toBeLessThan(50);
+      expect(best).toBeLessThan(PERF_BUDGET_MS);
     });
   }
   it('atr', () => {
-    const t0 = performance.now();
-    lastAtr(src, 14);
-    expect(performance.now() - t0).toBeLessThan(50);
+    let best = Infinity;
+    for (let k = 0; k < 3; k++) {
+      const t0 = performance.now();
+      lastAtr(src, 14);
+      best = Math.min(best, performance.now() - t0);
+    }
+    expect(best).toBeLessThan(PERF_BUDGET_MS);
   });
 });
