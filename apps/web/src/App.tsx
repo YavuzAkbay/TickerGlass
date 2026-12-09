@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { ChartGrid } from './layout/ChartGrid';
 import { useRailClearance } from './layout/railClearance';
 import { registerGridCommands } from './layout/commands';
@@ -86,8 +86,9 @@ function Shell() {
   }, [theme]);
 
   // A full-window screen covers the shell: untab and unlabel its parts. They stay mounted,
-  // so charts keep their data and switching back is instant.
-  useEffect(() => {
+  // so charts keep their data and switching back is instant. A layout effect, so inert is
+  // settled before child effects (e.g. the notes editor focusing itself) run.
+  useLayoutEffect(() => {
     const root = appRef.current;
     if (!root) return;
     for (const sel of SHELL_PARTS) {
