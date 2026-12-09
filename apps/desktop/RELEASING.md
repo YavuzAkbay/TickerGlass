@@ -105,11 +105,30 @@ Do these in order.
    (not as repository secrets).
 7. **Enable it.** Settings > Secrets and variables > Actions > Variables (repository level, not the
    environment: the job condition reads it): `DESKTOP_RELEASE` = `true`.
-8. **Dry run.** Run the workflow by hand (Actions > Desktop release > Run workflow) on a
-   throw-away tag; check the draft release, then install the DMG on a clean Mac and run
-   `spctl -a -vv /Applications/TickerGlass.app` and `xcrun stapler validate`. Delete the tag and
-   release afterwards. (Use a final-looking tag such as `v9.9.9` only if `VERSION` is set to it on
-   that tag; a `-suffix` tag is refused.)
+8. **Dry run.** Do a [Rehearsal](#rehearsal) (no tag, release or cleanup needed).
+
+## Rehearsal
+
+A full dress rehearsal that publishes nothing: same build, Developer ID signing, real notarization,
+stapling and smoke tests of the DMG copy and the updater archive, but no GitHub Release is created
+or touched, no `latest.json` is published and `bump-cask` is skipped.
+
+1. Actions > Desktop release > Run workflow. Tick **rehearsal**. Either leave `tag` empty (builds the
+   selected branch, version from `VERSION`) or give an existing tag such as `v0.4.2` (the checkout
+   must be that tag's commit; an already published release is fine, it is not looked at). A tag
+   push is never a rehearsal.
+2. Approve the `release` environment when the job waits.
+3. When it is green, download the artifact `tickerglass-rehearsal-<run id>` (kept 7 days): the DMG,
+   `TickerGlass.app.tar.gz`, its `.sig` and a generated `latest.json` (rehearsal only, never uploaded).
+4. On a Mac, unzip it, open the DMG, drag the app to Applications and check:
+
+   ```sh
+   spctl -a -vv /Applications/TickerGlass.app
+   xcrun stapler validate /Applications/TickerGlass.app
+   xcrun stapler validate TickerGlass_X.Y.Z_aarch64.dmg
+   ```
+
+   `spctl` must say `accepted` with `source=Notarized Developer ID`.
 
 ## Each release
 
