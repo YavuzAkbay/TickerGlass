@@ -1,0 +1,111 @@
+html,
+body {
+  overflow-y: auto;
+}
+body {
+  align-items: flex-start;
+}
+main {
+  max-width: 440px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 28px 24px 20px;
+  margin: 0 auto;
+}
+.lead {
+  margin-bottom: 16px;
+}
+.card {
+  text-align: left;
+  margin: 0 0 12px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+}
+.card.recommended {
+  border-color: rgba(76, 201, 240, 0.55);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.badge {
+  padding: 1px 8px;
+  font-size: 11px;
+  color: #0b0f17;
+  background: #4cc9f0;
+  border-radius: 999px;
+}
+.card p {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.card button {
+  margin-top: 0;
+}
+button.primary {
+  color: #0b0f17;
+  font-weight: 600;
+  background: #4cc9f0;
+  border-color: transparent;
+}
+button.primary:hover {
+  background: #7ad8f5;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.field input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  color: inherit;
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+}
+.field input:focus {
+  outline: 2px solid rgba(76, 201, 240, 0.6);
+  outline-offset: 0;
+}
+.note {
+  color: #a9b4c8;
+  white-space: pre-line;
+}
+.note.error {
+  color: #ff8a8a;
+}
+.note.warn {
+  color: #f2c46d;
+}
+.actions {
+  justify-content: flex-start;
+}
+button.link {
+  margin-top: 4px;
+  background: none;
+  border: none;
+  color: #a9b4c8;
+  text-decoration: underline;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

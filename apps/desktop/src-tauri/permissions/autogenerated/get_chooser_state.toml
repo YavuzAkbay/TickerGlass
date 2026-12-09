@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-chooser-state"
+description = "Enables the get_chooser_state command without any pre-configured scope."
+commands.allow = ["get_chooser_state"]
+
+[[permission]]
+identifier = "deny-get-chooser-state"
+description = "Denies the get_chooser_state command without any pre-configured scope."
+commands.deny = ["get_chooser_state"]

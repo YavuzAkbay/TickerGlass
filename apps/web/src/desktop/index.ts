@@ -7,7 +7,8 @@
 export interface DesktopInfo {
   version: string;
   platform: string;
-  mode: 'local';
+  /** `local`: the bundled server on this computer. `remote`: the user's own self-hosted server. */
+  mode: 'local' | 'remote';
 }
 
 declare global {
@@ -24,3 +25,12 @@ export function desktopInfo(): DesktopInfo | null {
 }
 
 export const isDesktop = (): boolean => desktopInfo() !== null;
+
+/** The desktop app showing the user's own server (the page origin is that server). */
+export const isRemoteDesktop = (): boolean => desktopInfo()?.mode === 'remote';
+
+/** The desktop app running its bundled server (the page origin is `127.0.0.1`). */
+export const isLocalDesktop = (): boolean => {
+  const info = desktopInfo();
+  return info !== null && info.mode !== 'remote';
+};

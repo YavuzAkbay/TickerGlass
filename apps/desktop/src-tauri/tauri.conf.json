@@ -3,7 +3,7 @@
   "productName": "TickerGlass",
   "identifier": "app.tickerglass.desktop",
   "build": {
-    "frontendDist": "../splash"
+    "frontendDist": "../ui"
   },
   "app": {
     "withGlobalTauri": false,

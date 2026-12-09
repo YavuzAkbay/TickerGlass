@@ -1,6 +1,7 @@
 //! App configuration persisted in the data directory, the per-launch/persistent secrets and the
 //! port choice. Everything here is plain std so it is unit-testable.
 
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::net::TcpListener;
@@ -61,9 +62,61 @@ impl Default for DesktopPrefs {
     }
 }
 
+/// Where the app's data and server live.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// The bundled API and alerts service run on this computer (the recommended way).
+    Local,
+    /// The window shows an existing self-hosted server (`AppConfig::server_url`).
+    Remote,
+}
+
+impl Mode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::Local => "local",
+            Mode::Remote => "remote",
+        }
+    }
+}
+
+/// An unknown `mode` (a newer or hand-edited file) reads as "not chosen" instead of discarding
+/// the whole file, so the chooser asks again and the preferences survive.
+fn lenient_mode<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Mode>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(v).ok())
+}
+
+/// Whether the file has a `mode` that is neither absent/null nor a known mode.
+fn mode_is_unreadable(text: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| v.get("mode").cloned())
+        .is_some_and(|m| !m.is_null() && serde_json::from_value::<Mode>(m).is_err())
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppConfig {
+    /// Chosen in the first-run chooser; `None` until then (see `mode::startup`).
+    #[serde(
+        deserialize_with = "lenient_mode",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub mode: Option<Mode>,
+    /// The origin of the self-hosted server (`https://host[:port]`). Kept when the user switches
+    /// back to local so the chooser can offer it again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_url: Option<String>,
+    /// A `mode` value is present but not one this version knows (a newer or hand-edited file):
+    /// not saved, set by `load`; `mode::startup` asks instead of guessing.
+    #[serde(skip)]
+    pub mode_unreadable: bool,
+    /// Hosts the user allowed the window to open when the server sent it there (single sign-on),
+    /// per server origin. Anything else off the server's host asks first.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub approved_hosts: BTreeMap<String, Vec<String>>,
     /// The port to try first on every launch (default [`PREFERRED_PORT`]). Never overwritten by
     /// a fallback port: that one is transient. Older versions stored the port that last worked
     /// in `port`; that field is ignored (and dropped on the next save), so a remembered fallback
@@ -95,10 +148,15 @@ impl AppConfig {
     /// by the defaults (the file is only a cache of preferences, never user data).
     pub fn load(path: &Path) -> Self {
         match fs::read_to_string(path) {
-            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
-                log::warn!("ignoring corrupt {}: {e}", path.display());
-                Self::default()
-            }),
+            Ok(text) => serde_json::from_str::<Self>(&text)
+                .map(|mut cfg| {
+                    cfg.mode_unreadable = cfg.mode.is_none() && mode_is_unreadable(&text);
+                    cfg
+                })
+                .unwrap_or_else(|e| {
+                    log::warn!("ignoring corrupt {}: {e}", path.display());
+                    Self::default()
+                }),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Self::default(),
             Err(e) => {
                 log::warn!("cannot read {}: {e}", path.display());
@@ -240,6 +298,13 @@ mod tests {
         let path = dir.0.join("desktop.json");
         assert_eq!(AppConfig::load(&path), AppConfig::default());
         let cfg = AppConfig {
+            mode: Some(Mode::Remote),
+            server_url: Some("https://nas.local:8443".into()),
+            mode_unreadable: false,
+            approved_hosts: BTreeMap::from([(
+                "https://nas.local:8443".to_string(),
+                vec!["sso.example.com".to_string()],
+            )]),
             preferred_port: Some(47821),
             last_version: Some("0.4.2".into()),
             prefs: DesktopPrefs {
@@ -252,6 +317,35 @@ mod tests {
         assert_eq!(AppConfig::load(&path), cfg);
         fs::write(&path, "{ not json").unwrap();
         assert_eq!(AppConfig::load(&path), AppConfig::default());
+    }
+
+    #[test]
+    fn an_unknown_mode_reads_as_not_chosen_and_keeps_the_rest() {
+        let dir = TempDir::new("cfg");
+        let path = dir.0.join("desktop.json");
+        fs::write(
+            &path,
+            r#"{"mode": "hybrid", "pauseNotifications": true, "serverUrl": "https://a.example"}"#,
+        )
+        .unwrap();
+        let cfg = AppConfig::load(&path);
+        assert_eq!(cfg.mode, None);
+        assert!(
+            cfg.mode_unreadable,
+            "an unknown mode is not the same as no mode"
+        );
+        assert!(cfg.prefs.pause_notifications);
+        fs::write(&path, r#"{"mode": "remote"}"#).unwrap();
+        assert_eq!(AppConfig::load(&path).mode, Some(Mode::Remote));
+        assert!(!AppConfig::load(&path).mode_unreadable);
+        fs::write(&path, r#"{"mode": 7}"#).unwrap();
+        let cfg = AppConfig::load(&path);
+        assert_eq!(cfg.mode, None);
+        assert!(cfg.mode_unreadable);
+        for absent in [r#"{}"#, r#"{"mode": null}"#] {
+            fs::write(&path, absent).unwrap();
+            assert!(!AppConfig::load(&path).mode_unreadable, "{absent}");
+        }
     }
 
     #[test]

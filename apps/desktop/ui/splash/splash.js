@@ -8,6 +8,8 @@
   var message = document.getElementById('message');
   var logs = document.getElementById('logs');
   var retry = document.getElementById('retry');
+  var change = document.getElementById('change');
+  var local = document.getElementById('local');
   if (!invoke) {
     message.textContent = 'Starting…';
     return;
@@ -27,12 +29,32 @@
         retry.disabled = false;
       });
   });
+  change.addEventListener('click', function () {
+    invoke('open_chooser').catch(function (e) {
+      message.textContent = 'Could not open the server choice: ' + e;
+    });
+  });
+  local.addEventListener('click', function () {
+    local.disabled = true;
+    invoke('use_local_instead')
+      .catch(function (e) {
+        message.textContent = 'Could not switch: ' + e;
+      })
+      .then(function () {
+        local.disabled = false;
+      });
+  });
   function render(status) {
     var failed = status.phase === 'failed';
+    var remote = status.mode === 'remote';
     document.body.classList.toggle('failed', failed);
     message.textContent = status.message;
-    logs.hidden = !failed;
+    // Local: the log folder (the services are ours). Remote: nothing to log, but the way out.
+    logs.hidden = !failed || remote;
     retry.hidden = !failed;
+    retry.textContent = remote ? 'Retry' : 'Try again';
+    change.hidden = !failed || !remote;
+    local.hidden = !failed || !remote;
   }
   function poll() {
     invoke('get_status')

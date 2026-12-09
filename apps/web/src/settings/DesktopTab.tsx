@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { Section, Setting } from '../dialogs/controls';
+import { connectionInfo, openModeChooser, type Connection } from '../desktop/connection';
 import {
   getDesktopPrefs,
   onDesktopPrefsChanged,
@@ -20,10 +21,23 @@ export interface DesktopViewProps {
   busy: boolean;
   onChange: (change: Partial<DesktopPrefs>) => void;
   onRetry: () => void;
+  /** Read-only mode line; null hides it. */
+  connection?: Connection | null;
+  /** Opens the shell's chooser window. */
+  onChangeConnection?: () => void;
 }
 
 /** The Desktop section for loaded preferences; state and saving come from the parent. */
-export function DesktopView({ t, prefs, loadError, busy, onChange, onRetry }: DesktopViewProps) {
+export function DesktopView({
+  t,
+  prefs,
+  loadError,
+  busy,
+  onChange,
+  onRetry,
+  connection = null,
+  onChangeConnection,
+}: DesktopViewProps) {
   if (loadError) {
     return (
       <div className="mcp-error" role="alert">
@@ -38,6 +52,28 @@ export function DesktopView({ t, prefs, loadError, busy, onChange, onRetry }: De
   return (
     <>
       <p className="dlg-note">{t('desktop.intro')}</p>
+      {connection && (
+        <Section title={t('desktop.section.connection')}>
+          <p className="dlg-note" data-testid="desktop-connection">
+            <strong>
+              {connection.mode === 'remote'
+                ? t('desktop.connection.remote', { host: connection.host })
+                : t('desktop.connection.local')}
+            </strong>
+            <br />
+            {t(
+              connection.mode === 'remote'
+                ? 'desktop.connection.hint.remote'
+                : 'desktop.connection.hint.local',
+            )}
+          </p>
+          {onChangeConnection && (
+            <button type="button" className="io-btn" onClick={onChangeConnection}>
+              {t('desktop.connection.change')}
+            </button>
+          )}
+        </Section>
+      )}
       <Section title={t('desktop.section.background')}>
         <Setting
           checked={prefs.keepRunningInBackground}
@@ -62,6 +98,9 @@ export function DesktopView({ t, prefs, loadError, busy, onChange, onRetry }: De
           disabled={busy}
           onChange={(pauseNotifications) => onChange({ pauseNotifications })}
         />
+        {connection?.mode === 'remote' && (
+          <p className="dlg-note">{t('desktop.remoteAlertsNote')}</p>
+        )}
       </Section>
     </>
   );
@@ -110,9 +149,17 @@ export function DesktopTab() {
     }
   };
 
+  const changeConnection = () => {
+    openModeChooser().catch((err) =>
+      toast(t('desktop.connection.fail', { error: errorMessage(err) })),
+    );
+  };
+
   return (
     <DesktopView
       t={t}
+      connection={connectionInfo()}
+      onChangeConnection={changeConnection}
       prefs={prefs}
       loadError={loadError}
       busy={busy}

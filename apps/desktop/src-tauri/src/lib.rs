@@ -7,10 +7,12 @@ mod config;
 mod files;
 mod logs;
 mod menu;
+mod mode;
 mod orphans;
 mod prefs;
 mod process;
 mod runtime;
+mod server;
 mod sidecar;
 mod tray;
 mod window;
@@ -66,6 +68,12 @@ fn retry_start(window: WebviewWindow, state: State<'_, AppState>) -> Result<(), 
     }
 }
 
+/// A first run (no mode saved, no database) opens the chooser rather than the splash.
+fn needs_chooser(paths: &config::Paths) -> bool {
+    let cfg = AppConfig::load(&paths.config_file());
+    mode::startup(&cfg, paths.db_file().exists()) == mode::Startup::Chooser
+}
+
 pub fn run() {
     let log_plugin = tauri_plugin_log::Builder::new()
         .targets([
@@ -89,7 +97,7 @@ pub fn run() {
         // "visible": a window hidden to the menu bar must not stay hidden next launch).
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&[window::SPLASH])
+                .with_denylist(&[window::SPLASH, window::CHOOSER])
                 .with_state_flags(
                     tauri_plugin_window_state::StateFlags::SIZE
                         | tauri_plugin_window_state::StateFlags::POSITION
@@ -112,7 +120,17 @@ pub fn run() {
             retry_start,
             files::save_file,
             prefs::get_desktop_prefs,
-            prefs::set_desktop_prefs
+            prefs::set_desktop_prefs,
+            // Splash: change what it is connected to.
+            mode::open_chooser,
+            mode::use_local_instead,
+            // Chooser only.
+            mode::get_chooser_state,
+            mode::choose_mode,
+            mode::cancel_chooser,
+            server::test_server,
+            // Main window (either mode).
+            mode::open_mode_chooser
         ])
         .on_menu_event(|app, event| menu::handle(app, event.id().as_ref()))
         .setup(|app| {
@@ -145,7 +163,8 @@ pub fn run() {
             alerts_ws::spawn(handle.clone());
             if hidden {
                 log::info!("launched at login: starting in the menu bar");
-            } else {
+            } else if !needs_chooser(&paths) {
+                // A first run shows the chooser instead (the boot thread opens it).
                 window::show_splash(&handle)?;
             }
             // SIGTERM/SIGINT/SIGHUP: leave through the normal exit path so the sidecars stop.
@@ -205,6 +224,18 @@ pub fn run() {
             if action == CloseAction::HideToTray {
                 api.prevent_close();
                 hide_to_menu_bar(handle);
+            }
+        }
+        // The first-run chooser closed without an answer: nothing to run, nothing to show.
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Destroyed,
+            ..
+        } if label == window::CHOOSER => {
+            let state = handle.state::<AppState>();
+            if lock(&state.active_mode).is_none() && !state.choice_made.load(Ordering::SeqCst) {
+                log::info!("the first-run window was closed without a choice: quitting");
+                menu::quit(handle);
             }
         }
         // Dock icon clicked while no window is showing.

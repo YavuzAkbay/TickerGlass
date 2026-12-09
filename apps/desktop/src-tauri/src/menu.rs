@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::config::Mode;
 use crate::prefs;
 use crate::runtime::{lock, AppState};
 use crate::window::{self, MAIN};
@@ -12,6 +13,10 @@ use crate::window::{self, MAIN};
 pub const ID_SETTINGS: &str = "app-settings";
 pub const ID_UPDATES: &str = "app-updates";
 pub const ID_QUIT: &str = "app-quit";
+/// "Connect to a Server…" (local mode) / "Change Server…" (remote mode): shows the chooser.
+pub const ID_CHANGE_SERVER: &str = "app-change-server";
+pub const ID_USE_LOCAL: &str = "app-use-local";
+pub const ID_BACK_HOME: &str = "view-back-home";
 pub const ID_RELOAD: &str = "view-reload";
 pub const ID_ZOOM_IN: &str = "view-zoom-in";
 pub const ID_ZOOM_OUT: &str = "view-zoom-out";
@@ -40,6 +45,76 @@ pub fn next_zoom(current: f64, step: Option<f64>) -> f64 {
     }
 }
 
+/// The items that depend on the mode, kept so `sync_mode` can change them.
+#[cfg(target_os = "macos")]
+pub struct ModeMenu {
+    app_menu: tauri::menu::Submenu<tauri::Wry>,
+    change: tauri::menu::MenuItem<tauri::Wry>,
+    use_local: tauri::menu::MenuItem<tauri::Wry>,
+    view: tauri::menu::Submenu<tauri::Wry>,
+    back: tauri::menu::MenuItem<tauri::Wry>,
+    /// Whether `use_local` / `back` are in their menus right now.
+    shown: std::sync::Mutex<(bool, bool)>,
+}
+
+/// Where the mode items go: after "Settings…" in the app menu, after "Reload" in View.
+#[cfg(target_os = "macos")]
+const USE_LOCAL_POS: usize = 5;
+#[cfg(target_os = "macos")]
+const BACK_POS: usize = 1;
+
+/// The title of the item that opens the chooser.
+pub fn change_title(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Local => "Connect to a Server…",
+        Mode::Remote => "Change Server…",
+    }
+}
+
+/// Whether "Use on This Computer" and "Back to TickerGlass" are offered (remote mode only).
+pub fn remote_items(mode: Mode) -> bool {
+    mode == Mode::Remote
+}
+
+/// Shows what fits the mode: "Connect to a Server…" or "Change Server…", and in remote mode
+/// "Use on This Computer" and "Back to TickerGlass".
+#[cfg(target_os = "macos")]
+pub fn sync_mode(app: &AppHandle, mode: Mode) {
+    let Some(m) = app.try_state::<ModeMenu>() else {
+        return;
+    };
+    if let Err(e) = m.change.set_text(change_title(mode)) {
+        log::warn!("cannot update the server menu item: {e}");
+    }
+    let want = remote_items(mode);
+    let mut shown = lock(&m.shown);
+    if shown.0 != want {
+        let r = if want {
+            m.app_menu.insert(&m.use_local, USE_LOCAL_POS)
+        } else {
+            m.app_menu.remove(&m.use_local)
+        };
+        match r {
+            Ok(()) => shown.0 = want,
+            Err(e) => log::warn!("cannot update the app menu: {e}"),
+        }
+    }
+    if shown.1 != want {
+        let r = if want {
+            m.view.insert(&m.back, BACK_POS)
+        } else {
+            m.view.remove(&m.back)
+        };
+        match r {
+            Ok(()) => shown.1 = want,
+            Err(e) => log::warn!("cannot update the View menu: {e}"),
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn sync_mode(_app: &AppHandle, _mode: Mode) {}
+
 #[cfg(target_os = "macos")]
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -58,6 +133,21 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let updates = MenuItem::with_id(app, ID_UPDATES, "Check for Updates…", false, None::<&str>)?;
     let settings = MenuItem::with_id(app, ID_SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?;
     let quit = MenuItem::with_id(app, ID_QUIT, "Quit TickerGlass", true, Some("CmdOrCtrl+Q"))?;
+    let change = MenuItem::with_id(
+        app,
+        ID_CHANGE_SERVER,
+        change_title(Mode::Local),
+        true,
+        None::<&str>,
+    )?;
+    let use_local = MenuItem::with_id(
+        app,
+        ID_USE_LOCAL,
+        "Use on This Computer",
+        true,
+        None::<&str>,
+    )?;
+    let back = MenuItem::with_id(app, ID_BACK_HOME, "Back to TickerGlass", true, None::<&str>)?;
     let app_menu = Submenu::with_items(
         app,
         "TickerGlass",
@@ -67,6 +157,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             &updates,
             &PredefinedMenuItem::separator(app)?,
             &settings,
+            &change,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -91,8 +182,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::select_all(app, None)?,
         ],
     )?;
-    let view = Submenu::with_items(
+    let view = Submenu::with_id_and_items(
         app,
+        "view",
         "View",
         true,
         &[
@@ -133,6 +225,14 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     menu.set_as_app_menu()?;
     window_menu.set_as_windows_menu_for_nsapp()?;
     help.set_as_help_menu_for_nsapp()?;
+    app.manage(ModeMenu {
+        app_menu,
+        change,
+        use_local,
+        view,
+        back,
+        shown: std::sync::Mutex::new((false, false)),
+    });
     log::info!("app menu built");
     Ok(())
 }
@@ -161,6 +261,26 @@ pub fn handle(app: &AppHandle, id: &str) {
             }
         }
         ID_QUIT | crate::tray::ID_QUIT => quit(app),
+        ID_CHANGE_SERVER => {
+            if let Err(e) = window::show_chooser(app, true) {
+                log::warn!("cannot show the chooser: {e}");
+            }
+        }
+        ID_USE_LOCAL => {
+            // Off the main thread, like the chooser's own answer: it builds windows and waits.
+            let app = app.clone();
+            let spawned = std::thread::Builder::new()
+                .name("use-local".into())
+                .spawn(move || {
+                    if let Err(e) = crate::mode::apply_choice(&app, Mode::Local, None) {
+                        log::warn!("cannot switch to this computer: {e}");
+                    }
+                });
+            if let Err(e) = spawned {
+                log::warn!("cannot switch to this computer: {e}");
+            }
+        }
+        ID_BACK_HOME | crate::tray::ID_BACK => window::go_home(app),
         crate::tray::ID_SHOW | ID_SHOW_MAIN => window::show_main(app),
         crate::tray::ID_PAUSE => {
             prefs::toggle_paused(app);
@@ -225,6 +345,9 @@ mod tests {
             ID_SETTINGS,
             ID_UPDATES,
             ID_QUIT,
+            ID_CHANGE_SERVER,
+            ID_USE_LOCAL,
+            ID_BACK_HOME,
             ID_RELOAD,
             ID_ZOOM_IN,
             ID_ZOOM_OUT,
@@ -239,6 +362,14 @@ mod tests {
         ];
         let set: std::collections::HashSet<_> = ids.iter().collect();
         assert_eq!(set.len(), ids.len());
+    }
+
+    #[test]
+    fn the_server_items_follow_the_mode() {
+        assert_eq!(change_title(Mode::Local), "Connect to a Server…");
+        assert_eq!(change_title(Mode::Remote), "Change Server…");
+        assert!(!remote_items(Mode::Local));
+        assert!(remote_items(Mode::Remote));
     }
 
     #[test]

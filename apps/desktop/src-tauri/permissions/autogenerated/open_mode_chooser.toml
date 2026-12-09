@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-mode-chooser"
+description = "Enables the open_mode_chooser command without any pre-configured scope."
+commands.allow = ["open_mode_chooser"]
+
+[[permission]]
+identifier = "deny-open-mode-chooser"
+description = "Denies the open_mode_chooser command without any pre-configured scope."
+commands.deny = ["open_mode_chooser"]

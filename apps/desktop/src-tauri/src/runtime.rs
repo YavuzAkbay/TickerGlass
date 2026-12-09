@@ -3,20 +3,22 @@
 //! window changes. Everything slow runs on background threads; the main thread stays free.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::alerts_ws::Target;
 use crate::backup::{self, BackupOutcome};
-use crate::config::{self, AppConfig, DesktopPrefs, Paths, PortPlan};
+use crate::config::{self, AppConfig, DesktopPrefs, Mode, Paths, PortPlan};
+use crate::mode::{self, Startup};
 use crate::orphans::{self, SysOps};
 use crate::process::{Launch, ProcSpawner, SystemClock};
+use crate::server::{self, Reply, ServerAddr};
 use crate::sidecar::{Policy, State, Supervisor};
-use crate::window;
+use crate::window::{self, NavScope};
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const TICK: Duration = Duration::from_millis(200);
@@ -30,6 +32,10 @@ pub struct Status {
     /// `starting` | `ready` | `restarting` | `failed`
     pub phase: &'static str,
     pub message: String,
+    /// `local` | `remote`: what the splash offers after a failure differs.
+    pub mode: &'static str,
+    /// The server's host in remote mode (empty in local mode).
+    pub host: String,
     pub log_dir: String,
     /// True when the preferred port was busy and another one is used (the origin changed).
     pub port_fallback: bool,
@@ -58,6 +64,27 @@ pub struct AppState {
     pub alerts_target: Mutex<Option<Target>>,
     /// Page zoom of the main window (View menu).
     pub zoom: Mutex<f64>,
+    /// The origin the main window may call commands from: the one the app is connected to now.
+    pub ipc_origin: Mutex<Option<String>>,
+    /// The mode that is running (or failed): none before the first choice.
+    pub active_mode: Mutex<Option<Mode>>,
+    /// A new mode was chosen: the boot thread stops what runs and starts it.
+    pub reload_mode: AtomicBool,
+    /// The chooser was answered (closing it afterwards is not "leave without choosing").
+    pub choice_made: AtomicBool,
+    /// Counts the choices of a mode. A start only writes the status and opens windows while its
+    /// number is still the current one, so a start that was overtaken by a switch cannot undo
+    /// what the switch showed (`set_status_gen` checks it under the status lock).
+    pub generation: AtomicU64,
+    /// Every origin the main window was granted commands for since launch. All but the one
+    /// connected now are refused as navigation targets (`window::nav_decision`).
+    pub granted_origins: Mutex<Vec<String>>,
+    /// Hosts approved for the connected server (off-origin navigation); see `window`.
+    pub approved_hosts: Mutex<Vec<String>>,
+    /// A native "open this other site?" question is showing (one at a time).
+    pub nav_prompt_open: AtomicBool,
+    /// When a page last asked for the chooser (`mode::open_mode_chooser` is rate limited).
+    pub last_chooser_request: Mutex<Option<Instant>>,
 }
 
 impl AppState {
@@ -66,6 +93,8 @@ impl AppState {
             status: Mutex::new(Status {
                 phase: "starting",
                 message: "Starting…".into(),
+                mode: "local",
+                host: String::new(),
                 log_dir: log_dir.display().to_string(),
                 port_fallback: false,
             }),
@@ -82,6 +111,15 @@ impl AppState {
             start_hidden: AtomicBool::new(hidden),
             alerts_target: Mutex::new(None),
             zoom: Mutex::new(1.0),
+            ipc_origin: Mutex::new(None),
+            active_mode: Mutex::new(None),
+            reload_mode: AtomicBool::new(false),
+            choice_made: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
+            granted_origins: Mutex::new(Vec::new()),
+            approved_hosts: Mutex::new(Vec::new()),
+            nav_prompt_open: AtomicBool::new(false),
+            last_chooser_request: Mutex::new(None),
         }
     }
 
@@ -89,6 +127,63 @@ impl AppState {
         let mut s = lock(&self.status);
         s.phase = phase;
         s.message = message.to_string();
+    }
+
+    /// `set_status` for the start numbered `gen`: false (nothing written) when a newer choice
+    /// has been made since.
+    fn set_status_gen(&self, gen: u64, phase: &'static str, message: &str) -> bool {
+        let mut s = lock(&self.status);
+        if self.generation.load(Ordering::SeqCst) != gen {
+            return false;
+        }
+        s.phase = phase;
+        s.message = message.to_string();
+        true
+    }
+
+    /// Notes which mode runs (and the server's host in remote mode) for the splash; false when
+    /// the start is no longer the current one.
+    fn set_connection(&self, gen: u64, mode: Mode, host: &str) -> bool {
+        let mut s = lock(&self.status);
+        if self.generation.load(Ordering::SeqCst) != gen {
+            return false;
+        }
+        *lock(&self.active_mode) = Some(mode);
+        s.mode = mode.as_str();
+        s.host = host.to_string();
+        true
+    }
+
+    /// The start numbered `gen` should stop: quitting, a new choice or a retry was requested.
+    fn should_abort(&self, gen: u64) -> bool {
+        self.quitting.load(Ordering::SeqCst)
+            || self.reload_mode.load(Ordering::SeqCst)
+            || self.generation.load(Ordering::SeqCst) != gen
+    }
+}
+
+/// A new mode was chosen: show that something is happening and wake the boot thread (which
+/// stops the current mode and starts the new one).
+pub fn begin_switch(app: &AppHandle, mode: Mode, host: Option<&str>) {
+    let state = app.state::<AppState>();
+    {
+        let mut s = lock(&state.status);
+        // Under the status lock, so a start that checks its number there never writes after it.
+        state.generation.fetch_add(1, Ordering::SeqCst);
+        s.phase = "starting";
+        s.mode = mode.as_str();
+        s.host = host.unwrap_or_default().to_string();
+        s.message = switching_message(mode, host);
+        s.port_fallback = false;
+    }
+    state.start_hidden.store(false, Ordering::SeqCst);
+    state.reload_mode.store(true, Ordering::SeqCst);
+}
+
+fn switching_message(mode: Mode, host: Option<&str>) -> String {
+    match (mode, host) {
+        (Mode::Remote, Some(h)) => format!("Connecting to {h}…"),
+        _ => "Starting…".to_string(),
     }
 }
 
@@ -120,24 +215,36 @@ pub fn request_retry(state: &AppState) -> bool {
 }
 
 /// Starts the boot sequence on a background thread. After a failure the thread waits for a
-/// retry request and boots again.
+/// retry request (or a new choice of mode) and boots again.
 pub fn start(app: AppHandle, paths: Paths) {
     let spawned = std::thread::Builder::new()
         .name("boot".into())
         .spawn(move || {
             let state = app.state::<AppState>();
             loop {
-                if let Err(msg) = boot(&app, &paths) {
+                let gen = state.generation.load(Ordering::SeqCst);
+                if let Err(msg) = run_mode(&app, &paths, gen) {
                     log::error!("boot failed: {msg}");
-                    state.set_status("failed", &msg);
-                    window::back_to_splash(&app);
+                    if state.set_status_gen(gen, "failed", &msg) {
+                        window::back_to_splash(&app);
+                    } else {
+                        log::info!("the failure belongs to a start that was already replaced");
+                    }
                 }
-                // Here after a failure, a retry request or quitting.
+                // Here after a failure, a retry request, a new mode or quitting.
                 loop {
                     if state.quitting.load(Ordering::SeqCst) {
                         return;
                     }
-                    if state.retry.swap(false, Ordering::SeqCst) {
+                    // One start answers both requests (it reads the saved choice fresh), so
+                    // each one clears the other.
+                    let retry = state.retry.swap(false, Ordering::SeqCst);
+                    let reload = state.reload_mode.swap(false, Ordering::SeqCst);
+                    if reload {
+                        log::info!("switching mode");
+                        break;
+                    }
+                    if retry {
                         log::info!("starting again at the user's request");
                         state.set_status("starting", "Starting…");
                         break;
@@ -151,8 +258,183 @@ pub fn start(app: AppHandle, paths: Paths) {
     }
 }
 
-fn boot(app: &AppHandle, paths: &Paths) -> Result<(), String> {
+/// Stops whatever the previous mode left running: the services (local) and the main window.
+/// Fails when the old main window does not go away: opening the next one on top of it would
+/// show the previous server (with no commands granted), so the caller stops and says so.
+fn teardown(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
+    let sup = lock(&state.supervisor).clone();
+    if let Some(sup) = sup {
+        lock(&sup).shutdown();
+    }
+    *lock(&state.supervisor) = None;
+    *lock(&state.alerts_target) = None;
+    if app.get_webview_window(window::MAIN).is_some() {
+        // The app ends with its last window: keep the splash up while the main one goes.
+        if let Err(e) = window::show_splash(app) {
+            log::error!("cannot show the splash window: {e}");
+        }
+        window::destroy_main(app);
+        if !window::wait_main_gone(app) {
+            log::error!("the previous app window is still open after it was destroyed");
+            if let Some(w) = app.get_webview_window(window::MAIN) {
+                let _ = w.hide();
+            }
+            return Err(
+                "The previous window could not be closed. Quit TickerGlass and open it again."
+                    .into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Reads the saved mode and runs it (returns when it ends: failure, retry, a new mode, quit).
+fn run_mode(app: &AppHandle, paths: &Paths, gen: u64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    config::ensure_private_dir(&paths.data_dir).map_err(|e| {
+        format!(
+            "Cannot create the data folder {}: {e}",
+            paths.data_dir.display()
+        )
+    })?;
+    teardown(app)?;
+    if state.should_abort(gen) {
+        return Ok(());
+    }
+    let cfg = AppConfig::load(&paths.config_file());
+    let decided = mode::startup(&cfg, paths.db_file().exists());
+    if mode::needs_migration_write(&cfg, &decided) {
+        log::info!("an existing installation: using this computer (local mode)");
+        if let Err(e) = AppConfig::update(&paths.config_file(), |c| c.mode = Some(Mode::Local)) {
+            log::warn!("cannot save the app config: {e}");
+        }
+    }
+    match decided {
+        Startup::Local => boot(app, paths, gen),
+        Startup::Remote(addr) => boot_remote(app, &addr, gen),
+        Startup::Chooser => {
+            log::info!("no mode chosen yet: showing the chooser");
+            *lock(&state.active_mode) = None;
+            window::show_chooser(app, true)
+                .map_err(|e| format!("Cannot show the first-run window: {e}"))?;
+            if let Some(splash) = app.get_webview_window(window::SPLASH) {
+                if let Err(e) = splash.destroy() {
+                    log::warn!("cannot close the splash window: {e}");
+                }
+            }
+            #[cfg(debug_assertions)]
+            debug_choose(app);
+            Ok(())
+        }
+    }
+}
+
+/// Debug builds only: `TG_DEBUG_CHOOSE=local` or `remote:<address>` answers the chooser without
+/// clicking (used to drive the first-run path in tests). Compiled out of release builds.
+#[cfg(debug_assertions)]
+fn debug_choose(app: &AppHandle) {
+    let Ok(v) = std::env::var("TG_DEBUG_CHOOSE") else {
+        return;
+    };
+    let result = match v.split_once(':') {
+        None if v == "local" => mode::apply_choice(app, Mode::Local, None),
+        Some(("remote", url)) => mode::apply_choice(app, Mode::Remote, Some(url)),
+        _ => Err(format!("TG_DEBUG_CHOOSE: unknown value {v:?}")),
+    };
+    log::info!("TG_DEBUG_CHOOSE answered the chooser: {result:?}");
+}
+
+/// Runs the server check on its own thread and waits for it in small steps, so a new choice (or
+/// quitting) is not held up by an unanswered server. None: the start was overtaken.
+fn probe_cancelable(
+    state: &AppState,
+    gen: u64,
+    addr: &ServerAddr,
+) -> Option<Result<server::Probed, String>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let target = addr.clone();
+    let spawned = std::thread::Builder::new()
+        .name("probe".into())
+        .spawn(move || {
+            // The receiver is gone when the start was overtaken: nothing to report.
+            let _ = tx.send(server::probe(&target).map_err(|f| f.message));
+        });
+    if let Err(e) = spawned {
+        return Some(Err(format!("Cannot check the server: {e}")));
+    }
+    loop {
+        match rx.recv_timeout(TICK) {
+            Ok(result) => return Some(result),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if state.should_abort(gen) {
+                    return None;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Some(Err("The server check stopped unexpectedly.".into()));
+            }
+        }
+    }
+}
+
+/// Remote mode: no services. Checks the server, then shows it in the main window.
+fn boot_remote(app: &AppHandle, addr: &ServerAddr, gen: u64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if !state.set_connection(gen, Mode::Remote, &addr.host) {
+        return Ok(());
+    }
+    state.set_status_gen(
+        gen,
+        "starting",
+        &switching_message(Mode::Remote, Some(&addr.host)),
+    );
+    crate::menu::sync_mode(app, Mode::Remote);
+    crate::tray::sync_mode(app, Mode::Remote);
+    log::info!("remote mode: connecting to {}", addr.host);
+    let Some(probed) = probe_cancelable(&state, gen, addr) else {
+        log::info!("the server check was stopped: another choice was made");
+        return Ok(());
+    };
+    let probed = probed?;
+    match probed.reply {
+        Reply::Verified { version } => {
+            log::info!(
+                "{} ({}): TickerGlass {version}",
+                addr.host,
+                probed.peer.map(|p| p.to_string()).unwrap_or_default()
+            );
+            if let Some(w) = server::version_warning(APP_VERSION, &version) {
+                log::warn!("{w}");
+            }
+        }
+        Reply::Unverified { reason } => log::warn!("{}: {reason} (opening anyway)", addr.host),
+    }
+    if state.should_abort(gen) {
+        return Ok(());
+    }
+    // No alert listener target in remote mode (`alerts_target` stays empty): the Rust listener
+    // authenticates with the local token and cannot sign in to a remote server; the web app
+    // sends its own native notifications there (only while its window is open).
+    let scope = NavScope::Remote {
+        server: addr.url.clone(),
+    };
+    window::open_main(app, addr.url.clone(), scope)
+        .map_err(|e| format!("The app window could not be opened: {e}"))?;
+    state.set_status_gen(gen, "ready", "Ready");
+    while !state.should_abort(gen) {
+        std::thread::sleep(TICK);
+    }
+    Ok(())
+}
+
+fn boot(app: &AppHandle, paths: &Paths, gen: u64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if !state.set_connection(gen, Mode::Local, "") {
+        return Ok(());
+    }
+    crate::menu::sync_mode(app, Mode::Local);
+    crate::tray::sync_mode(app, Mode::Local);
     config::ensure_private_dir(&paths.data_dir).map_err(|e| {
         format!(
             "Cannot create the data folder {}: {e}",
@@ -182,7 +464,10 @@ fn boot(app: &AppHandle, paths: &Paths) -> Result<(), String> {
     } else {
         "Starting…"
     };
-    state.set_status("starting", starting_msg);
+    state.set_status_gen(gen, "starting", starting_msg);
+    if state.should_abort(gen) {
+        return Ok(());
+    }
     if backup::needs_backup(cfg.last_version.as_deref(), APP_VERSION, db_exists) {
         match backup::backup_database(
             &db,
@@ -203,6 +488,9 @@ fn boot(app: &AppHandle, paths: &Paths) -> Result<(), String> {
         }
     }
 
+    if state.should_abort(gen) {
+        return Ok(());
+    }
     // 3. port and secrets
     let wanted_port = config::wanted_port(cfg.preferred_port);
     let plan = config::plan_port(cfg.preferred_port, config::port_is_free);
@@ -214,6 +502,9 @@ fn boot(app: &AppHandle, paths: &Paths) -> Result<(), String> {
             0
         }
     };
+    if state.should_abort(gen) {
+        return Ok(());
+    }
     let desktop_token =
         config::random_hex(32).map_err(|e| format!("Cannot create a session token: {e}"))?;
     let alerts_token = config::load_or_create_alerts_token(&paths.alerts_token_file())
@@ -243,11 +534,12 @@ fn boot(app: &AppHandle, paths: &Paths) -> Result<(), String> {
     let first = sup.start();
     let sup = Arc::new(Mutex::new(sup));
     *lock(&state.supervisor) = Some(sup.clone());
-    if state.quitting.load(Ordering::SeqCst) {
+    if state.should_abort(gen) {
         lock(&sup).shutdown();
         return Ok(());
     }
     let mut ctx = Ctx {
+        gen,
         token: desktop_token,
         cfg,
         paths,
@@ -260,8 +552,9 @@ fn boot(app: &AppHandle, paths: &Paths) -> Result<(), String> {
     // 4. supervise
     while !state.quitting.load(Ordering::SeqCst) {
         std::thread::sleep(TICK);
-        if state.retry.load(Ordering::SeqCst) {
-            // Only reachable from a failure: clean up and let the caller boot again.
+        if state.retry.load(Ordering::SeqCst) || state.should_abort(gen) {
+            // A retry is only reachable from a failure; a new mode from the chooser. Either way:
+            // clean up and let the caller start again (`teardown` also closes the window).
             lock(&sup).shutdown();
             break;
         }
@@ -287,6 +580,8 @@ fn flag_port_fallback(app: &AppHandle, wanted: u16) {
 
 /// What `handle_changes` needs besides the app and supervisor.
 struct Ctx<'a> {
+    /// The start this belongs to (`AppState::generation`).
+    gen: u64,
     token: String,
     cfg: AppConfig,
     paths: &'a Paths,
@@ -298,20 +593,26 @@ struct Ctx<'a> {
 fn handle_changes(app: &AppHandle, sup: &Arc<Mutex<Sup>>, changes: Vec<State>, ctx: &mut Ctx) {
     let state = app.state::<AppState>();
     for change in changes {
+        // A newer choice owns the status and the windows now.
+        if state.generation.load(Ordering::SeqCst) != ctx.gen {
+            return;
+        }
         match change {
             State::Starting | State::WaitingReady => {
                 *lock(&state.alerts_target) = None;
-                state.set_status("starting", ctx.starting_msg);
+                state.set_status_gen(ctx.gen, "starting", ctx.starting_msg);
             }
             State::Restarting(n) => {
                 *lock(&state.alerts_target) = None;
                 log::warn!("the background service restarted ({n})");
-                state.set_status("restarting", "Restarting the background service…");
+                state.set_status_gen(ctx.gen, "restarting", "Restarting the background service…");
             }
             State::Failed(msg) => {
                 *lock(&state.alerts_target) = None;
                 log::error!("the background service failed: {msg}");
-                state.set_status("failed", &msg);
+                if !state.set_status_gen(ctx.gen, "failed", &msg) {
+                    return;
+                }
                 // Also after a hidden login start: nothing else would show the error.
                 ctx.main_opened = false;
                 window::back_to_splash(app);
@@ -320,7 +621,9 @@ fn handle_changes(app: &AppHandle, sup: &Arc<Mutex<Sup>>, changes: Vec<State>, c
                 let Some(port) = lock(sup).api_port() else {
                     continue;
                 };
-                state.set_status("ready", "Ready");
+                if !state.set_status_gen(ctx.gen, "ready", "Ready") {
+                    return;
+                }
                 if port != ctx.wanted_port {
                     log::warn!("serving on port {port} instead of {}", ctx.wanted_port);
                     flag_port_fallback(app, ctx.wanted_port);
@@ -342,13 +645,20 @@ fn handle_changes(app: &AppHandle, sup: &Arc<Mutex<Sup>>, changes: Vec<State>, c
                 if !ctx.main_opened {
                     match window::boot_url(port, &ctx.token)
                         .map_err(|e| e.to_string())
-                        .and_then(|url| window::open_main(app, url).map_err(|e| e.to_string()))
-                    {
+                        .and_then(|url| {
+                            window::open_main(app, url, NavScope::Local { port })
+                                .map_err(|e| e.to_string())
+                        }) {
                         Ok(()) => ctx.main_opened = true,
                         Err(e) => {
                             log::error!("cannot open the main window: {e}");
-                            state.set_status("failed", "The app window could not be opened");
-                            window::back_to_splash(app);
+                            if state.set_status_gen(
+                                ctx.gen,
+                                "failed",
+                                "The app window could not be opened",
+                            ) {
+                                window::back_to_splash(app);
+                            }
                         }
                     }
                 }

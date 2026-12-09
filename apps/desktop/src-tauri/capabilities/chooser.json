@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chooser",
+  "description": "The bundled first-run/switch chooser window only: it checks a server address and records the answer.",
+  "windows": ["chooser"],
+  "permissions": [
+    "allow-get-chooser-state",
+    "allow-test-server",
+    "allow-choose-mode",
+    "allow-cancel-chooser"
+  ]
+}

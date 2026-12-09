@@ -225,6 +225,15 @@ export const en = {
   // Desktop settings tab (desktop app only)
   'desktop.intro':
     'How the TickerGlass app behaves on this computer. These settings belong to this computer, not to your account.',
+  'desktop.section.connection': 'Connection',
+  'desktop.connection.local': 'Running on this computer',
+  'desktop.connection.remote': 'Connected to {host}',
+  'desktop.connection.hint.local':
+    'The app runs its own TickerGlass on this computer and keeps your data here.',
+  'desktop.connection.hint.remote':
+    'The app shows your own TickerGlass server. Your data stays on that server.',
+  'desktop.connection.change': 'Change…',
+  'desktop.connection.fail': 'Could not open the connection choice: {error}',
   'desktop.section.background': 'Background',
   'desktop.keepRunning': 'Keep running in the menu bar when the window is closed',
   'desktop.keepRunningHint':
@@ -232,6 +241,8 @@ export const en = {
   'desktop.startAtLogin': 'Start at login',
   'desktop.startAtLoginHint': 'Opens TickerGlass in the menu bar when you log in.',
   'desktop.section.notifications': 'Notifications',
+  'desktop.remoteAlertsNote':
+    'With a remote server, alert notifications are shown by this window while the app is running, including when it is hidden in the menu bar. They are not shown when TickerGlass is quit. The server still checks and logs every alert.',
   'desktop.pause': 'Pause alert notifications',
   'desktop.pauseHint':
     'Mutes the system notifications for fired alerts while the window is out of sight. Alerts are still checked and logged.',

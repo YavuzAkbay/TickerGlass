@@ -9,8 +9,6 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::window::MAIN;
-
 /// Largest backup (`.db`, `.db.gz`, `.db.gz.enc`: the server database snapshot) we accept.
 pub const MAX_BACKUP_BYTES: usize = 512 * 1024 * 1024;
 /// Largest of everything else (CSV, XLSX, PNG, JSON, TXT: all well under a few MB in practice).
@@ -143,9 +141,7 @@ pub async fn save_file(
     window: WebviewWindow,
     request: Request<'_>,
 ) -> Result<SaveOutcome, String> {
-    if window.label() != MAIN {
-        return Err("not available here".into());
-    }
+    crate::window::main_caller_ok(&window)?;
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("expected the file bytes as the request body".into());
     };

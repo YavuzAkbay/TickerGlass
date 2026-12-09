@@ -53,12 +53,9 @@ pub fn hint_due(prefs: &DesktopPrefs) -> bool {
     !prefs.background_hint_shown
 }
 
+/// The main window, on the origin the app is connected to now.
 fn main_only(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == MAIN {
-        Ok(())
-    } else {
-        Err("not available here".into())
-    }
+    crate::window::main_caller_ok(window)
 }
 
 #[cfg(desktop)]

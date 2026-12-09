@@ -42,6 +42,21 @@ export async function refreshPermission(): Promise<Permission> {
   return cached;
 }
 
+/**
+ * A native notification sent by the page itself (remote mode only: there the shell's own alert
+ * listener has no way to sign in to the server). Resolves to whether it was sent.
+ */
+export async function sendDesktopNotification(title: string, body: string): Promise<boolean> {
+  try {
+    const { sendNotification } = await import('@tauri-apps/plugin-notification');
+    sendNotification({ title, body });
+    return true;
+  } catch (err) {
+    console.warn('native notification failed', err);
+    return false;
+  }
+}
+
 /** Ask the OS (from a user gesture). A denial is remembered so the app stops asking. */
 export async function requestDesktopPermission(): Promise<Permission> {
   try {

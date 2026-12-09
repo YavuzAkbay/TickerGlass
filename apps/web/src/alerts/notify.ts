@@ -1,7 +1,12 @@
 /** In-app alert notifications: toast, sound and browser Notification (docs/alerts.md §5.6). */
 import type { AlertLogEntry, AlertNotify } from '@tickerglass/alerts';
-import { isDesktop } from '../desktop';
-import { desktopPermission, requestDesktopPermission } from '../desktop/notify';
+import { isDesktop, isLocalDesktop } from '../desktop';
+import {
+  desktopPermission,
+  requestDesktopPermission,
+  sendDesktopNotification,
+} from '../desktop/notify';
+import { getDesktopPrefs } from '../desktop/prefs';
 import { actionToast } from '../ui/Toast';
 import { onAlertFired, type FiredAlertInfo } from './events';
 import { openAlertLog, useAlerts } from './store';
@@ -88,16 +93,36 @@ export async function requestBrowserPermission(): Promise<NotifPermission> {
 }
 
 /**
- * The browser's Notification for a hidden tab. Not in the desktop shell: a hidden webview is
- * throttled, so the shell's own `/ws` listener (`alerts_ws.rs`) sends the native notification
- * and is the only sender. The toast and sound here still run.
+ * Remote desktop: the page sends the native notification itself through the shell, unless the
+ * user paused alert notifications (the menu-bar switch). The shell's own listener cannot sign in
+ * to a remote server, so there is no second sender. Best effort: a hidden webview is throttled.
+ */
+async function showRemoteDesktopNotification(title: string, body: string): Promise<void> {
+  try {
+    if ((await getDesktopPrefs()).pauseNotifications) return;
+  } catch (err) {
+    // Cannot tell: notify (an alert the user asked to be told about beats silence).
+    console.warn('desktop preferences unavailable', err);
+  }
+  await sendDesktopNotification(title, body);
+}
+
+/**
+ * The browser's Notification for a hidden tab. Not in the local desktop shell: a hidden webview
+ * is throttled, so the shell's own `/ws` listener (`alerts_ws.rs`) sends the native notification
+ * and is the only sender. The toast and sound here still run. In remote desktop mode the page
+ * sends it through the shell (see above).
  */
 export function showBrowserNotification(
   title: string,
   options: { body: string; tag: string },
   onClick: () => void,
 ): void {
-  if (isDesktop()) return;
+  if (isLocalDesktop()) return;
+  if (isDesktop()) {
+    void showRemoteDesktopNotification(title, options.body);
+    return;
+  }
   try {
     const n = new Notification(title, options);
     n.onclick = () => {

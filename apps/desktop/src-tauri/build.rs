@@ -9,6 +9,13 @@ fn main() {
             "save_file",
             "get_desktop_prefs",
             "set_desktop_prefs",
+            "open_chooser",
+            "use_local_instead",
+            "get_chooser_state",
+            "choose_mode",
+            "cancel_chooser",
+            "test_server",
+            "open_mode_chooser",
         ]),
     ))
     .expect("failed to run the Tauri build script");

@@ -15,13 +15,14 @@ vi.mock('@tauri-apps/plugin-notification', () => ({
 }));
 
 const INFO = { version: '0.4.2', platform: 'macos', mode: 'local' } as const;
+const REMOTE_INFO = { ...INFO, mode: 'remote' } as const;
 // Node test environment: a minimal window / document.
 const listeners = new Map<string, () => void>();
 const win: { __TICKERGLASS_DESKTOP__?: unknown; addEventListener: unknown } = {
   addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
 };
-const setDesktop = (on: boolean) => {
-  if (on) win.__TICKERGLASS_DESKTOP__ = INFO;
+const setDesktop = (on: boolean, mode: 'local' | 'remote' = 'local') => {
+  if (on) win.__TICKERGLASS_DESKTOP__ = mode === 'remote' ? REMOTE_INFO : INFO;
   else delete win.__TICKERGLASS_DESKTOP__;
 };
 
@@ -107,6 +108,48 @@ describe('shareOrigin', () => {
     const { canShareLink, shareBaseUrl } = await import('../share/codec');
     expect(canShareLink()).toBe(false);
     expect(shareBaseUrl()).toBe('');
+  });
+});
+
+describe('shareOrigin in remote mode', () => {
+  it('is the server address, so share links work', async () => {
+    setDesktop(true, 'remote');
+    vi.stubGlobal('location', { origin: 'https://tg.example.com' });
+    const { shareOrigin } = await import('./share');
+    expect(shareOrigin()).toBe('https://tg.example.com');
+    const { canShareLink } = await import('../share/codec');
+    expect(canShareLink()).toBe(true);
+  });
+
+  it('the local/remote helpers follow the marker', async () => {
+    const { isLocalDesktop, isRemoteDesktop } = await import('./index');
+    expect([isLocalDesktop(), isRemoteDesktop()]).toEqual([false, false]);
+    setDesktop(true);
+    expect([isLocalDesktop(), isRemoteDesktop()]).toEqual([true, false]);
+    setDesktop(true, 'remote');
+    expect([isLocalDesktop(), isRemoteDesktop()]).toEqual([false, true]);
+  });
+});
+
+describe('the connection line', () => {
+  it('is absent in a browser and names the mode in the app', async () => {
+    const { connectionInfo } = await import('./connection');
+    expect(connectionInfo()).toBeNull();
+    setDesktop(true);
+    expect(connectionInfo()).toEqual({ mode: 'local', host: '' });
+    setDesktop(true, 'remote');
+    vi.stubGlobal('location', {
+      origin: 'https://tg.example.com:8443',
+      host: 'tg.example.com:8443',
+    });
+    expect(connectionInfo()).toEqual({ mode: 'remote', host: 'tg.example.com:8443' });
+  });
+
+  it('asks the shell to open the chooser', async () => {
+    invoke.mockResolvedValue(undefined);
+    const { openModeChooser } = await import('./connection');
+    await openModeChooser();
+    expect(invoke).toHaveBeenCalledWith('open_mode_chooser');
   });
 });
 
@@ -221,6 +264,46 @@ describe('desktop notifications', () => {
     showBrowserNotification('AAPL', { body: 'above 200', tag: 'alert-1' }, () => {});
     expect(ctor).not.toHaveBeenCalled();
     expect(plugin.sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('remote desktop: the page sends the native notification itself', async () => {
+    setDesktop(true, 'remote');
+    invoke.mockResolvedValue({
+      keepRunningInBackground: true,
+      startAtLogin: false,
+      pauseNotifications: false,
+    });
+    const ctor = vi.fn();
+    vi.stubGlobal('Notification', ctor);
+    const { showBrowserNotification } = await import('../alerts/notify');
+    showBrowserNotification('AAPL', { body: 'above 200', tag: 'alert-1' }, () => {});
+    await vi.waitFor(() =>
+      expect(plugin.sendNotification).toHaveBeenCalledWith({ title: 'AAPL', body: 'above 200' }),
+    );
+    expect(ctor).not.toHaveBeenCalled();
+  });
+
+  it('remote desktop: paused notifications stay silent', async () => {
+    setDesktop(true, 'remote');
+    invoke.mockResolvedValue({
+      keepRunningInBackground: true,
+      startAtLogin: false,
+      pauseNotifications: true,
+    });
+    const { showBrowserNotification } = await import('../alerts/notify');
+    showBrowserNotification('AAPL', { body: 'above 200', tag: 'alert-1' }, () => {});
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('get_desktop_prefs'));
+    await Promise.resolve();
+    expect(plugin.sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('remote desktop: still notifies when the pause state cannot be read', async () => {
+    setDesktop(true, 'remote');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invoke.mockRejectedValue(new Error('no ipc'));
+    const { showBrowserNotification } = await import('../alerts/notify');
+    showBrowserNotification('AAPL', { body: 'x', tag: 'alert-1' }, () => {});
+    await vi.waitFor(() => expect(plugin.sendNotification).toHaveBeenCalled());
   });
 
   it('a browser still gets the Notification API', async () => {

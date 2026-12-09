@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TickerGlass</title>
+    <link rel="stylesheet" href="../splash/splash.css" />
+    <link rel="stylesheet" href="chooser.css" />
+  </head>
+  <body>
+    <main>
+      <div class="logo" aria-hidden="true"></div>
+      <h1>Welcome to TickerGlass</h1>
+      <p class="lead">How do you want to use it?</p>
+
+      <section class="card recommended" aria-labelledby="local-title">
+        <div class="card-head">
+          <h2 id="local-title">Use on this computer</h2>
+          <span class="badge">Recommended</span>
+        </div>
+        <p>
+          TickerGlass runs inside this app and keeps your charts, watchlists and alerts on this
+          computer. Nothing to set up.
+        </p>
+        <button id="local" class="primary" type="button">Use on this computer</button>
+      </section>
+
+      <section class="card" aria-labelledby="remote-title">
+        <div class="card-head">
+          <h2 id="remote-title">Connect to my server</h2>
+        </div>
+        <p>
+          Already run TickerGlass on a home server or NAS? Enter its address and this app shows your
+          server.
+        </p>
+        <label class="field">
+          <span class="sr-only">Server address</span>
+          <input
+            id="url"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            placeholder="https://tickerglass.example.com"
+          />
+        </label>
+        <p id="note" class="note" role="status" hidden></p>
+        <div class="actions">
+          <button id="connect" type="button">Connect</button>
+        </div>
+      </section>
+
+      <button id="cancel" class="link" type="button" hidden>Cancel</button>
+    </main>
+    <script src="chooser.js"></script>
+  </body>
+</html>
