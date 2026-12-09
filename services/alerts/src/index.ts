@@ -24,16 +24,20 @@ async function main(): Promise<void> {
   const log = createLogger(config.logLevel);
   // Alert evaluation reads the same bars the charts show: ask the API to serve it like a visible
   // chart (ahead of background refreshes) so a provider switch reloads the alerts promptly.
-  const WebSocketImpl = tokenWebSocket(config.token);
+  const WebSocketImpl = tokenWebSocket(config.token, config.desktopToken);
   const http = new HttpDataFeed({
     baseUrl: config.apiUrl,
     wsUrl: config.wsUrl,
     ...(WebSocketImpl ? { WebSocketImpl } : {}),
-    headers: feedHeaders(config.token),
+    headers: feedHeaders(config.token, config.desktopToken),
   });
   const resampling = new ResamplingFeed(http);
   const feed = new ExpressionFeed(resampling);
-  const api = new ApiClient({ baseUrl: config.apiUrl, token: config.token });
+  const api = new ApiClient({
+    baseUrl: config.apiUrl,
+    token: config.token,
+    desktopToken: config.desktopToken,
+  });
   const control = new ControlSocket(config.wsUrl, log, WebSocketImpl);
   // The script isolates run in a child process: a script that makes V8 abort ends the child,
   // not the service. `isolated-vm` is a native addon: without a binary for this platform only

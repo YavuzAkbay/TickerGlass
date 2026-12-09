@@ -30,6 +30,7 @@ from .backups.restore import ApplyResult, ServerLock, rollback_applied, startup_
 from .backups.runner import BackupService
 from .backups.scheduler import BackupScheduler
 from .db import make_engine, run_migrations, sqlite_path
+from .desktop_guard import DesktopGuard
 from .live import LiveHub, LiveSource, Poller
 from .logredact import install_log_redaction
 from .mcp.gate import McpGate
@@ -96,6 +97,7 @@ from .stack import (
     live_config,
 )
 from .stack import build_runtime as build_runtime  # re-exported (tests)
+from .static_web import add_static_web
 
 log = logging.getLogger(__name__)
 
@@ -321,6 +323,15 @@ def create_app(
     if settings.metrics_enabled:
         app.state.metrics = Metrics(app)
         app.add_middleware(MetricsMiddleware, metrics=app.state.metrics)
+    # The built web app (static_web.py), opt-in: outside auth (the page is public) and metrics,
+    # and it never takes the API's own paths.
+    if settings.web_dist_dir:
+        add_static_web(app, settings.web_dist_dir)
+    # Desktop mode (desktop_guard.py): added last, so the true outermost layer: a request that
+    # fails the Host/token check is refused before anything else (CORS, auth, metrics) sees it.
+    if settings.desktop_mode:
+        assert settings.desktop_token is not None  # settings validation guarantees it
+        app.add_middleware(DesktopGuard, token=settings.desktop_token, port=settings.api_port)
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(_: Request, exc: RequestValidationError) -> JSONResponse:

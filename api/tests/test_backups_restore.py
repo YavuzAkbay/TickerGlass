@@ -6,11 +6,13 @@ file validates, twice (docs/design/scheduled-backups.md "Restore").
 
 import gzip
 import json
+import os
 import shutil
 import sqlite3
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -886,6 +888,58 @@ def test_main_dispatches_the_backup_subcommand(
         entry.main()
     assert exit_info.value.code == 0
     assert "no backups found" in capsys.readouterr().out
+
+
+def test_main_default_path_is_plain_uvicorn_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tickerglass_api import __main__ as entry
+
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr("sys.argv", ["tickerglass-api"])
+    monkeypatch.setenv("API_PORT", "8123")
+    monkeypatch.delenv("TG_DESKTOP", raising=False)
+    get_settings.cache_clear()
+    monkeypatch.setattr(entry.uvicorn, "run", lambda *a, **kw: calls.append(kw))
+    entry.main()
+    get_settings.cache_clear()
+    assert len(calls) == 1 and calls[0]["port"] == 8123
+
+
+def test_main_port_zero_startup_failure_exits_nonzero(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tickerglass_api import __main__ as entry
+
+    monkeypatch.setattr("sys.argv", ["tickerglass-api"])
+    monkeypatch.setenv("API_PORT", "0")
+    monkeypatch.delenv("TG_DESKTOP", raising=False)
+    get_settings.cache_clear()
+    # `Server.run` returns without `started` set when the lifespan startup fails.
+    monkeypatch.setattr(entry.ReadyServer, "run", lambda self, sockets=None: None)
+    try:
+        with pytest.raises(SystemExit) as exit_info:
+            entry.main()
+        assert exit_info.value.code == 3
+    finally:
+        os.environ.pop("API_PORT", None)
+        get_settings.cache_clear()
+
+
+def test_main_port_zero_clean_stop_and_ctrl_c_exit_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tickerglass_api import __main__ as entry
+
+    monkeypatch.setattr("sys.argv", ["tickerglass-api"])
+    monkeypatch.setenv("API_PORT", "0")
+    monkeypatch.delenv("TG_DESKTOP", raising=False)
+    get_settings.cache_clear()
+
+    def run(self: Any, sockets: Any = None) -> None:
+        self.started = True
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(entry.ReadyServer, "run", run)
+    try:
+        entry.main()  # no SystemExit
+    finally:
+        os.environ.pop("API_PORT", None)
+        get_settings.cache_clear()
 
 
 # --------------------------------------------------------------- multipart

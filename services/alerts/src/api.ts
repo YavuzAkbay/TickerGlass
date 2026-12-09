@@ -50,6 +50,8 @@ export interface StateRow {
 export interface ApiClientOptions {
   baseUrl: string;
   token?: string | null;
+  /** Desktop mode: sent as `X-TG-Desktop-Token` (the API's loopback guard). */
+  desktopToken?: string | null;
   fetchImpl?: typeof fetch;
   /** Attempts per call for transient failures (default 3). */
   attempts?: number;
@@ -63,6 +65,7 @@ const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export class ApiClient {
   private readonly base: string;
   private readonly token: string | null;
+  private readonly desktopToken: string | null;
   private readonly fetchImpl: typeof fetch | undefined;
   private readonly attempts: number;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -71,6 +74,7 @@ export class ApiClient {
   constructor(opts: ApiClientOptions) {
     this.base = opts.baseUrl.replace(/\/+$/, '');
     this.token = opts.token ?? null;
+    this.desktopToken = opts.desktopToken ?? null;
     this.fetchImpl = opts.fetchImpl;
     this.attempts = opts.attempts ?? 3;
     this.sleep = opts.sleep ?? realSleep;
@@ -83,6 +87,7 @@ export class ApiClient {
     // Every call carries the token: the API accepts it on any GET (the service reads all owners'
     // alerts, states, scripts, providers) and on its write routes only, so it cannot unlock more.
     if (this.token) headers['X-Alerts-Token'] = this.token;
+    if (this.desktopToken) headers['X-TG-Desktop-Token'] = this.desktopToken;
     const f = this.fetchImpl ?? globalThis.fetch;
     let res: Response;
     try {

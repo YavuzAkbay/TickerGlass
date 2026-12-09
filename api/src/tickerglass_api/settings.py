@@ -7,7 +7,14 @@ from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 #: Shortest accepted `ALERTS_INTERNAL_TOKEN` (`openssl rand -hex 32` is 64).
@@ -16,6 +23,11 @@ INTERNAL_TOKEN_MIN_LEN = 32
 BACKUP_PASSPHRASE_MIN = 12
 #: Shortest accepted `METRICS_TOKEN`.
 METRICS_TOKEN_MIN_LEN = 16
+#: Shortest accepted `TG_DESKTOP_TOKEN` (the desktop shell generates 32 random bytes).
+DESKTOP_TOKEN_MIN_LEN = 32
+#: Characters allowed in `TG_DESKTOP_TOKEN`: it is a cookie value and a URL query value, so it
+#: must need no quoting or escaping (hex and base64url both fit).
+_DESKTOP_TOKEN = re.compile(r"[A-Za-z0-9._~-]+")
 NTFY_PRIORITIES = {"min": 1, "low": 2, "default": 3, "high": 4, "max": 5, "urgent": 5}
 
 
@@ -51,6 +63,21 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     cors_origins: list[str] = ["http://localhost:5173"]
+    #: Directory of the built web app (`apps/web/dist`). When set, the API serves it itself
+    #: (`static_web.py`: SPA fallback, cache and sandbox-worker CSP headers like the nginx
+    #: images). Unset (the default, Docker and server deployments): the API serves no files.
+    web_dist_dir: str | None = None
+    #: Desktop mode (`TG_DESKTOP=1`, set by the desktop shell; `desktop_guard.py`): a
+    #: loopback-only API that checks the Host header and a per-launch token on every request.
+    #: Needs `TG_DESKTOP_TOKEN` (at least 32 characters) and forces the host to 127.0.0.1.
+    desktop_mode: bool = Field(
+        default=False, validation_alias=AliasChoices("TG_DESKTOP", "desktop_mode")
+    )
+    desktop_token: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("TG_DESKTOP_TOKEN", "desktop_token"),
+    )
     live_poll_after_s: float = 20
     live_poll_interval_s: float = 15
     live_poll_closed_interval_s: float = 120
@@ -389,6 +416,8 @@ class Settings(BaseSettings):
         "auth_trusted_groups_header",
         "alerts_internal_token",
         "mattermost_channel",
+        "web_dist_dir",
+        "desktop_token",
         mode="before",
     )
     @classmethod
@@ -511,6 +540,26 @@ class Settings(BaseSettings):
                 "(openssl rand -hex 32)"
             )
         return value
+
+    @model_validator(mode="after")
+    def _desktop_consistent(self) -> Self:
+        """Desktop mode is only safe on loopback with a strong per-launch token: refuse to start
+        otherwise (the host is never silently widened, `localhost` is pinned to 127.0.0.1)."""
+        if not self.desktop_mode:
+            return self
+        if self.api_host not in ("127.0.0.1", "localhost"):
+            raise ValueError("TG_DESKTOP requires API_HOST=127.0.0.1 (loopback only)")
+        self.api_host = "127.0.0.1"
+        token = self.desktop_token
+        if token is None:
+            raise ValueError("TG_DESKTOP requires TG_DESKTOP_TOKEN (at least 32 characters)")
+        if len(token) < DESKTOP_TOKEN_MIN_LEN:
+            raise ValueError(
+                f"TG_DESKTOP_TOKEN must be at least {DESKTOP_TOKEN_MIN_LEN} characters"
+            )
+        if _DESKTOP_TOKEN.fullmatch(token) is None:
+            raise ValueError("TG_DESKTOP_TOKEN may only contain letters, digits and . _ ~ -")
+        return self
 
     @model_validator(mode="after")
     def _auth_methods_consistent(self) -> Self:

@@ -12,6 +12,8 @@ export interface Config {
   apiUrl: string;
   wsUrl: string;
   token: string | null;
+  /** Desktop mode (`TG_DESKTOP_TOKEN`): sent as `X-TG-Desktop-Token` so the API's loopback guard lets the sidecar in. */
+  desktopToken: string | null;
   pollMs: number;
   closeGraceS: number;
   minRefireS: number;
@@ -70,12 +72,14 @@ export function loadConfig(env: Env = process.env): Config {
   if (!isLogLevel(level))
     throw new ConfigError(`ALERTS_LOG_LEVEL must be debug|info|warn|error, got '${level}'`);
   const token = env['ALERTS_INTERNAL_TOKEN']?.trim();
+  const desktopToken = env['TG_DESKTOP_TOKEN']?.trim();
   return {
     apiUrl: rawUrl.replace(/\/+$/, ''),
     // The token is never part of the URL (access logs): sockets send it as an X-Alerts-Token
     // header on the handshake, see ws-auth.ts.
     wsUrl,
     token: token ? token : null,
+    desktopToken: desktopToken ? desktopToken : null,
     pollMs: int(env, 'ALERTS_POLL_MS', 30_000, 1000),
     closeGraceS: int(env, 'ALERTS_CLOSE_GRACE_S', 60, 0),
     minRefireS: int(env, 'ALERTS_MIN_REFIRE_S', 60, 0),

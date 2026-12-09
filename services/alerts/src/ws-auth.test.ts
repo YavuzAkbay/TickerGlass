@@ -58,3 +58,42 @@ describe('feedHeaders', () => {
     expect(h?.get('x-tickerglass-priority')).toBe('visible');
   });
 });
+
+describe('desktop token (TG_DESKTOP_TOKEN)', () => {
+  it('is read from the env, blank means none', () => {
+    expect(loadConfig({ TG_DESKTOP_TOKEN: ' abc ' }).desktopToken).toBe('abc');
+    expect(loadConfig({ TG_DESKTOP_TOKEN: ' ' }).desktopToken).toBeNull();
+    expect(loadConfig({}).desktopToken).toBeNull();
+  });
+
+  it('rides on the feed HTTP headers next to the alerts token', () => {
+    expect(feedHeaders('a', 'd')).toMatchObject({
+      'X-Alerts-Token': 'a',
+      'X-TG-Desktop-Token': 'd',
+    });
+    expect(feedHeaders(null, null)).not.toHaveProperty('X-TG-Desktop-Token');
+  });
+
+  it('is sent on the WebSocket handshake, with or without the alerts token', async () => {
+    const seen = await new Promise<Record<string, string | undefined>>((resolve, reject) => {
+      const server = createServer();
+      server.on('upgrade', (req, socket) => {
+        resolve({
+          desktop: req.headers['x-tg-desktop-token'] as string | undefined,
+          alerts: req.headers['x-alerts-token'] as string | undefined,
+        });
+        socket.destroy();
+        server.close();
+      });
+      server.listen(0, '127.0.0.1', () => {
+        const { port } = server.address() as AddressInfo;
+        const WS = tokenWebSocket(null, 'd'.repeat(40))!;
+        const ws = new WS(loadConfig({ API_URL: `http://127.0.0.1:${port}` }).wsUrl);
+        ws.onerror = () => {};
+      });
+      setTimeout(() => reject(new Error('no handshake')), 5000);
+    });
+    expect(seen.desktop).toBe('d'.repeat(40));
+    expect(seen.alerts).toBeUndefined();
+  });
+});
