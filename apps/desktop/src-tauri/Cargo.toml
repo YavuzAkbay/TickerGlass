@@ -1,7 +1,7 @@
 [package]
 name = "tickerglass-desktop"
 # Kept equal to the root VERSION file (release bump checklist).
-version = "0.4.2"
+version = "0.5.0"
 description = "TickerGlass desktop shell"
 license = "AGPL-3.0-only"
 edition = "2021"
