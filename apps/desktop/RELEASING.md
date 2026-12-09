@@ -56,7 +56,7 @@ v* tag ──> release.yml          container images (never creates a GitHub Rel
   started again and the old version keeps running (no relaunch). From the menu, a notification and
   the menu-bar icon's tooltip show the download's progress.
 - **Updater gating.** The updater is disabled while `plugins.updater.pubkey` in
-  `src-tauri/tauri.conf.json` is empty (checked in empty): the menu item is greyed out and
+  `src-tauri/tauri.conf.json` is empty: the menu item is greyed out and
   `check_update` answers `unsupported`. The release workflow refuses to run with an empty key.
   Updater files (`.app.tar.gz` + `.sig`) are only produced when the release workflow passes
   `createUpdaterArtifacts`, so local builds need no key.
