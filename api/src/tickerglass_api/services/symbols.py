@@ -8,6 +8,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Engine
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from ..localns import is_local
@@ -123,7 +125,15 @@ class SymbolService:
                 log.warning("symbol info refresh failed for %s, serving cached: %s", symbol, exc)
                 self._ensure_current()
                 return row.data
-            s.merge(SymbolMeta(symbol=symbol, data=data, fetched_at=now))
+            # An upsert, not merge(): concurrent first requests both miss the read above.
+            insert = pg_insert if s.get_bind().dialect.name == "postgresql" else sqlite_insert
+            stmt = insert(SymbolMeta).values(symbol=symbol, data=data, fetched_at=now)
+            s.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=["symbol"],
+                    set_={"data": stmt.excluded.data, "fetched_at": stmt.excluded.fetched_at},
+                )
+            )
             self._commit(s)
             return data
 

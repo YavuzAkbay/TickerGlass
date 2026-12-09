@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, update
+from sqlalchemy import Engine, event, insert, update
 from sqlalchemy.orm import Session
 
 from tickerglass_api.db import make_engine, run_migrations
@@ -56,6 +56,30 @@ def test_info_cached_then_refreshed(engine: Engine) -> None:
     provider.name = "Apple"
     assert svc.info("AAPL")["name"] == "Apple"
     assert provider.calls == 2
+
+
+def test_info_concurrent_first_write_does_not_conflict(engine: Engine) -> None:
+    fired: list[bool] = []
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def rival(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        # A parallel request stores its row after our read, just before our write.
+        if statement.lstrip().upper().startswith("INSERT INTO SYMBOL_META") and not fired:
+            fired.append(True)
+            with engine.begin() as other:
+                other.execute(
+                    insert(SymbolMeta).values(
+                        symbol="AAPL", data={"name": "x"}, fetched_at=datetime.now(UTC)
+                    )
+                )
+
+    svc = SymbolService(engine, InfoProvider())  # type: ignore[arg-type]
+    assert svc.info("AAPL")["name"] == "Apple Inc."
+    assert fired
+    with Session(engine) as s:
+        row = s.get(SymbolMeta, "AAPL")
+        assert row is not None
+        assert row.data["name"] == "Apple Inc."
 
 
 @pytest.mark.parametrize("error", [RateLimited("slow down", 30), UpstreamUnavailable("offline")])
