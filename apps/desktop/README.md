@@ -56,5 +56,11 @@ resources folder (same layout); release builds ignore it.
   API is not started and the splash says so.
 - **Logs**: `~/Library/Logs/app.tickerglass.desktop/` (`tickerglass.log`, `api.log`, `alerts.log`;
   size-capped with one rotated generation). The splash's "Show logs" button opens that folder.
-- **Capabilities**: only the bundled `splash` window has IPC (`core:default`); the window that shows
-  `http://127.0.0.1:<port>` has none yet (Phase 3).
+- **Capabilities**: `splash` gets `core:default` and its three commands. `main` (the window that
+  shows `http://127.0.0.1:<port>`; `capabilities/main.json`, remote URLs `127.0.0.1:*` and
+  `localhost:*`) gets only notification (check/request/notify) and `allow-save-file`: no fs, shell,
+  dialog or sidecar control. App commands are declared in `build.rs`, so each has its own
+  `allow-*` permission. The web app detects the shell from the frozen
+  `window.__TICKERGLASS_DESKTOP__` (no IPC needed). `save_file` takes the raw bytes as the request
+  body (name in the `x-tg-filename` header), shows a native save dialog (dialog plugin, Rust only)
+  and writes the chosen path; cap 512 MB.

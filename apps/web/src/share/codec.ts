@@ -19,6 +19,7 @@ import {
   MAX_FORMULA_RULES,
   formulaSyntaxOk,
 } from '../screener/rules/formula';
+import { shareOrigin } from '../desktop/share';
 import { MAX_GROUPS } from '../screener/rules/rules';
 import { MAX_SYMBOLS, RULE_OPS } from '../screener/server/spec';
 import type {
@@ -62,6 +63,7 @@ export interface ScreenShare {
 export type SharePayload = WatchlistShare | ScreenShare;
 
 export type ShareErrorCode =
+  | 'empty'
   | 'too_large'
   | 'bad_encoding'
   | 'bad_json'
@@ -460,9 +462,17 @@ export async function decodePayload(encoded: string): Promise<SharePayload> {
 
 // ------------------------------------------------------------ links
 
-/** `<origin><base>` of this app, for building links. */
-export const shareBaseUrl = (): string =>
-  typeof location === 'undefined' ? '' : `${location.origin}${import.meta.env.BASE_URL}`;
+/**
+ * `<origin><base>` of this app, for building links. Empty when there is no public origin (the
+ * desktop app, see `desktop/share.ts`): the "link" is then just the share code.
+ */
+export const shareBaseUrl = (): string => {
+  const origin = shareOrigin();
+  return origin ? `${origin}${import.meta.env.BASE_URL}` : '';
+};
+
+/** True when share links can be built (browser, or desktop with a share origin set). */
+export const canShareLink = (): boolean => shareOrigin() !== null;
 
 export interface ShareLink {
   link: string;
@@ -491,7 +501,7 @@ export function payloadFromHash(hash: string): string | null {
   return hash.startsWith(SHARE_HASH_PREFIX) ? hash.slice(SHARE_HASH_PREFIX.length) : null;
 }
 
-/** The payload of a pasted link or hash. */
+/** The payload of a pasted link or hash (`''` for a link with nothing after the prefix). */
 export function payloadFromLink(link: string): string | null {
   const i = link.indexOf(SHARE_HASH_PREFIX);
   return i < 0 ? null : link.slice(i + SHARE_HASH_PREFIX.length).trim();

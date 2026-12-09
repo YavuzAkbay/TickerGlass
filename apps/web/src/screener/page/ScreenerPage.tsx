@@ -288,7 +288,7 @@ function ClientScreener({
     filteredRef.current = filtered;
   }, [filtered]);
 
-  const exportCsv = useCallback(() => {
+  const exportCsv = useCallback(async () => {
     const rows = filteredRef.current;
     if (!universe || !rows.length) {
       toast(t('scr.exportEmpty'), 'info');
@@ -298,11 +298,12 @@ function ClientScreener({
     const quoted = Object.fromEntries(rows.map((s) => [s.symbol, all[s.symbol]]));
     // Displayed (sorted) order, visible columns only.
     const csv = screenerCsv(universe, rows, quoted, columns);
-    downloadBlob(
+    const result = await downloadBlob(
       new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }),
       screenerCsvFilename(tab),
     );
-    toast(t('scr.exportDone').replace('{n}', String(rows.length)), 'success');
+    if (result === 'saved')
+      toast(t('scr.exportDone').replace('{n}', String(rows.length)), 'success');
   }, [universe, columns, tab, t]);
 
   const addAllTo = useCallback(
@@ -358,7 +359,7 @@ function ClientScreener({
     <div className="scr-root" role="region" aria-label={t('scr.title')} data-testid="scr-root">
       <ScreenerHeader
         onBack={() => useUiStore.getState().closeScreen()}
-        onExportCsv={exportCsv}
+        onExportCsv={() => void exportCsv()}
         extraItems={bulkItems}
         detailOpen={detailOpen}
         onToggleDetail={() => useScreenerPrefs.getState().setDetailOpen(!detailOpen)}

@@ -1,5 +1,6 @@
 import { Download, Lock, Play, PlugZap, RotateCcw, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { saveFile } from '../desktop/save';
 import {
   cancelRestore,
   fetchBackupFile,
@@ -456,14 +457,7 @@ export function BackupsSection() {
     setBusy(fileKey(f));
     // Same blob download as "Download backup"; errors surface as a toast instead of a file.
     fetchBackupFile(f.target, f.name)
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = f.name;
-        a.click();
-        URL.revokeObjectURL(url);
-      })
+      .then((blob) => saveFile(blob, f.name))
       .catch((err) => toast(t('bak.downloadFail', { error: errorMessage(err) }), 'error', 6000))
       .finally(() => setBusy(null));
   };

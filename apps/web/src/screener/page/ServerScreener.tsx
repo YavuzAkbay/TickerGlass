@@ -269,16 +269,17 @@ export function ServerScreener({ status, onRefresh }: Props) {
         return;
       }
       const csv = serverScreenerCsv(all.rows, serverColumns, formulaLabels);
-      downloadBlob(
+      const result = await downloadBlob(
         new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }),
         screenerCsvFilename(draft.universe.kind === 'class' ? draft.universe.cls : 'custom'),
       );
-      toast(
-        (all.truncated ? t('scr.srv.exportTruncated') : t('scr.exportDone'))
-          .replace('{n}', String(all.rows.length))
-          .replace('{total}', String(all.total)),
-        'success',
-      );
+      if (result === 'saved')
+        toast(
+          (all.truncated ? t('scr.srv.exportTruncated') : t('scr.exportDone'))
+            .replace('{n}', String(all.rows.length))
+            .replace('{total}', String(all.total)),
+          'success',
+        );
     } catch (e) {
       toast(t('scr.srv.exportFailed').replace('{error}', errorMessage(e)), 'error');
     }

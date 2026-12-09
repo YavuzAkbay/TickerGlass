@@ -1,5 +1,11 @@
 /** In-app alert notifications: toast, sound and browser Notification (docs/alerts.md §5.6). */
 import type { AlertLogEntry, AlertNotify } from '@tickerglass/alerts';
+import { isDesktop } from '../desktop';
+import {
+  desktopPermission,
+  requestDesktopPermission,
+  sendDesktopNotification,
+} from '../desktop/notify';
 import { actionToast } from '../ui/Toast';
 import { onAlertFired, type FiredAlertInfo } from './events';
 import { openAlertLog, useAlerts } from './store';
@@ -68,10 +74,15 @@ export function notifyFire(deps: NotifyDeps, entry: AlertLogEntry) {
 }
 
 export const browserPermission = (): NotifPermission =>
-  typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+  isDesktop()
+    ? desktopPermission()
+    : typeof Notification === 'undefined'
+      ? 'unsupported'
+      : Notification.permission;
 
 /** Ask for notification permission (from a user gesture). */
 export async function requestBrowserPermission(): Promise<NotifPermission> {
+  if (isDesktop()) return requestDesktopPermission();
   if (typeof Notification === 'undefined') return 'unsupported';
   try {
     return await Notification.requestPermission();
@@ -91,6 +102,11 @@ const liveDeps = (): NotifyDeps => ({
     void actionToast(message, [{ label: 'Open log', run: openLog }], 'info', ms),
   sound: (p) => void playSound(p.sound, p.volume),
   browser: (title, options, onClick) => {
+    if (isDesktop()) {
+      // The native notification cannot report clicks; the toast and the alert log still can.
+      void sendDesktopNotification(title, options.body);
+      return;
+    }
     try {
       const n = new Notification(title, options);
       n.onclick = () => {

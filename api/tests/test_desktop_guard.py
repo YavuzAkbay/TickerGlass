@@ -15,6 +15,7 @@ from test_alerts import NullProvider
 from tickerglass_api.app import create_app
 from tickerglass_api.logredact import RedactAuthToken, redact
 from tickerglass_api.settings import Settings
+from tickerglass_api.static_web import DESKTOP_DOCUMENT_CSP, SANDBOX_WORKER_CSP
 
 PORT = 47821
 TOKEN = "d" * 40
@@ -267,6 +268,28 @@ def test_static_app_is_behind_the_guard(
     assert client.get("/", headers={"Host": "evil.example"}).status_code == 403
     # The boot path is never the SPA: a wrong token stays a 403.
     assert boot(client, "wrong").status_code == 403
+
+
+def test_html_documents_forbid_framing_in_desktop_mode(
+    make_desktop: Callable[..., TestClient], tmp_path: Path
+) -> None:
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text(INDEX)
+    (dist / "assets" / "index-abc.js").write_text("export {};")
+    (dist / "assets" / "sandbox-worker-abc.js").write_text("self.onmessage = () => {};")
+    client = make_desktop(web_dist_dir=str(dist))
+    boot(client)
+    for path in ("/", "/chart/AAPL", "/index.html"):
+        csp = client.get(path).headers["content-security-policy"]
+        assert csp == DESKTOP_DOCUMENT_CSP, path
+        assert "frame-ancestors 'none'" in csp and "frame-src 'none'" in csp
+    # Scripts keep no CSP of their own, and the sandbox worker keeps its own, unchanged.
+    assert "content-security-policy" not in client.get("/assets/index-abc.js").headers
+    worker = client.get("/assets/sandbox-worker-abc.js")
+    assert worker.headers["content-security-policy"] == SANDBOX_WORKER_CSP
+    # The framing CSP does not restrict anything but frames.
+    assert not any(d in DESKTOP_DOCUMENT_CSP for d in ("default-src", "script-src", "worker-src"))
 
 
 # --- off ---------------------------------------------------------------------------------------

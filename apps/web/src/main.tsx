@@ -2,6 +2,7 @@ import { StrictMode, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { canClaimLegacyCache, fetchAuthState } from './api/auth';
 import { guardCache } from './auth/cacheGuard';
+import { setupServiceWorker } from './desktop/serviceWorker';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/geist-mono';
@@ -52,12 +53,4 @@ function render(App: ComponentType): void {
 
 boot().catch((err: unknown) => console.error('TickerGlass failed to start', err));
 
-// PWA installability (docs/self-hosting.md): the shell worker registers in
-// production only; the app works unchanged without it.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Best-effort: installability fails silently (e.g. no HTTPS), nothing breaks.
-    });
-  });
-}
+setupServiceWorker(import.meta.env.PROD);

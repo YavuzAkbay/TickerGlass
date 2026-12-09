@@ -7,6 +7,9 @@ import { clearUserCache } from '../auth/cacheGuard';
 import { getPersistence } from '../persist/bootstrap';
 import { useAuthStore } from '../store/auth';
 import { clearMarketCache, fetchServerStatus, type ServerStatus } from '../api/server';
+import { isDesktop } from '../desktop';
+import { saveFile } from '../desktop/save';
+import { checkForDesktopUpdate } from '../desktop/updater';
 import { checkForUpdate, type UpdateCheck } from '../api/updates';
 import { useT } from '../i18n';
 import { confirmDialog } from '../ui/Prompt';
@@ -54,12 +57,8 @@ export function ServerTab() {
       .then(async (res) => {
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`.trim());
         const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `tickerglass-backup-${new Date().toISOString().slice(0, 10)}.db`;
-        a.click();
-        URL.revokeObjectURL(url);
+        const name = `tickerglass-backup-${new Date().toISOString().slice(0, 10)}.db`;
+        if ((await saveFile(blob, name)) === 'cancelled') return;
         toast(t('srv.backupDone'), 'success');
       })
       .catch((err) => toast(t('srv.backupFail', { error: errorMessage(err) }), 'error', 6000))
@@ -85,6 +84,18 @@ export function ServerTab() {
 
   const checkUpdates = () => {
     setBusy('updates');
+    if (isDesktop()) {
+      // Not the GitHub/Docker check: the desktop app updates itself (wired in a later phase).
+      checkForDesktopUpdate()
+        .then((r) => {
+          if (r === 'unsupported') toast(t('srv.desktopUpdatesUnsupported'));
+          else if (r.available) toast(t('srv.updateAvailable', { version: r.version ?? '' }));
+          else toast(t('srv.upToDate', { version: __APP_VERSION__ }), 'success');
+        })
+        .catch((err) => toast(errorMessage(err), 'error'))
+        .finally(() => setBusy(null));
+      return;
+    }
     checkForUpdate()
       .then(setUpdate)
       .catch((err) => toast(errorMessage(err), 'error'))

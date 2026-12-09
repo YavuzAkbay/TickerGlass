@@ -3,6 +3,7 @@
 
 mod backup;
 mod config;
+mod files;
 mod logs;
 mod orphans;
 mod process;
@@ -17,8 +18,8 @@ use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 
 use crate::runtime::{AppState, Status};
 
-/// The commands are for the bundled splash only (the main window shows a web page and gets no
-/// IPC capability; this is the second lock on that door).
+/// These commands are for the bundled splash only (capabilities grant them to it alone; this
+/// label check is the second lock on that door).
 fn splash_only(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == window::SPLASH {
         Ok(())
@@ -73,7 +74,15 @@ pub fn run() {
             window::focus_any(app);
         }))
         .plugin(log_plugin)
-        .invoke_handler(tauri::generate_handler![get_status, show_logs, retry_start])
+        // Used from Rust only (`files::save_file`); no capability exposes it to JS.
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![
+            get_status,
+            show_logs,
+            retry_start,
+            files::save_file
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             let paths = config::Paths {

@@ -113,7 +113,7 @@ export async function exportLayout(): Promise<void> {
   if (!s) return;
   await attempt('Layout could not be exported', async () => {
     const { file, name } = await s.exportCurrent();
-    downloadJson(file, `${safeFileName(name)}.layout.json`);
+    await downloadJson(file, `${safeFileName(name)}.layout.json`);
   });
 }
 
@@ -199,7 +199,7 @@ export async function exportAllData(): Promise<void> {
     await getPersistence()?.flushAll();
     const bundle = await persistence.exportAll();
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadJson(bundle, `tickerglass-backup-${stamp}.json`);
+    await downloadJson(bundle, `tickerglass-backup-${stamp}.json`);
   });
 }
 

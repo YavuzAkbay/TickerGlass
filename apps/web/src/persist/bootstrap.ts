@@ -8,6 +8,8 @@ import { errorMessage } from '../api/client';
 import * as persistence from '../api/persistence';
 import { startAlertNotifications } from '../alerts/notify';
 import { startAlertsSync } from '../alerts/sync';
+import { isDesktop } from '../desktop';
+import { refreshPermission } from '../desktop/notify';
 import { DEFAULT_CHART_VIEW } from '../store/chartView';
 import type { ChartSession } from '../chart/session';
 import { useLayoutGrid } from '../layout/store';
@@ -154,6 +156,8 @@ export function startPersistence(): () => void {
   watchlists.start();
   const stopAlerts = startAlertsSync();
   const stopAlertNotify = startAlertNotifications();
+  // Desktop shell: learn the OS notification permission once (no module-level side effects).
+  if (isDesktop()) void refreshPermission();
 
   // ---------------------------------------------------------------- layout changes
   let changeTimer: ReturnType<typeof setTimeout> | null = null;

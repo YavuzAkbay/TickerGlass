@@ -307,6 +307,8 @@ export const en = {
   'srv.clearCacheFail': 'Could not clear the cache: {error}',
   'srv.checkUpdates': 'Check for updates',
   'srv.upToDate': 'Up to date ({version})',
+  'srv.desktopUpdatesUnsupported':
+    'Automatic updates for the desktop app are not available yet. Check the releases page for a new version.',
   'srv.updateAvailable': 'Version {version} is available',
   'srv.releaseNotes': 'Release notes',
   'srv.checkFail': 'Could not check for updates ({reason})',
@@ -874,6 +876,13 @@ export const en = {
     'The link would be {kb} KB, too long to open reliably. Download the JSON file and send that instead.',
   'share.link.note':
     'The content travels inside the link, after the # sign, so it is never sent to any server. Anyone with the link can import a copy; nothing stays shared.',
+  'share.code.label': 'Share code',
+  'share.code.copy': 'Copy share code',
+  'share.code.copied': 'Share code copied',
+  'share.code.tooLarge':
+    'The code would be {kb} KB, too long to paste reliably. Download the JSON file and send that instead.',
+  'share.code.note':
+    'The desktop app has no public address to link to. Send the code (or the JSON file); the other person pastes it into Import from a link or opens the file. Nothing is sent to any server.',
   'share.screen.note': 'Alerts and notification settings are not part of a shared screen.',
   'share.copyFailed': 'Could not copy. Select the link and copy it by hand.',
   'share.copySymbols': 'Copy symbols',
@@ -917,6 +926,7 @@ export const en = {
   'share.import.universe.class': 'all {value}',
   'share.import.universe.list': 'list {value}',
   'share.import.universe.symbols': '{value} symbols',
+  'share.error.empty': 'Nothing was pasted: enter a share code or link.',
   'share.error.too_large': 'This share link or file is too large.',
   'share.error.bad_encoding': 'The share link is damaged or incomplete.',
   'share.error.bad_json': 'The shared data is not valid JSON.',

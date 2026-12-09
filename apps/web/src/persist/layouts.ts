@@ -7,6 +7,8 @@ import { create } from 'zustand';
 import { createLayoutAutosaver, type LayoutAutosaver } from '../api/autosave';
 import { errorMessage, type ApiError } from '../api/client';
 import * as persistence from '../api/persistence';
+import { saveFile, type SaveResult } from '../desktop/save';
+import { toast } from '../ui/Toast';
 import type { Layout, LayoutFile, LayoutSummary } from '../api/types';
 import {
   LAYOUT_SCHEMA_VERSION,
@@ -123,20 +125,30 @@ export function readLayoutCache(storage: SafeStorage): LayoutCache | null {
 }
 
 /**
- * Download `blob` to the machine this browser runs on. Entirely client-side:
- * nothing is sent to (or stored on) the server.
+ * Download `blob` to the machine this app runs on (browser download, or the desktop app's native
+ * save dialog). Entirely client-side: nothing is sent to (or stored on) the server.
  */
-export function downloadBlob(blob: Blob, filename: string): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+export async function downloadBlob(blob: Blob, filename: string): Promise<DownloadResult> {
+  try {
+    return await saveFile(blob, filename);
+  } catch (err) {
+    toast(`Could not save ${filename}: ${errorMessage(err)}`, 'error', 6000);
+    return 'failed';
+  }
 }
 
+/**
+ * How a download ended: `'saved'`, `'cancelled'` (the user closed the desktop save dialog: say
+ * nothing), or `'failed'` (the error toast is already shown). Callers toast success on `'saved'` only.
+ */
+export type DownloadResult = SaveResult | 'failed';
+
 /** Download `data` as a JSON file. */
-export function downloadJson(data: unknown, filename: string): void {
-  downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), filename);
+export function downloadJson(data: unknown, filename: string): Promise<DownloadResult> {
+  return downloadBlob(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+    filename,
+  );
 }
 
 export const safeFileName = (name: string) => name.replace(/[^\w\- .]+/g, '_').trim() || 'layout';

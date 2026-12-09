@@ -1,3 +1,13 @@
 fn main() {
-    tauri_build::build()
+    // Declaring the app commands gives each one a permission (`allow-<name>`), so a window only
+    // gets the commands its capability names (see capabilities/).
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "get_status",
+            "show_logs",
+            "retry_start",
+            "save_file",
+        ]),
+    ))
+    .expect("failed to run the Tauri build script");
 }

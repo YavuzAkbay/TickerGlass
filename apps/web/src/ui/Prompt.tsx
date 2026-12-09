@@ -14,6 +14,7 @@ type Request =
       label: string;
       initial: string;
       okLabel: string;
+      maxLength: number;
       resolve: (v: string | null) => void;
     }
   | {
@@ -24,6 +25,9 @@ type Request =
       danger: boolean;
       resolve: (v: boolean) => void;
     };
+
+/** Longest value a prompt accepts unless the caller asks for more (names). */
+export const DEFAULT_PROMPT_MAX_LENGTH = 200;
 
 /** Per-request id: the host keys the dialog by it so a new prompt never reuses a stale one. */
 let promptSeq = 0;
@@ -49,6 +53,8 @@ export function promptName(opts: {
   label?: string;
   initial?: string;
   okLabel?: string;
+  /** Longest accepted value (default 200; a pasted share code needs far more). */
+  maxLength?: number;
 }): Promise<string | null> {
   return new Promise((resolve) => {
     cancelOpen();
@@ -60,6 +66,7 @@ export function promptName(opts: {
         label: opts.label ?? 'Name',
         initial: opts.initial ?? '',
         okLabel: opts.okLabel ?? 'Save',
+        maxLength: opts.maxLength ?? DEFAULT_PROMPT_MAX_LENGTH,
         resolve,
       },
     });
@@ -98,6 +105,40 @@ export function PromptHost() {
   );
 }
 
+export function PromptInput({
+  label,
+  value,
+  maxLength,
+  onChange,
+  onEnter,
+}: {
+  label: string;
+  value: string;
+  maxLength: number;
+  onChange: (v: string) => void;
+  onEnter: () => void;
+}) {
+  return (
+    <input
+      className="io-input io-prompt-input"
+      aria-label={label}
+      placeholder={label}
+      autoFocus
+      value={value}
+      maxLength={maxLength}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Enter') onEnter();
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    />
+  );
+}
+
 function PromptDialog({ request }: { request: Extract<Request, { kind: 'prompt' }> }) {
   const [value, setValue] = useState(request.initial);
   const name = value.trim();
@@ -128,22 +169,12 @@ function PromptDialog({ request }: { request: Extract<Request, { kind: 'prompt' 
         </>
       }
     >
-      <input
-        className="io-input io-prompt-input"
-        aria-label={request.label}
-        placeholder={request.label}
-        autoFocus
+      <PromptInput
+        label={request.label}
         value={value}
-        maxLength={200}
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Enter') ok();
-          else return;
-          e.preventDefault();
-          e.stopPropagation();
-        }}
+        maxLength={request.maxLength}
+        onChange={setValue}
+        onEnter={ok}
       />
     </Modal>
   );

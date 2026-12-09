@@ -11,9 +11,12 @@ import { useWatchlistStore } from '../watchlist/store';
 import type { FlagColor, ListRef, WatchlistItem } from '../watchlist/types';
 import type { ScreenSpec } from '../screener/server/types';
 import {
+  decodePayload,
   MAX_DOCUMENT_BYTES,
+  MAX_LINK_PAYLOAD,
   parseShareJson,
   payloadFromHash,
+  payloadFromLink,
   ShareError,
   toShareItems,
   type ShareErrorCode,
@@ -116,6 +119,31 @@ export function importShareText(text: string): void {
     openImport(parseShareJson(text), 'file');
   } catch (e) {
     openImportError(e, 'file');
+  }
+}
+
+/** Room for the origin, path and `#tg-import=` around a payload in a pasted link. */
+const LINK_OVERHEAD = 2048;
+
+/** Longest text the paste prompt accepts: a full-size payload inside a link. */
+export const IMPORT_CODE_MAX_LENGTH = MAX_LINK_PAYLOAD + LINK_OVERHEAD;
+
+/** Open the import dialog for a pasted share code (`#tg-import=...`) or a whole share link. */
+export async function importShareCode(text: string): Promise<void> {
+  // Whole input first (a link adds an origin and the prefix to the payload), before any trim.
+  if (text.length > MAX_LINK_PAYLOAD + LINK_OVERHEAD) {
+    openImportError(new ShareError('too_large', 'link'), 'link');
+    return;
+  }
+  const encoded = payloadFromLink(text) ?? text.trim();
+  if (encoded === '') {
+    openImportError(new ShareError('empty'), 'link');
+    return;
+  }
+  try {
+    openImport(await decodePayload(encoded), 'link');
+  } catch (e) {
+    openImportError(e, 'link');
   }
 }
 

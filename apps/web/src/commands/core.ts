@@ -34,7 +34,7 @@ import {
 import { composeScreenshot, screenshotFilename } from '../chart/screenshot';
 import { leaves } from '../layout/grid';
 import { useLayoutGrid } from '../layout/store';
-import { downloadBlob } from '../persist/layouts';
+import { downloadBlob, type DownloadResult } from '../persist/layouts';
 import { getChart, useChartStore } from '../store/chart';
 import { normalizeSymbol, useAppStore } from '../store/app';
 import { useChartView } from '../store/chartView';
@@ -85,11 +85,7 @@ export async function saveScreenshot(copy: boolean, layout = false): Promise<voi
     toast(`${what} image copied to clipboard`, 'success');
     return;
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = screenshotFilename(first.getSymbol(), first.getInterval(), now);
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  await downloadBlob(blob, screenshotFilename(first.getSymbol(), first.getInterval(), now));
 }
 
 /**
@@ -110,16 +106,18 @@ export async function exportChartData(format: 'csv' | 'xlsx'): Promise<void> {
     const table = buildTable(input);
     const fmtTime = makeTimeFormatter(chart.timezone, isIntradayInterval(chart.getInterval()));
     const filename = dataFilename(chart.getSymbol(), chart.getInterval(), format, new Date());
+    let result: DownloadResult;
     if (format === 'csv') {
       // BOM: Excel reads UTF-8 CSV correctly only with it.
       const csv = '\uFEFF' + toCsv(table, fmtTime);
-      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
+      result = await downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
     } else {
       const { buildXlsx } = await import('../chart/xlsx');
       const bytes = buildXlsx(table, fmtTime, chart.getSymbol());
-      downloadBlob(new Blob([bytes], { type: XLSX_MIME }), filename);
+      result = await downloadBlob(new Blob([bytes], { type: XLSX_MIME }), filename);
     }
-    toast(`Exported ${table.n.toLocaleString()} bars to ${filename}`, 'success');
+    if (result === 'saved')
+      toast(`Exported ${table.n.toLocaleString()} bars to ${filename}`, 'success');
   } catch (err) {
     toast(`Chart data export failed: ${errorMessage(err)}`, 'error');
   }

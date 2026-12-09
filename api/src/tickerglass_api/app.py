@@ -326,7 +326,7 @@ def create_app(
     # The built web app (static_web.py), opt-in: outside auth (the page is public) and metrics,
     # and it never takes the API's own paths.
     if settings.web_dist_dir:
-        add_static_web(app, settings.web_dist_dir)
+        add_static_web(app, settings.web_dist_dir, desktop=settings.desktop_mode)
     # Desktop mode (desktop_guard.py): added last, so the true outermost layer: a request that
     # fails the Host/token check is refused before anything else (CORS, auth, metrics) sees it.
     if settings.desktop_mode:

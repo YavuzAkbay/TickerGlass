@@ -65,7 +65,7 @@ export function listTabMenu(
         onSelect: () => {
           const entry = store().lists[ref];
           if (!entry) return;
-          downloadBlob(
+          void downloadBlob(
             new Blob([formatTxt(entry.items)], { type: 'text/plain' }),
             txtFileName(entry.name),
           );

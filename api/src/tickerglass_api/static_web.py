@@ -33,6 +33,12 @@ SANDBOX_WORKER_CSP = (
 #: Same pattern as the nginx location.
 SANDBOX_WORKER_PATH = re.compile(r"^/assets/sandbox-worker-[^/]+\.js$")
 
+#: Desktop mode only, on HTML documents: nothing may frame the app (clickjacking the local
+#: IPC-capable window), and the app frames nothing (the web app embeds no iframes). Only framing
+#: is limited, so scripts, workers and connections are unaffected (the sandbox worker has its own
+#: stricter CSP above). Server deployments are unchanged: nginx owns their headers.
+DESKTOP_DOCUMENT_CSP = "frame-ancestors 'none'; frame-src 'none'"
+
 #: Path prefixes owned by the API: never answered with a file or `index.html`.
 #: `/docs`, `/redoc` and `/openapi.json` are FastAPI's defaults (app.py leaves them enabled); they
 #: stay reserved even if disabled, so they 404 instead of falling back to the shell.
@@ -73,7 +79,8 @@ def media_type(path: Path) -> str | None:
 
 
 class StaticWeb:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, desktop: bool = False) -> None:
+        self.desktop = desktop
         self.root = root.resolve()
         self.index = self.root / "index.html"
         if not self.index.is_file():
@@ -116,6 +123,8 @@ class StaticWeb:
         }
         if SANDBOX_WORKER_PATH.fullmatch("/" + rel):
             headers["Content-Security-Policy"] = SANDBOX_WORKER_CSP
+        elif self.desktop and file.suffix.lower() in (".html", ".htm"):
+            headers["Content-Security-Policy"] = DESKTOP_DOCUMENT_CSP
         return FileResponse(file, media_type=media_type(file), headers=headers)
 
     async def respond(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -158,6 +167,7 @@ class StaticWebMiddleware:
         await self.app(scope, receive, send)
 
 
-def add_static_web(app: FastAPI, dist_dir: str) -> None:
-    """Fails now (not on the first request) when the directory has no built app."""
-    app.add_middleware(StaticWebMiddleware, static=StaticWeb(Path(dist_dir)))
+def add_static_web(app: FastAPI, dist_dir: str, *, desktop: bool = False) -> None:
+    """Fails now (not on the first request) when the directory has no built app. `desktop` adds
+    the framing CSP to HTML documents."""
+    app.add_middleware(StaticWebMiddleware, static=StaticWeb(Path(dist_dir), desktop=desktop))

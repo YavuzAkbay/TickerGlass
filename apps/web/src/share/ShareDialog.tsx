@@ -7,6 +7,7 @@ import { toast } from '../ui/Toast';
 import { formatTradingViewTxt, txtFileName } from '../watchlist/model';
 import {
   buildShareLink,
+  canShareLink,
   fromShareItems,
   shareFileText,
   symbolCount,
@@ -32,6 +33,8 @@ export default function ShareDialog({
   const [failed, setFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const watchlist = payload.type === 'watchlist';
+  // No public origin (desktop): the "link" is the share code, which the import box also takes.
+  const asLink = canShareLink();
 
   useEffect(() => {
     let live = true;
@@ -98,14 +101,16 @@ export default function ShareDialog({
 
       {link?.tooLarge ? (
         <p className="share-warn" role="alert" data-testid="share-too-large">
-          {t('share.link.tooLarge', { kb: Math.ceil(link.length / 1024) })}
+          {t(asLink ? 'share.link.tooLarge' : 'share.code.tooLarge', {
+            kb: Math.ceil(link.length / 1024),
+          })}
         </p>
       ) : (
         <input
           ref={input}
           className="io-input share-link"
           readOnly
-          aria-label={t('share.link.label')}
+          aria-label={t(asLink ? 'share.link.label' : 'share.code.label')}
           data-testid="share-link"
           value={link?.link ?? (failed ? '' : t('share.link.building'))}
           onFocus={(e) => e.currentTarget.select()}
@@ -118,10 +123,12 @@ export default function ShareDialog({
           className="io-btn io-btn-primary"
           data-testid="share-copy-link"
           disabled={!link || link.tooLarge}
-          onClick={() => link && copy(link.link, t('share.link.copied'))}
+          onClick={() =>
+            link && copy(link.link, t(asLink ? 'share.link.copied' : 'share.code.copied'))
+          }
         >
           <Link size={14} aria-hidden="true" />
-          {t('share.link.copy')}
+          {t(asLink ? 'share.link.copy' : 'share.code.copy')}
         </button>
         {watchlist ? (
           <button
@@ -143,7 +150,10 @@ export default function ShareDialog({
             className="io-btn"
             data-testid="share-download-tv"
             onClick={() =>
-              downloadBlob(new Blob([tv.text], { type: 'text/plain' }), txtFileName(payload.name))
+              void downloadBlob(
+                new Blob([tv.text], { type: 'text/plain' }),
+                txtFileName(payload.name),
+              )
             }
           >
             <Download size={14} aria-hidden="true" />
@@ -155,7 +165,7 @@ export default function ShareDialog({
           className="io-btn"
           data-testid="share-download-json"
           onClick={() =>
-            downloadBlob(
+            void downloadBlob(
               new Blob([shareFileText(payload)], { type: 'application/json' }),
               `${safeFileName(payload.name)}.json`,
             )
@@ -177,7 +187,7 @@ export default function ShareDialog({
         </p>
       ) : null}
       <p className="share-note">
-        {t('share.link.note')}
+        {t(asLink ? 'share.link.note' : 'share.code.note')}
         {watchlist ? '' : ` ${t('share.screen.note')}`}
       </p>
     </Modal>

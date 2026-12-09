@@ -136,7 +136,7 @@ export function WatchlistsPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const exportCsv = useCallback(() => {
+  const exportCsv = useCallback(async () => {
     const ordered = exportOrder(displayOrderRef.current, filteredSymbols);
     if (!ordered.length) {
       toast(t('wlp.exportEmpty'), 'info');
@@ -154,8 +154,12 @@ export function WatchlistsPage() {
       useWatchlistPagePrefs.getState().columns,
       peekSnapshots(ordered),
     );
-    downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), csvFilename(name));
-    toast(t('wlp.exportDone').replace('{n}', String(ordered.length)), 'success');
+    const result = await downloadBlob(
+      new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }),
+      csvFilename(name),
+    );
+    if (result === 'saved')
+      toast(t('wlp.exportDone').replace('{n}', String(ordered.length)), 'success');
   }, [filteredSymbols, active, isFlag, lists, t]);
 
   if (!active) return <NoLists onPick={(id) => useWatchlistPrefs.getState().setActive(id)} />;
@@ -167,7 +171,7 @@ export function WatchlistsPage() {
       <PageHeader
         onBack={() => useUiStore.getState().closeScreen()}
         active={active}
-        onExportCsv={exportCsv}
+        onExportCsv={() => void exportCsv()}
         detailOpen={detailOpen}
         onToggleDetail={() => setDetailOpen(!detailOpen)}
         view={view}

@@ -7,8 +7,15 @@ import { useUiStore } from '../store/ui';
 import { confirmDialog, promptName } from '../ui/Prompt';
 import { useQuoteStore } from '../quotes/store';
 import { peekSnapshots } from '../screener/server/snapshot';
-import { importShareFile, pickShareFile, shareWatchlist } from '../share/open';
+import {
+  IMPORT_CODE_MAX_LENGTH,
+  importShareCode,
+  importShareFile,
+  pickShareFile,
+  shareWatchlist,
+} from '../share/open';
 import { toast } from '../ui/Toast';
+import { downloadBlob } from '../persist/layouts';
 import { removeWithUndo } from './actions';
 import { isSnapshotColumn } from './columns/registry';
 import { DEFAULT_LIST_NAME, useWatchlistStore, validSymbol } from './store';
@@ -95,14 +102,7 @@ function addSymbol(arg: unknown): void {
 }
 
 function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void downloadBlob(new Blob([text], { type: 'text/plain' }), name);
 }
 
 export async function importFile(file: File): Promise<void> {
@@ -376,6 +376,20 @@ export function registerWatchlistCommands(): () => void {
       title: 'Import shared watchlist or screen (.json)…',
       category,
       run: pickShareFile,
+    },
+    {
+      id: 'watchlist.importCode',
+      title: 'Import shared watchlist or screen (share code)…',
+      category,
+      run: async () => {
+        const code = await promptName({
+          title: 'Import share code',
+          label: 'Paste the share code or link',
+          okLabel: 'Preview',
+          maxLength: IMPORT_CODE_MAX_LENGTH,
+        });
+        if (code) await importShareCode(code);
+      },
     },
     {
       id: 'watchlist.flag',

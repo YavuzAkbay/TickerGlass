@@ -6,6 +6,10 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
+
+use tauri::ipc::CapabilityBuilder;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -60,6 +64,51 @@ pub fn nav_decision(url: &Url, port: u16) -> Nav {
     }
 }
 
+/// Defines `window.__TICKERGLASS_DESKTOP__` (frozen, no secrets) so the web app can tell it runs
+/// in the desktop shell without needing IPC.
+pub fn desktop_marker_script() -> String {
+    let info = serde_json::json!({
+        "version": crate::runtime::APP_VERSION,
+        "platform": std::env::consts::OS,
+        "mode": "local",
+    });
+    format!(
+        "Object.defineProperty(window,'__TICKERGLASS_DESKTOP__',{{value:Object.freeze({info}),enumerable:true}});"
+    )
+}
+
+/// The IPC capability of the main window: pinned to the exact origin the API is served on
+/// (`http://127.0.0.1:<port>`, no wildcard port, no `localhost`). Native notifications and the
+/// save-file command only: no fs, shell, dialog, sidecar control.
+pub fn main_capability(port: u16) -> CapabilityBuilder {
+    CapabilityBuilder::new(format!("main-{port}"))
+        .local(false)
+        .remote(format!("http://127.0.0.1:{port}"))
+        .window(MAIN)
+        .permission("notification:allow-is-permission-granted")
+        .permission("notification:allow-request-permission")
+        .permission("notification:allow-notify")
+        .permission("allow-save-file")
+}
+
+/// Grants the main window IPC for `port`, once per port (capabilities cannot be removed at
+/// runtime, so a restart on another port adds a new one). The old port keeps a grant that
+/// nothing can use: the window only ever navigates to the current port (`nav_decision`) and is
+/// closed and reopened when the service restarts.
+fn grant_main_capability(app: &AppHandle, port: u16) -> tauri::Result<()> {
+    static GRANTED: OnceLock<Mutex<HashSet<u16>>> = OnceLock::new();
+    let mut granted = GRANTED
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if granted.contains(&port) {
+        return Ok(());
+    }
+    app.add_capability(main_capability(port))?;
+    granted.insert(port);
+    Ok(())
+}
+
 /// Opens the main window on the app; the splash closes once the page has loaded (or after a
 /// timeout, so a stuck page load never leaves the user without a window).
 pub fn open_main(app: &AppHandle, url: Url) -> tauri::Result<()> {
@@ -69,7 +118,10 @@ pub fn open_main(app: &AppHandle, url: Url) -> tauri::Result<()> {
     }
     let handle = app.clone();
     let port = url.port_or_known_default().unwrap_or(0);
+    grant_main_capability(app, port)?;
+    log::info!("main window capability registered for http://127.0.0.1:{port}");
     WebviewWindowBuilder::new(app, MAIN, WebviewUrl::External(url))
+        .initialization_script(desktop_marker_script())
         .on_navigation(move |target| match nav_decision(target, port) {
             Nav::Allow => true,
             Nav::External => {
@@ -209,6 +261,52 @@ mod tests {
         assert_eq!(nav("http://127.0.0.1/"), Nav::External, "port 80");
         assert_eq!(nav("https://example.com/a"), Nav::External);
         assert_eq!(nav("mailto:someone@example.com"), Nav::External);
+    }
+
+    #[test]
+    fn capability_is_pinned_to_the_exact_origin() {
+        use tauri::ipc::RuntimeCapability;
+        use tauri::utils::acl::capability::CapabilityFile;
+        let CapabilityFile::Capability(c) = main_capability(47821).build() else {
+            panic!("a single capability");
+        };
+        assert_eq!(c.identifier, "main-47821");
+        assert_eq!(c.windows, vec!["main".to_string()]);
+        assert!(!c.local);
+        assert_eq!(
+            c.remote.expect("remote").urls,
+            vec!["http://127.0.0.1:47821".to_string()]
+        );
+        let perms: Vec<String> = c
+            .permissions
+            .iter()
+            .map(|p| p.identifier().get().to_string())
+            .collect();
+        assert_eq!(
+            perms,
+            [
+                "notification:allow-is-permission-granted",
+                "notification:allow-request-permission",
+                "notification:allow-notify",
+                "allow-save-file"
+            ]
+        );
+        let other = main_capability(47822).build();
+        let CapabilityFile::Capability(o) = other else {
+            panic!()
+        };
+        assert_ne!(o.identifier, "main-47821");
+        assert_eq!(o.remote.unwrap().urls, vec!["http://127.0.0.1:47822"]);
+    }
+
+    #[test]
+    fn marker_script_is_frozen_json_without_secrets() {
+        let s = desktop_marker_script();
+        assert!(s.contains("__TICKERGLASS_DESKTOP__"));
+        assert!(s.contains("Object.freeze({"));
+        assert!(s.contains("\"mode\":\"local\""));
+        assert!(s.contains(&format!("\"version\":\"{}\"", crate::runtime::APP_VERSION)));
+        assert!(!s.to_lowercase().contains("token"));
     }
 
     #[test]
