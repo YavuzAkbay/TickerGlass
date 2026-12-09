@@ -50,11 +50,11 @@ Settings > Desktop. Switching never deletes local data.
 
 ## Where things are
 
-| What                                              | Where                                                                                    |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Database, settings, automatic backups             | `~/Library/Application Support/app.tickerglass.desktop/`                                 |
-| Logs (`tickerglass.log`, `api.log`, `alerts.log`) | `~/Library/Logs/app.tickerglass.desktop/` (Help > Show Logs)                             |
-| Web view caches                                   | `~/Library/WebKit/app.tickerglass.desktop/`, `~/Library/Caches/app.tickerglass.desktop/` |
+| What                                              | Where                                                                                          |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Database, settings, automatic backups             | `~/Library/Application Support/com.yavuzakbay.tickerglass/`                                    |
+| Logs (`tickerglass.log`, `api.log`, `alerts.log`) | `~/Library/Logs/com.yavuzakbay.tickerglass/` (Help > Show Logs)                                |
+| Web view caches                                   | `~/Library/WebKit/com.yavuzakbay.tickerglass/`, `~/Library/Caches/com.yavuzakbay.tickerglass/` |
 
 Before an update changes the database, the app copies it to `backups/pre-update-<from>-to-<to>-...db`
 (the most recent few are kept). Settings > Server > Download backup saves a copy wherever you like.

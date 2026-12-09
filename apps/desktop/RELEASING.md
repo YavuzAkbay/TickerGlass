@@ -65,12 +65,10 @@ v* tag ──> release.yml          container images (never creates a GitHub Rel
 
 Do these in order.
 
-1. **Decide the bundle ID.** The placeholder is `app.tickerglass.desktop`. It is permanent once
-   people install the app (data folder, logs, updater continuity, login item). It lives in ONE place:
-   `identifier` in `src-tauri/tauri.conf.json`. Change that one line, then update the documentation
-   text that spells the paths out (`grep -rn app.tickerglass.desktop apps/desktop/README.md docs/`).
-   The cask (`render-cask.mjs`), the smoke test (reads Info.plist) and the Rust code (Tauri paths)
-   follow automatically. Do this BEFORE the first public release.
+1. **Bundle ID (decided).** `com.yavuzakbay.tickerglass`. It is permanent once people install the
+   app (data folder, logs, updater continuity, login item). It lives in ONE place: `identifier` in
+   `src-tauri/tauri.conf.json`. The cask (`render-cask.mjs`), the smoke test (reads Info.plist) and
+   the Rust code (Tauri paths) follow automatically. Nothing to do here.
 2. **Developer ID Application certificate.** Apple Developer account > Certificates > "Developer ID
    Application". Install it in Keychain Access, export it with its private key as a `.p12`
    (choose a password), then `base64 -i cert.p12 | pbcopy`.

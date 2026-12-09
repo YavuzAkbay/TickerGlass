@@ -33,8 +33,8 @@ Signing, notarization, the updater key, the Homebrew cask and the CI workflow
 
 ## Design notes
 
-- **Bundle id** `app.tickerglass.desktop` lives only in `src-tauri/tauri.conf.json` (placeholder
-  until locked before the first release; changing it is that one line, see `RELEASING.md`). Product
+- **Bundle id** `com.yavuzakbay.tickerglass` lives only in `src-tauri/tauri.conf.json` (final, permanent
+  once people install the app; see `RELEASING.md`). Product
   name `TickerGlass`. The version comes from `src-tauri/Cargo.toml` and must equal the root
   `VERSION`: `node scripts/sync-desktop-version.mjs` writes it (and `--check` fails on drift; CI runs it).
 - **Layout** inside the app's resources: `api/tgapi/tgapi` (PyInstaller onedir), `alerts/node` +
@@ -68,7 +68,7 @@ Signing, notarization, the updater key, the Homebrew cask and the CI workflow
   `PRAGMA quick_check`. One copy per from/to pair (a retry keeps the first); pruning keeps the
   oldest plus the newest of a from-version (3 in all, 10 overall). If the copy cannot be made the
   API is not started and the splash says so.
-- **Logs**: `~/Library/Logs/app.tickerglass.desktop/` (`tickerglass.log`, `api.log`, `alerts.log`;
+- **Logs**: `~/Library/Logs/com.yavuzakbay.tickerglass/` (`tickerglass.log`, `api.log`, `alerts.log`;
   size-capped with one rotated generation). The splash's "Show logs" button opens that folder.
 - **Updates** (`updater.rs`): disabled while `plugins.updater.pubkey` is empty. Enabled: the app
   menu's "Check for Updates..." (native dialogs, both modes) and the commands `check_update` /
