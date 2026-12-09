@@ -29,7 +29,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "ok: $*"; }
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/tg-artifacts.XXXXXX")"
+# Canonical (symlink-free) path: Tauri refuses to locate its resources when the app is started
+# through a symlink (/tmp, /var/folders are links on macOS).
+WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/tg-artifacts.XXXXXX")" && pwd -P)"
 MOUNT="$WORK/mount"
 mkdir -p "$MOUNT" "$WORK/from-dmg" "$WORK/from-updater"
 ATTACHED=0

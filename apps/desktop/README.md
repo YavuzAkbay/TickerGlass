@@ -24,7 +24,10 @@ resources folder (same layout); release builds ignore it.
 
 `pnpm --filter @tickerglass/desktop build:release` (sidecars, sign them, `tauri build`) and
 `scripts/smoke-app.sh <app>` for a built app; `APPLE_SIGNING_IDENTITY=-` signs ad-hoc for local
-tests. Signing, notarization, the updater key, the Homebrew cask and the CI workflow
+tests. Run the app from a path without symlinks (not `/tmp` or `$TMPDIR` directly; use `pwd -P`):
+Tauri refuses a symlinked start path and the app then shows "can't run from this location". We
+deliberately do not enable tauri's `process-relaunch-dangerous-allow-symlink-macos` feature.
+Signing, notarization, the updater key, the Homebrew cask and the CI workflow
 (`.github/workflows/desktop-release.yml`, dormant until `DESKTOP_RELEASE=true`) are in
 [RELEASING.md](RELEASING.md). User documentation: [docs/desktop.md](../../docs/desktop.md).
 

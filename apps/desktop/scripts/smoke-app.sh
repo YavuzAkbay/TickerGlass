@@ -59,7 +59,10 @@ if [ "$NOTARIZED" = 1 ]; then
 fi
 
 # --- launch in a sandboxed HOME -------------------------------------------------------------
-TMP_HOME="$(mktemp -d /tmp/tg-smoke.XXXXXX)"
+TMP_HOME="$(cd "$(mktemp -d /tmp/tg-smoke.XXXXXX)" && pwd -P)"
+# Tauri cannot locate its resources when the app is started through a symlink (/tmp is one).
+APP_REAL="$(cd "$(dirname "$APP")" && pwd -P)/$(basename "$APP")"
+[ "$APP_REAL" = "$APP" ] || fail "run the app from a path without symlinks: $APP_REAL"
 APP_PID=""
 cleanup() {
   if [ -n "$APP_PID" ] && kill -0 "$APP_PID" 2>/dev/null; then

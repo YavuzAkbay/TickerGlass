@@ -70,6 +70,10 @@ database**; download a backup first if you want to keep it).
 
 - The window stays on the start screen: **Show logs** on that screen opens the logs folder;
   `api.log` has the reason. **Try again** restarts the services.
+- "TickerGlass can't run from this location": the app was started from a folder reached through a
+  link or alias (for example a symlinked `/tmp`). Move `TickerGlass.app` into the Applications
+  folder and open it from there. (Tauri refuses such paths on purpose: a link could make the
+  updater or relaunch run a different program.)
 - Port 47821 is used by another program: the app picks a free port for that launch, which means the
   browser storage of the window (settings kept outside the database) starts empty that time.
 - Only one TickerGlass can run at a time (one database); a second launch just shows the first.

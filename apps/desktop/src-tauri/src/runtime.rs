@@ -712,8 +712,18 @@ fn resolve_resources(app: &AppHandle) -> Result<Resources, String> {
             candidates.push(PathBuf::from(dir));
         }
     }
-    if let Ok(dir) = app.path().resource_dir() {
-        candidates.push(dir);
+    let mut resource_dir_err: Option<String> = None;
+    match app.path().resource_dir() {
+        Ok(dir) => candidates.push(dir),
+        Err(e) => {
+            // Tauri refuses a start path that goes through a symlink (macOS) and then cannot
+            // locate the resources; say so instead of blaming a broken build.
+            log::error!(
+                "resource_dir() failed: {e}; current_exe = {:?}",
+                std::env::current_exe()
+            );
+            resource_dir_err = Some(e.to_string());
+        }
     }
     if cfg!(debug_assertions) {
         candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
@@ -743,5 +753,32 @@ fn resolve_resources(app: &AppHandle) -> Result<Resources, String> {
             return Ok(res);
         }
     }
-    Err("The app is incomplete: the bundled background service is missing. Run `pnpm --filter @tickerglass/desktop sidecars`.".into())
+    Err(missing_service_message(resource_dir_err.is_some()))
+}
+
+/// The splash error when no bundled service was found. A failed `resource_dir()` means the app
+/// was started from a path Tauri does not trust (typically one reached through a symlink or
+/// alias), not that the build is incomplete.
+fn missing_service_message(resource_dir_failed: bool) -> String {
+    if resource_dir_failed {
+        "TickerGlass can't run from this location. Move TickerGlass.app into the Applications folder and open it from there (it can't be started from a folder reached through a link or alias).".into()
+    } else {
+        "The app is incomplete: the bundled background service is missing. Run `pnpm --filter @tickerglass/desktop sidecars`.".into()
+    }
+}
+
+#[cfg(test)]
+mod location_tests {
+    use super::missing_service_message;
+
+    #[test]
+    fn resource_dir_failure_points_at_the_location() {
+        let m = missing_service_message(true);
+        assert!(m.contains("Applications folder") && m.contains("link or alias"));
+    }
+
+    #[test]
+    fn otherwise_reports_an_incomplete_app() {
+        assert!(missing_service_message(false).contains("incomplete"));
+    }
 }
