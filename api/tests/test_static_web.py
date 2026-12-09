@@ -139,7 +139,6 @@ def test_sandbox_worker_csp(web: TestClient) -> None:
         "/assets/sandbox-worker-dary3r5.js",
         "/assets/%2e%2e/index.html",
         "/%2e/index.html",
-        "/INDEX.HTML",
     ],
 )
 def test_non_canonical_paths_get_no_file(web: TestClient, path: str) -> None:
@@ -226,3 +225,14 @@ def test_unset_changes_nothing(make_web: Callable[..., TestClient]) -> None:
     assert client.get("/chart/AAPL").status_code == 404
     assert client.get("/api/health").status_code == 200
     assert make_web(web_dist_dir="  ").get("/").status_code == 404
+
+
+def test_miscased_index_is_never_served_as_a_distinct_file(web: TestClient) -> None:
+    """`/INDEX.HTML` is a 404 on a case-insensitive filesystem (macOS, Windows: it resolves to
+    the real file, which is refused as non-canonical). On a case-sensitive one (Linux) no such
+    file exists, so it is an unknown SPA route and gets the shell with the shell's own policy."""
+    res = web.get("/INDEX.HTML")
+    assert res.status_code in (200, 404)
+    if res.status_code == 200:
+        assert res.text == INDEX
+        assert res.headers["cache-control"] == "no-cache"

@@ -8,7 +8,7 @@ nothing until the repository variable `DESKTOP_RELEASE` is `true`.
 
 ```
 v* tag ──> release.yml          container images (never creates a GitHub Release)
-       └─> desktop-release.yml  (macos-14, environment `release`, only if vars.DESKTOP_RELEASE == 'true')
+       └─> desktop-release.yml  (macos-latest, environment `release`, only if vars.DESKTOP_RELEASE == 'true')
              1 checks: final version vX.Y.Z (no -suffix), tag exists, tag == VERSION, desktop
                        version in sync, updater key present, NO published release for the tag yet
              2 build-sidecars.mjs   web + frozen API + Node alerts  -> src-tauri/resources/

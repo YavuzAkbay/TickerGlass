@@ -77,7 +77,7 @@ jobs:
     # packaged smoke test); empty resource folders are enough for the Tauri build script.
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    runs-on: macos-14
+    runs-on: macos-latest
     defaults:
       run:
         working-directory: apps/desktop/src-tauri

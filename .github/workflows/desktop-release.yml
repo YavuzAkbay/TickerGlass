@@ -35,7 +35,7 @@ concurrency:
 jobs:
   build:
     if: vars.DESKTOP_RELEASE == 'true'
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 90
     # The secrets are environment secrets; the environment's required reviewers gate the job.
     environment: release
