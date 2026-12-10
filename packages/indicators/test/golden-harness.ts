@@ -193,15 +193,16 @@ export interface GoldenCompareOptions {
 /**
  * Asserts that `def`'s full computation on case `name` matches the reference
  * (every value output and palette covered, values within 1e-8 relative,
- * palette indices exact) and that live ticks give identical arrays.
+ * palette indices exact) and that live ticks give identical arrays. `csv`
+ * replaces the case file, e.g. with reference columns computed elsewhere.
  */
 export function expectGolden(
   name: string,
   def: AnyIndicatorDefinition,
   registry?: IndicatorRegistry,
   opts: GoldenCompareOptions = {},
+  csv: GoldenCsv = parseCsv(`${name}.csv`),
 ): void {
-  const csv = parseCsv(`${name}.csv`);
   const { cols } = csv;
   const full = runGolden(def, csv, false, registry);
 
