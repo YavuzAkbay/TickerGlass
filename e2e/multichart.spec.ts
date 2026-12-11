@@ -405,9 +405,10 @@ test('panning follows on the other chart only with time sync', async ({ page }) 
   const a0 = (await visibleRange(page, 0))!;
   await pan(-80);
   await expect.poll(async () => (await visibleRange(page, 0))!.to).not.toBe(a0.to);
+  // Both are read on every try: the first chart may still be coasting after the drag.
   await expect
-    .poll(async () => (await visibleRange(page, 1))!.to)
-    .toBe((await visibleRange(page, 0))!.to);
+    .poll(async () => (await visibleRange(page, 1))!.to - (await visibleRange(page, 0))!.to)
+    .toBe(0);
 });
 
 test('a range preset applies to every chart only with date-range sync', async ({ page }) => {
