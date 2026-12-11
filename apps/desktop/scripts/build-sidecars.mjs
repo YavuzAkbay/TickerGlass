@@ -11,10 +11,13 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   cpSync,
+  closeSync,
   createReadStream,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -154,6 +157,59 @@ function step(name, inputs, outputs, build, extra = '') {
 }
 
 /** Replaces `dest` with `src` atomically enough: build next to it, then swap. */
+/**
+ * Linux only: make every shared library in the frozen API resolvable on its own (by `ldd`).
+ * PyInstaller flattens bundled libraries such as numpy's `libscipy_openblas64_*.so` into
+ * `_internal/` and the frozen app finds them through the bootloader's LD_LIBRARY_PATH, but the
+ * extension modules keep their wheel RUNPATH (`$ORIGIN/../../numpy.libs`, which does not exist).
+ * The AppImage bundler (linuxdeploy) resolves the dependencies of every ELF file in the AppDir
+ * and aborts on one it cannot find, so add `$ORIGIN/<path to _internal>` where needed.
+ */
+function fixLinuxRunpaths(appDir) {
+  const internal = join(appDir, '_internal');
+  const unresolved = (file) => {
+    const r = spawnSync('ldd', [file], { encoding: 'utf8' });
+    return (r.stdout || '')
+      .split('\n')
+      .filter((l) => l.includes('=> not found'))
+      .map((l) => l.trim().split(/\s+/)[0]);
+  };
+  const isElf = (file) => {
+    const fd = openSync(file, 'r');
+    const head = Buffer.alloc(4);
+    try {
+      readSync(fd, head, 0, 4, 0);
+    } finally {
+      closeSync(fd);
+    }
+    return head.equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+  };
+  const missing = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else if (entry.isFile() && isElf(p)) {
+        const libs = unresolved(p);
+        if (libs.length === 0) continue;
+        if (libs.every((lib) => existsSync(join(internal, lib)))) {
+          const rel = relative(dirname(p), internal);
+          run('patchelf', ['--add-rpath', rel ? `$ORIGIN/${rel}` : '$ORIGIN', p]);
+        }
+        const still = unresolved(p);
+        if (still.length) missing.push(`${relative(appDir, p)}: ${still.join(', ')}`);
+      }
+    }
+  };
+  walk(appDir);
+  if (missing.length) {
+    console.error(
+      `build-sidecars: unresolved libraries in the frozen API:\n  ${missing.join('\n  ')}`,
+    );
+    process.exit(1);
+  }
+}
+
 function install(src, dest) {
   const tmp = `${dest}.new`;
   rmSync(tmp, { recursive: true, force: true });
@@ -218,9 +274,10 @@ step(
         },
       },
     );
+    if (process.platform === 'linux') fixLinuxRunpaths(join(dist, 'tgapi'));
     install(join(dist, 'tgapi'), join(RES, 'api', 'tgapi'));
   },
-  `${PYINSTALLER}\n${PYINSTALLER_HOOKS}\n${VERSION}\nmanaged-python`,
+  `${PYINSTALLER}\n${PYINSTALLER_HOOKS}\n${VERSION}\nmanaged-python${process.platform === 'linux' ? '\nlinux-runpath' : ''}`,
 );
 
 // --- alerts --------------------------------------------------------------------------------
