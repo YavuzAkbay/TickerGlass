@@ -9,12 +9,14 @@
 No subscription, no ads, no telemetry. Your watchlists, drawings, alerts and trades stay in your own database.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7b8cff)](LICENSE)
-[![macOS app](https://img.shields.io/badge/macOS-app%20%7C%20Homebrew-000000?logo=apple&logoColor=white)](#macos-app)
+[![Latest release](https://img.shields.io/github/v/release/YavuzAkbay/TickerGlass?color=34c38f&label=release)](https://github.com/YavuzAkbay/TickerGlass/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)](#macos)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)](#windows)
+[![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?logo=linux&logoColor=black)](#linux)
 [![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](#docker)
-[![Self-hosted](https://img.shields.io/badge/self--hosted-yes-34c38f)](docs/self-hosting.md)
 [![PWA](https://img.shields.io/badge/PWA-installable-5a0fc8)](#install-as-an-app)
 
-[Download for Mac](#macos-app) · [Quick start](#quick-start) · [Features](#features) · [Screenshots](#a-closer-look) · [Self-hosting guide](docs/self-hosting.md) · [Docs](#documentation)
+**[Download](#quick-start)** · [Features](#features) · [Screenshots](#a-closer-look) · [Self-hosting guide](docs/self-hosting.md) · [Docs](#documentation)
 
 <br>
 
@@ -39,7 +41,8 @@ TickerGlass gives you those features as free, open-source software that you run 
 - 🔌 **Bring your own data.** Yahoo Finance works without an API key. You can also switch to
   Twelve Data, Alpaca, Tiingo, Massive (Polygon.io), Stooq or public crypto exchange data, or to a
   fully offline demo feed.
-- 🖥️ **A native Mac app.** Install it with Homebrew or a DMG, no Docker needed.
+- 🖥️ **A native desktop app for macOS, Windows and Linux.** Download, open, click **Start**. No
+  Docker, no server, no terminal. Alerts keep running from the menu bar or system tray.
 - 🐳 **One command to self-host.** Docker Compose on Linux, macOS or Windows, with ready-made
   templates for Unraid, TrueNAS, CasaOS, Umbrel and Kubernetes (Helm).
 
@@ -79,7 +82,7 @@ TickerGlass gives you those features as free, open-source software that you run 
 - [Multi-chart layouts](docs/multi-chart.md) with up to 16 charts, and synced symbol, interval, crosshair and time
 - [Market replay](docs/replay.md), bar by bar or tick by tick, with paper trading
 - [Your own indicators in JavaScript](docs/user-scripts.md), run in a sandbox
-- Templates, saved layouts, a command palette (<kbd>⌘K</kbd>) and keyboard shortcuts
+- Templates, saved layouts, a command palette (<kbd>⌘K</kbd> / <kbd>Ctrl</kbd>+<kbd>K</kbd>) and keyboard shortcuts
 
 </td>
 <td width="50%" valign="top">
@@ -95,6 +98,13 @@ TickerGlass gives you those features as free, open-source software that you run 
 - [Ask AI about the chart](#ask-ai-about-your-charts): technical and fundamental analysis by a local model (Ollama) or a cloud model; finds levels and divergences, draws Fibonacci and more on the chart
 - Broker CSV import for IBKR, Schwab, DEGIRO, Trading 212 and generic files
 - [Bring your own bars](docs/local-data.md): import OHLCV from CSV for symbols no provider covers, and chart, backtest and set alerts on them as `LOCAL:` symbols
+
+**🖥️ Desktop app**
+
+- Native app for macOS (Apple Silicon), Windows 10/11 and Linux, with the whole stack bundled
+- Menu-bar or tray icon and native notifications, so alerts fire with the window closed
+- Updates itself, and backs up your database before every update
+- Runs everything on your own computer, or acts as a window onto your own server
 
 **🏠 Self-hosting**
 
@@ -136,10 +146,35 @@ TickerGlass gives you those features as free, open-source software that you run 
 
 ## Quick start
 
-Use the desktop app on [macOS](#macos-app), [Windows or Linux](#windows-and-linux-app), or
-[Docker](#docker) to run TickerGlass on a server or NAS.
+Pick the way you want to run it:
 
-### macOS app
+| Platform                        | Get it                                                                                            | Notes                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 🍎 **macOS** 12+, Apple Silicon | `brew install --cask yavuzakbay/tap/tickerglass` or the `.dmg`                                    | Signed and notarized by Apple                    |
+| 🪟 **Windows** 10/11, x64       | `TickerGlass_<version>_x64-setup.exe`                                                             | Not code-signed yet, [see below](#windows)       |
+| 🐧 **Linux** x64                | `TickerGlass_<version>_amd64.AppImage`                                                            | glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 36) |
+| 🐳 **Server / NAS**             | [Docker Compose](#docker), [Unraid, TrueNAS, CasaOS, Umbrel, Helm](#app-stores-and-nas-platforms) | amd64 and arm64, runs on a Raspberry Pi          |
+
+All desktop downloads are on the [latest release](https://github.com/YavuzAkbay/TickerGlass/releases/latest) page.
+
+### Desktop app
+
+The desktop app runs the whole stack (API, alerts service and web app) on your computer, with your
+data in a local database. Open it and click **Start**; that's all the setup there is. If you
+already host TickerGlass, choose **Connect to my server** instead and the app becomes a window onto
+it.
+
+On every platform the app:
+
+- updates itself, and copies your database to a backup before each update;
+- keeps a menu-bar (macOS) or tray (Windows, Linux) icon, so alerts keep firing with the window closed;
+- shows alerts as native notifications;
+- never listens on your network: the local server binds to `127.0.0.1` only.
+
+It is about 100 MB to download and 250 MB installed, because it bundles its own Python and Node.js
+runtimes. Data locations, shortcuts, uninstalling and troubleshooting: [Desktop app guide](docs/desktop.md).
+
+#### macOS
 
 Install with [Homebrew](https://brew.sh):
 
@@ -147,30 +182,63 @@ Install with [Homebrew](https://brew.sh):
 brew install --cask yavuzakbay/tap/tickerglass
 ```
 
-Or download the DMG from the [latest release](https://github.com/YavuzAkbay/TickerGlass/releases/latest),
-open it and drag TickerGlass to Applications.
+Or download `TickerGlass_<version>_aarch64.dmg`, open it and drag TickerGlass to Applications.
+Requires macOS 12 (Monterey) or newer on **Apple Silicon** (M1 or later); there is no Intel build.
 
-Then open TickerGlass and click **Start**. Everything runs on your Mac, with your data in a local
-database. The app can also connect to a server you already host.
+#### Windows
 
-- Requires macOS 12 or newer on **Apple Silicon** (M1 or later). There is no Intel build.
-- Signed and notarized by Apple, and updates itself.
-- Menu-bar icon and native notifications, so alerts keep running with the window closed.
+Download `TickerGlass_<version>_x64-setup.exe` and run it. It installs for your user only, into
+`%LOCALAPPDATA%\TickerGlass`, so no administrator rights are needed. On Windows 10 without the
+WebView2 runtime, setup downloads it for you.
 
-Details, data locations and uninstalling: [Desktop app](docs/desktop.md).
+> [!NOTE]
+> **"Windows protected your PC."** The first time you run the installer, Microsoft Defender
+> SmartScreen will probably show this warning. Click **More info**, then **Run anyway**.
+>
+> The warning does not mean a virus was found. It means the installer has no paid code-signing
+> certificate yet, so Windows can't tie it to a verified publisher and hasn't seen it downloaded
+> often enough to trust it. Download it only from the official
+> [release page](https://github.com/YavuzAkbay/TickerGlass/releases/latest), and if in doubt, read
+> the source and [build it yourself](apps/desktop/RELEASING.md). The app's own updates are
+> cryptographically signed and verified before they are installed.
 
-### Windows and Linux app
+<details>
+<summary>Why does Windows warn about unsigned apps?</summary>
 
-Download from the [latest release](https://github.com/YavuzAkbay/TickerGlass/releases/latest):
+<br>
 
-- **Windows 10/11 (x64):** `TickerGlass_<version>_x64-setup.exe`. It installs for your user, no
-  administrator rights needed. The installer is not code-signed yet: if SmartScreen warns, choose
-  **More info**, then **Run anyway**.
-- **Linux (x64):** `TickerGlass_<version>_amd64.AppImage`. Make it executable (`chmod +x`) and run
-  it.
+Windows checks two things before it runs a downloaded program:
 
-Same app as on the Mac: everything runs on your computer, it updates itself, and a tray icon keeps
-alerts running with the window closed. Details: [Desktop app](docs/desktop.md).
+1. **A code-signing signature (Authenticode).** Publishers buy a certificate from a certificate
+   authority, which verifies who they are, and sign their files with it. Windows then shows the
+   publisher's name and knows the file hasn't been changed since it was signed. Unsigned files
+   show "Unknown publisher".
+2. **Reputation (SmartScreen).** Microsoft tracks how often a file or a signing certificate is
+   downloaded and whether it has caused problems. New or rarely seen files, especially unsigned
+   ones, get the "Windows protected your PC" screen until they build up enough reputation.
+
+Code-signing certificates cost a few hundred dollars a year, and since 2023 they must be stored on
+a hardware token or in a cloud signing service. For a free, volunteer-built project that is a real
+cost, so the Windows build is unsigned for now. The release pipeline already supports signing, and
+it will be switched on once a certificate is in place.
+
+Some antivirus tools also flag the bundled `tgapi.exe` (a frozen Python program), a common false
+positive for this kind of file. See [troubleshooting](docs/desktop.md#troubleshooting).
+
+</details>
+
+#### Linux
+
+Download `TickerGlass_<version>_amd64.AppImage`, make it executable and run it:
+
+```sh
+chmod +x TickerGlass_*_amd64.AppImage
+./TickerGlass_*_amd64.AppImage
+```
+
+Keep the AppImage where you put it, since start-at-login and the updater use that file. The tray
+icon needs an AppIndicator host: KDE, Xfce, Cinnamon and most desktops have one; on GNOME, install
+the "AppIndicator and KStatusNotifierItem Support" extension.
 
 ### Docker
 
@@ -229,8 +297,7 @@ docker compose --profile postgres up -d --build
 
 ## Install as an app
 
-**macOS, Windows, Linux.** Use the native desktop app ([macOS](#macos-app),
-[Windows and Linux](#windows-and-linux-app)).
+**macOS, Windows, Linux.** Use the native [desktop app](#desktop-app).
 
 **Browser (PWA).** The web app is a PWA. In Chrome or Edge on the desktop, and in Android browsers, use the install icon in the address bar ("Install TickerGlass" or "Add to home screen"). On iOS, use Share → Add to Home Screen. The installed app opens without the browser UI, and the charts you have open keep working while the server is briefly unreachable.
 
@@ -446,6 +513,7 @@ The web development server runs on port 5173 and proxies API and WebSocket reque
 | Path                  | Contents                                               |
 | --------------------- | ------------------------------------------------------ |
 | `apps/web`            | React application and chart interface                  |
+| `apps/desktop`        | Tauri desktop app for macOS, Windows and Linux         |
 | `packages/engine`     | Framework-independent Canvas 2D chart engine           |
 | `packages/indicators` | Indicators shared by the web app and the alert service |
 | `packages/backtest`   | Strategy tester rules, simulation and statistics       |
@@ -461,7 +529,7 @@ If TickerGlass is useful to you, a ⭐ on GitHub helps other people find it.
 
 ## Privacy
 
-Self-hosting lets you control where the application server and database run. TickerGlass includes no analytics or telemetry. Browser preferences and some chart data are also kept in that browser's local storage. With the default Yahoo provider, your server contacts Yahoo Finance for market data. If you configure notification integrations, alert messages are sent to the services you select. Ask AI sends chart data and questions only to the AI servers an admin connects: a local Ollama, or a cloud provider when one is set up in Settings → AI. Review the code and configuration for your deployment before making privacy claims about a particular setup.
+Self-hosting lets you control where the application server and database run. TickerGlass includes no analytics or telemetry. Browser preferences and some chart data are also kept in that browser's local storage. With the default Yahoo provider, your server contacts Yahoo Finance for market data. If you configure notification integrations, alert messages are sent to the services you select. Ask AI sends chart data and questions only to the AI servers an admin connects: a local Ollama, or a cloud provider when one is set up in Settings → AI. The desktop app checks GitHub Releases for updates. Review the code and configuration for your deployment before making privacy claims about a particular setup.
 
 ## Disclaimer
 
