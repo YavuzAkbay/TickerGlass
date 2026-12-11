@@ -4,9 +4,22 @@
 // npm dependencies, CPython + PyInstaller and the API's Python dependencies (installed
 // metadata, with their license files), and the Rust crates of the shell (SPDX list).
 // Needs the sidecars built (it reads alerts/LICENSE-node) and uv + cargo on the PATH.
-// Usage: node apps/desktop/scripts/gen-notices.mjs [--check]   (--check: exit 1 when stale)
+// Usage: node apps/desktop/scripts/gen-notices.mjs [--check] [--out <file>]
+//   --check: exit 1 when the file is stale.
+//   --out:   where to write (default: src-tauri/THIRD_PARTY_NOTICES.md, the committed macOS file).
+// What is bundled differs per OS (Python packages such as pywin32, the Rust crates of the
+// target), so it describes the platform it runs on. Windows and Linux builds generate theirs at
+// build time into resources/notices/ (see tauri.windows.conf.json / tauri.linux.conf.json).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,8 +27,16 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP = resolve(HERE, '..');
 const ROOT = resolve(DESKTOP, '..', '..');
 const TAURI = join(DESKTOP, 'src-tauri');
-const OUT = join(TAURI, 'THIRD_PARTY_NOTICES.md');
-const check = process.argv.includes('--check');
+const argv = process.argv.slice(2);
+const outArg = argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : undefined;
+const OUT = outArg ? resolve(outArg) : join(TAURI, 'THIRD_PARTY_NOTICES.md');
+const check = argv.includes('--check');
+const RUST_TARGET = {
+  darwin: 'aarch64-apple-darwin',
+  win32: 'x86_64-pc-windows-msvc',
+  linux: 'x86_64-unknown-linux-gnu',
+}[process.platform];
+const EXE = process.platform === 'win32' ? '.exe' : '';
 
 function sh(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts });
@@ -98,16 +119,17 @@ const pyLicense = sh(
     'python',
     '-I',
     '-c',
-    "import os;print(open(os.path.join(os.path.dirname(os.__file__),'LICENSE.txt')).read())",
+    // Unix builds keep LICENSE.txt in lib/pythonX.Y, Windows builds at the install root.
+    "import os,sys;c=[os.path.join(os.path.dirname(os.__file__),'LICENSE.txt'),os.path.join(sys.base_prefix,'LICENSE.txt')];print(open(next(p for p in c if os.path.exists(p)),encoding='utf-8').read())",
   ],
-  { cwd: '/tmp' },
+  { cwd: tmpdir() },
 );
 out.push('CPython <https://www.python.org>, under the Python Software Foundation License:');
 out.push(fence(pyLicense.trim()));
 out.push(
   'The API is frozen with PyInstaller <https://pyinstaller.org> (GPL-2.0-or-later with the',
   'bootloader exception: the exception allows the bootloader to be distributed with an',
-  'application under any license). Its bootloader is the executable `api/tgapi/tgapi`.',
+  `application under any license). Its bootloader is the executable \`api/tgapi/tgapi${EXE}\`.`,
 );
 h(2, 'Python packages (the API and its dependencies)');
 const names = sh('uv', ['export', '--no-dev', '--frozen', '--no-hashes', '--no-emit-project'], {
@@ -128,7 +150,7 @@ const py = JSON.parse(
       '-I',
       join(HERE, 'py-licenses.py'),
     ],
-    { input: [...new Set(names)].join('\n'), cwd: '/tmp' },
+    { input: [...new Set(names)].join('\n'), cwd: tmpdir() },
   ),
 );
 for (const p of py) {
@@ -147,7 +169,7 @@ const crates = sh(
     '--manifest-path',
     join(TAURI, 'Cargo.toml'),
     '--target',
-    'aarch64-apple-darwin',
+    RUST_TARGET,
     '-e',
     'normal',
     '--prefix',
@@ -155,7 +177,11 @@ const crates = sh(
     '--format',
     '{p}|{l}',
   ],
-  { env: { ...process.env, PATH: `${process.env.HOME}/.cargo/bin:${process.env.PATH}` } },
+  // rustup's default bin folder may not be on PATH in a non-login shell (Unix). On Windows the
+  // installer puts it on the user's Path, which must not be replaced (its key is `Path` there).
+  process.platform === 'win32'
+    ? {}
+    : { env: { ...process.env, PATH: `${process.env.HOME}/.cargo/bin:${process.env.PATH}` } },
 )
   .split('\n')
   .filter((l) => l.includes('|') && !l.startsWith('tickerglass-desktop '));
@@ -173,6 +199,7 @@ if (check) {
   }
   console.log('THIRD_PARTY_NOTICES.md is up to date');
 } else {
+  mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, text);
   console.log(`wrote ${OUT} (${(text.length / 1024).toFixed(0)} KiB)`);
 }

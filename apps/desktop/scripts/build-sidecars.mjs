@@ -4,8 +4,9 @@
 //   api/     PyInstaller onedir freeze of the API (`api/tgapi`)
 //   alerts/  pinned Node 24 + services/alerts dist + isolated-vm (+ alerts-launch.mjs)
 // Idempotent: a step is skipped when its inputs are unchanged (stamp in .cache/stamps).
-// Usage: node scripts/build-sidecars.mjs [--force] [--only=web,api,alerts]
-// Apple Silicon macOS only for now; other targets need their own pinned Node + prebuilds.
+// Usage: node scripts/build-sidecars.mjs [--force] [--only=web,api,alerts,notices]
+// Targets: macOS Apple Silicon, Windows x64, Linux x64 (glibc; build on the oldest distro the
+// AppImage should run on, the CI uses Ubuntu 22.04). Each has its own pinned Node + prebuild.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -33,13 +34,29 @@ const STAMPS = join(CACHE, 'stamps');
 // Pinned runtime for the alerts service. The hash comes from the official SHASUMS256.txt
 // (https://nodejs.org/dist/v24.24.0/SHASUMS256.txt); bump both together.
 const NODE_VERSION = '24.24.0';
+// `dist`: the name nodejs.org uses; `prebuild`: isolated-vm's prebuilds/ folder.
 const NODE_TARGETS = {
   'darwin-arm64': {
-    platform: 'darwin',
-    arch: 'arm64',
+    dist: 'darwin-arm64',
+    archive: 'tar.gz',
+    prebuild: 'darwin-arm64',
     sha256: 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14',
   },
+  'win32-x64': {
+    dist: 'win-x64',
+    archive: 'zip',
+    prebuild: 'win32-x64',
+    sha256: '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc',
+  },
+  'linux-x64': {
+    dist: 'linux-x64',
+    archive: 'tar.gz',
+    prebuild: 'linux-x64',
+    sha256: 'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937',
+  },
 };
+const WIN = process.platform === 'win32';
+const EXE = WIN ? '.exe' : '';
 
 const args = process.argv.slice(2);
 const force = args.includes('--force');
@@ -58,7 +75,12 @@ const VERSION = readFileSync(join(ROOT, 'VERSION'), 'utf8').trim();
 
 function run(cmd, cmdArgs, opts = {}) {
   console.log(`$ ${cmd} ${cmdArgs.join(' ')}`);
-  const r = spawnSync(cmd, cmdArgs, { stdio: 'inherit', cwd: ROOT, ...opts });
+  // pnpm is a .cmd shim on Windows, which Node only starts through a shell.
+  // (One command string: Node deprecates passing an args array together with `shell`.)
+  const shell = WIN && cmd === 'pnpm';
+  const r = shell
+    ? spawnSync([cmd, ...cmdArgs].join(' '), { stdio: 'inherit', cwd: ROOT, shell, ...opts })
+    : spawnSync(cmd, cmdArgs, { stdio: 'inherit', cwd: ROOT, ...opts });
   if (r.error || r.status !== 0) {
     console.error(
       `build-sidecars: "${cmd}" failed (${r.error ? r.error.message : `exit ${r.status}`})`,
@@ -162,7 +184,7 @@ step(
     'apps/desktop/sidecars/tgapi.spec',
     'apps/desktop/sidecars/launcher.py',
   ],
-  ['api/tgapi/tgapi'],
+  [`api/tgapi/tgapi${EXE}`],
   () => {
     const dist = join(CACHE, 'pyinstaller', 'dist');
     rmSync(dist, { recursive: true, force: true });
@@ -211,7 +233,7 @@ async function sha256File(path) {
 const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 
 async function ensureNodeTarball() {
-  const name = `node-v${NODE_VERSION}-${nodeTarget.platform}-${nodeTarget.arch}.tar.gz`;
+  const name = `node-v${NODE_VERSION}-${nodeTarget.dist}.${nodeTarget.archive}`;
   const dir = join(CACHE, 'node');
   const file = join(dir, name);
   mkdirSync(dir, { recursive: true });
@@ -227,7 +249,7 @@ async function ensureNodeTarball() {
   const got = await sha256File(tmp);
   if (got !== nodeTarget.sha256) {
     rmSync(tmp, { force: true });
-    throw new Error(`Node tarball checksum mismatch: expected ${nodeTarget.sha256}, got ${got}`);
+    throw new Error(`Node archive checksum mismatch: expected ${nodeTarget.sha256}, got ${got}`);
   }
   renameSync(tmp, file);
   return file;
@@ -264,11 +286,13 @@ async function buildAlerts() {
   const extract = join(CACHE, 'node', 'extract');
   rmSync(extract, { recursive: true, force: true });
   mkdirSync(extract, { recursive: true });
-  const top = `node-v${NODE_VERSION}-${nodeTarget.platform}-${nodeTarget.arch}`;
-  run('tar', ['-xzf', tarball, '-C', extract, `${top}/bin/node`, `${top}/LICENSE`], {
-    cwd: extract,
-  });
-  cpSync(join(extract, top, 'bin', 'node'), join(stage, 'node'));
+  const top = `node-v${NODE_VERSION}-${nodeTarget.dist}`;
+  // Windows zips have node.exe at the top; the Unix tarballs have bin/node.
+  const nodeRel = WIN ? `${top}/node.exe` : `${top}/bin/node`;
+  // Windows' own bsdtar reads zips (and C:\ paths); an MSYS/Git tar earlier in PATH does not.
+  const tar = WIN ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  run(tar, ['-xf', tarball, '-C', extract, nodeRel, `${top}/LICENSE`], { cwd: extract });
+  cpSync(join(extract, ...nodeRel.split('/')), join(stage, `node${EXE}`));
   cpSync(join(extract, top, 'LICENSE'), join(stage, 'LICENSE-node'));
 
   // service bundles: index.js, isolate.js and scripthost.js must stay together.
@@ -279,17 +303,20 @@ async function buildAlerts() {
   // isolated-vm with only this platform's prebuilt addon, and node-gyp-build (it loads it).
   const ivm = resolveFrom(join(ROOT, 'services/alerts'), 'isolated-vm');
   const gyp = resolveFrom(ivm, 'node-gyp-build');
-  const prebuild = `${nodeTarget.platform}-${nodeTarget.arch}`;
+  const prebuild = nodeTarget.prebuild;
   const nm = join(stage, 'node_modules');
   copyFiltered(ivm, join(nm, 'isolated-vm'), (rel) => {
     if (rel === '') return true;
-    const top1 = rel.split('/')[0];
-    if (top1 === 'prebuilds') return rel === 'prebuilds' || rel.split('/')[1] === prebuild;
+    const parts = rel.split(sep);
+    // The shipped Node is glibc-linked: musl builds (Alpine) are never loaded.
+    if (parts[0] === 'prebuilds') {
+      return parts.length === 1 || (parts[1] === prebuild && !rel.endsWith('.musl.node'));
+    }
     return ['package.json', 'isolated-vm.js', 'include.js', 'LICENSE'].includes(rel);
   });
   copyFiltered(gyp, join(nm, 'node-gyp-build'), (rel) => {
     if (rel === '') return true;
-    return !rel.startsWith('node_modules') && !rel.endsWith('.md');
+    return !rel.split(sep).includes('node_modules') && !rel.endsWith('.md');
   });
   if (
     !readdirSync(join(nm, 'isolated-vm', 'prebuilds', prebuild)).some((f) => f.endsWith('.node'))
@@ -315,7 +342,7 @@ if (!only || only.has('alerts')) {
     !force &&
     existsSync(stampFile) &&
     readFileSync(stampFile, 'utf8') === fp &&
-    existsSync(join(RES, 'alerts/node'))
+    existsSync(join(RES, 'alerts', `node${EXE}`))
   ) {
     console.log('[alerts] up to date');
   } else {
@@ -330,5 +357,15 @@ if (!only || only.has('alerts')) {
     mkdirSync(STAMPS, { recursive: true });
     writeFileSync(stampFile, fp);
   }
+}
+// --- notices (Windows, Linux) ---------------------------------------------------------------
+// macOS ships the committed src-tauri/THIRD_PARTY_NOTICES.md (checked in CI). The other
+// platforms bundle different packages and crates: their notices are generated from this build.
+if (process.platform !== 'darwin' && (!only || only.has('notices'))) {
+  run(process.execPath, [
+    join(HERE, 'gen-notices.mjs'),
+    '--out',
+    join(RES, 'notices', 'THIRD_PARTY_NOTICES.md'),
+  ]);
 }
 console.log(`sidecars ready in ${relative(ROOT, RES)}`);

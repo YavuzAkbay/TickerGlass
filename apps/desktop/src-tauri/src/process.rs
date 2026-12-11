@@ -1,5 +1,5 @@
 //! The real [`Spawner`]: starts the bundled API and alerts executables, pumps their output into
-//! log files, and tracks them with pid files and process groups.
+//! log files, and tracks them with pid files and process groups (job objects on Windows).
 
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -54,8 +54,27 @@ pub struct Launch {
 /// Environment variables passed through from the user's session (everything else is dropped so a
 /// stray `DATABASE_URL` or `.env`-style variable cannot redirect the sidecars). Proxy settings
 /// are kept: market data providers need them behind corporate networks.
-// TODO(windows): also pass SYSTEMROOT, TEMP, TMP, APPDATA, LOCALAPPDATA and USERPROFILE (Python,
-// Node and TLS need them there); HOME/USER/TMPDIR/LC_* are Unix-only.
+/// On Windows, Python, Node and the TLS stacks also need the system and profile folders.
+#[cfg(windows)]
+const PASS_THROUGH_OS: &[&str] = &[
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "USERPROFILE",
+    "USERNAME",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+];
+#[cfg(not(windows))]
+const PASS_THROUGH_OS: &[&str] = &[];
+
 const PASS_THROUGH: &[&str] = &[
     "PATH",
     "HOME",
@@ -135,7 +154,7 @@ impl Spawner for ProcSpawner {
             }
         };
         cmd.env_clear();
-        for key in PASS_THROUGH {
+        for key in PASS_THROUGH.iter().chain(PASS_THROUGH_OS) {
             if let Some(v) = std::env::var_os(key) {
                 cmd.env(key, v);
             }
@@ -151,7 +170,16 @@ impl Spawner for ProcSpawner {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
-        // TODO(windows): a job object (kill-on-close) replaces the process group.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // Both sidecars are console programs: without this each would open a console window.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        // On Windows a job object (kill-on-close, created below) replaces the process group.
+        #[cfg(windows)]
+        let job = crate::job::Job::new(crate::job::PROCESS_MEMORY_LIMIT)?;
         // The pid file lives in the run dir: it must exist before the sidecar does.
         ensure_private_dir(&l.run_dir)?;
         let mut child = cmd.spawn().map_err(|e| {
@@ -160,6 +188,16 @@ impl Spawner for ProcSpawner {
                 format!("{}: {e}", cmd.get_program().to_string_lossy()),
             )
         })?;
+        #[cfg(windows)]
+        if let Err(e) = job.assign(&child) {
+            // Without the job the sidecar could outlive a crashed shell: do not run it like that.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(io::Error::new(
+                e.kind(),
+                format!("cannot put the {name} sidecar in a job object: {e}"),
+            ));
+        }
         let pid = child.id();
         let pid_path = pid_file(&l.run_dir, name);
         if let Err(e) = fs::write(&pid_path, pid.to_string()) {
@@ -199,7 +237,9 @@ impl Spawner for ProcSpawner {
         let stdin = child.stdin.take();
         Ok(ProcChild {
             child,
-            _stdin: stdin,
+            stdin,
+            #[cfg(windows)]
+            job,
             ready,
             activity,
             pid_path,
@@ -333,7 +373,12 @@ pub fn health_check(port: u16) -> bool {
 
 pub struct ProcChild {
     child: Child,
-    _stdin: Option<ChildStdin>,
+    /// Held open for the child's whole life: closing it asks the sidecar to stop (its launcher
+    /// watches for EOF), which is how a graceful stop works on Windows.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    stdin: Option<ChildStdin>,
+    #[cfg(windows)]
+    job: crate::job::Job,
     ready: Arc<AtomicU32>,
     activity: Arc<AtomicU64>,
     pid_path: PathBuf,
@@ -369,19 +414,27 @@ impl SidecarChild for ProcChild {
         // The group id outlives the leader while any member runs; ESRCH (nobody left) is fine.
         #[cfg(unix)]
         signal_group(self.child.id(), libc::SIGKILL);
+        #[cfg(windows)]
+        self.job.terminate();
     }
 
     fn terminate(&mut self) {
         #[cfg(unix)]
         signal_group(self.child.id(), libc::SIGTERM);
-        #[cfg(not(unix))]
+        // Windows has no SIGTERM: closing stdin makes the launcher stop the server cleanly
+        // (`sidecars/launcher.py`, `alerts-launch.mjs`); `kill` follows if that hangs.
+        #[cfg(windows)]
+        drop(self.stdin.take());
+        #[cfg(not(any(unix, windows)))]
         let _ = self.child.kill();
     }
 
     fn kill(&mut self) {
         #[cfg(unix)]
         signal_group(self.child.id(), libc::SIGKILL);
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        self.job.terminate();
+        #[cfg(not(any(unix, windows)))]
         let _ = self.child.kill();
     }
 }

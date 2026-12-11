@@ -5,6 +5,8 @@ mod alerts_ws;
 mod backup;
 mod config;
 mod files;
+#[cfg(windows)]
+mod job;
 mod logs;
 mod menu;
 mod mode;
@@ -76,6 +78,13 @@ fn needs_chooser(paths: &config::Paths) -> bool {
 }
 
 pub fn run() {
+    // WebKitGTK's DMA-BUF renderer shows blank windows on many NVIDIA and some Wayland setups.
+    // Off unless the user chose otherwise; must be set before the first webview exists.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // Still single-threaded here: no other thread reads the environment yet.
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     let log_plugin = tauri_plugin_log::Builder::new()
         .targets([
             Target::new(TargetKind::LogDir {
@@ -135,6 +144,7 @@ pub fn run() {
             server::test_server,
             // Main window (either mode).
             mode::open_mode_chooser,
+            menu::view_action,
             // Main window, local mode only.
             updater::check_update,
             updater::install_update

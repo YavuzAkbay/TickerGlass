@@ -1,4 +1,5 @@
-//! The macOS app menu and the handler for menu and tray clicks. The Edit menu is not optional:
+//! The macOS app menu and the handler for menu and tray clicks (the tray carries the app items on
+//! Windows and Linux). The Edit menu is not optional:
 //! WKWebView only gets ⌘C/⌘V/⌘Z/⌘A when the menu has the standard items.
 
 use std::sync::atomic::Ordering;
@@ -72,6 +73,7 @@ pub fn change_title(mode: Mode) -> &'static str {
 }
 
 /// Whether "Use on This Computer" and "Back to TickerGlass" are offered (remote mode only).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn remote_items(mode: Mode) -> bool {
     mode == Mode::Remote
 }
@@ -243,7 +245,8 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Other platforms keep Tauri's default menu for now.
+/// Windows and Linux get no menu bar (like most current apps there): the tray menu carries the
+/// app items (`tray.rs`) and the web app handles the keyboard shortcuts (`desktop/shortcuts.ts`).
 #[cfg(not(target_os = "macos"))]
 pub fn install(_app: &AppHandle) -> tauri::Result<()> {
     Ok(())
@@ -312,6 +315,28 @@ pub fn handle(app: &AppHandle, id: &str) {
         }
         _ => {}
     }
+}
+
+/// Keyboard shortcuts of the page on Windows and Linux, which have no app menu to carry them
+/// (`apps/web/src/desktop/shortcuts.ts`): only view actions, never anything that changes data,
+/// the mode or the server. Both modes' pages may call it (zooming is harmless).
+#[tauri::command]
+pub fn view_action(window: tauri::WebviewWindow, action: String) -> Result<(), String> {
+    window::main_caller_ok(&window)?;
+    let app = window.app_handle();
+    match action.as_str() {
+        "zoom-in" => zoom(app, Some(ZOOM_STEP)),
+        "zoom-out" => zoom(app, Some(-ZOOM_STEP)),
+        "zoom-reset" => zoom(app, None),
+        "reload" => handle(app, ID_RELOAD),
+        "settings" => handle(app, ID_SETTINGS),
+        "fullscreen" => {
+            let full = window.is_fullscreen().unwrap_or(false);
+            window.set_fullscreen(!full).map_err(|e| e.to_string())?;
+        }
+        _ => return Err("unknown action".into()),
+    }
+    Ok(())
 }
 
 fn zoom(app: &AppHandle, step: Option<f64>) {

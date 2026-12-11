@@ -1,4 +1,4 @@
-# Releasing the desktop app (macOS, Apple Silicon)
+# Releasing the desktop app (macOS Apple Silicon, Windows x64, Linux x64)
 
 How the signed app is built and published, what has to be set up once, and what to do for each
 release. Everything here is wired up but **dormant**: `.github/workflows/desktop-release.yml` does
@@ -20,8 +20,17 @@ v* tag ──> release.yml          container images (never creates a GitHub Rel
                                     updater files, uploads them to a DRAFT release for the tag
              6 smoke-artifacts.sh   mounts the shipped DMG, copies the app out and runs smoke-app.sh
                                     on the copy; verifies the updater .app.tar.gz (codesign + spctl)
-             7 publishes the draft (latest.json is what installed apps poll)
-             8 deletes the keychain and the API key file (always)
+             7 deletes the keychain and the API key file (always)
+           build-win-linux          after `build`; windows-latest then ubuntu-22.04 (max-parallel 1)
+             1 build-sidecars.mjs   web + frozen API + Node alerts + this OS's notices
+             2 (Windows) sign-windows.mjs, only when the WINDOWS_SIGN_COMMAND secret exists
+             3 tauri-action         NSIS installer / AppImage + updater signature, uploaded to the
+                                    same draft; latest.json gains windows-x86_64 / linux-x86_64
+             4 smoke-desktop.mjs    Windows: silent per-user install, then health, Host check,
+                                    alerts running, and a hard kill of the shell must leave no
+                                    sidecar (job objects). Linux: the AppImage under xvfb, SIGTERM.
+           publish                  every asset of all three platforms and the three latest.json
+                                    entries are there -> publishes the draft
            bump-cask                writes Casks/tickerglass.rb in yavuzakbay/homebrew-tap, only
                                     when the tag is the latest published release
 ```
@@ -181,15 +190,43 @@ from both files; it is kept until a notarized build is shown to start without it
 the key from `tgapi.plist` / `node.plist`, build with the real identity, run `smoke-app.sh
 --notarized`. `allow-jit` is required by V8.
 
+## Windows and Linux
+
+- **Installer and updates.** Windows gets an NSIS installer (`installMode: currentUser`, so no
+  admin rights; WebView2 is downloaded on Windows 10 if missing). The updater runs it in passive
+  mode, which closes the app and starts it again when done. Linux gets an AppImage; the updater
+  replaces the file in place and `updater.rs` starts it again once the old process is gone.
+- **Sidecars.** Each runs in its own job object (`src-tauri/src/job.rs`) with kill-on-close and a
+  2 GB per-process memory cap: whatever happens to the shell, the sidecars die with it. A graceful
+  stop closes the sidecar's stdin; `launcher.py` / `alerts-launch.mjs` then shut down cleanly.
+- **Signing (Windows, optional).** Unsigned by default: SmartScreen shows a one-time warning
+  (documented in `docs/desktop.md`). To sign, add the environment secret `WINDOWS_SIGN_COMMAND`, a
+  command with `%1` for the file and no single quotes, for example
+  `signtool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /sha1 <thumbprint> %1`
+  (a certificate on the runner) or the CLI of Azure Artifact Signing. `sign-windows.mjs` signs the
+  sidecar `.exe`/`.dll`/`.pyd` files with it, and the workflow passes it to Tauri as
+  `bundle.windows.signCommand` for the app and the installer.
+- **Linux baseline.** Built on Ubuntu 22.04, so the AppImage needs glibc 2.35 or newer. The tray
+  uses libayatana-appindicator.
+- **Local build on Windows.** Install rustup, the Visual Studio C++ Build Tools, uv and pnpm, then
+  `pnpm --filter @tickerglass/desktop build:app`; the installer is in
+  `src-tauri/target/release/bundle/nsis/`. If `uv python install` fails with "Missing expected
+  target directory for Python minor version link", set `UV_PYTHON` to the interpreter
+  `uv python find 3.11` prints before building.
+- **Smoke test locally.** `node apps/desktop/scripts/smoke-desktop.mjs --exe <installed exe or
+AppImage>` (on Windows it uses your real profile folders and refuses if TickerGlass data exists).
+
 ## Third-party notices
 
-`src-tauri/THIRD_PARTY_NOTICES.md` is generated (`node apps/desktop/scripts/gen-notices.mjs`, needs
+`src-tauri/THIRD_PARTY_NOTICES.md` (macOS) is generated (`node apps/desktop/scripts/gen-notices.mjs`, needs
 the sidecars built, `uv` and `cargo`) and shipped in the app's resources. Regenerate and commit it
-when dependencies change (before a release). Prettier ignores it.
+when dependencies change (before a release). Prettier ignores it. Windows and Linux bundle
+different packages (pywin32, other crates), so `build-sidecars.mjs` generates their notices
+during the build into `resources/notices/`, which `tauri.<os>.conf.json` ships instead.
 
 ## Known limits
 
-- Apple Silicon only (`aarch64-apple-darwin`). Intel needs its own Node pin, a second runner and
-  `darwin-x86_64` in `latest.json`.
+- macOS: Apple Silicon only (`aarch64-apple-darwin`). Intel needs its own Node pin, a second
+  runner and `darwin-x86_64` in `latest.json`. Windows and Linux: x64 only.
 - The update flow itself (download, signature check, swap, relaunch) needs a signed release to test
   end to end; the unit tests cover the gating and message shapes only.

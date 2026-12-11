@@ -5,6 +5,7 @@
 #  - `mcp.cli` needs optional deps and is excluded (the rest of `mcp` is collected);
 #  - alembic loads the migration scripts by file path: they ship as data.
 import os
+import sys
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -26,7 +27,6 @@ hidden += collect_submodules("websockets")
 hidden += [
     "tickerglass_api.app",
     "websockets",
-    "uvloop",
     "httptools",
     "watchfiles",
     "sqlalchemy.dialects.sqlite",
@@ -34,6 +34,8 @@ hidden += [
     "jwt",
     "cryptography",
 ]
+if sys.platform != "win32":  # uvloop does not exist on Windows (uvicorn uses asyncio there)
+    hidden.append("uvloop")
 datas += [(os.path.join(API_SRC, "tickerglass_api", "migrations"), "tickerglass_api/migrations")]
 
 a = Analysis(  # noqa: F821

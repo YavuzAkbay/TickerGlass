@@ -268,26 +268,29 @@ fn progress_tooltip(total: Option<u64>, downloaded: u64) -> String {
 }
 
 /// Starts the app again once this process is gone (single-instance would otherwise hand the
-/// new launch to us), then quits. Outside a `.app` (development) it is a plain restart.
+/// new launch to us), then quits.
+/// - macOS: a `/bin/sh` waiter reopens the `.app` bundle.
+/// - Linux AppImage: the same waiter starts the replaced AppImage file (`$APPIMAGE`), without
+///   the variables the old AppImage's runtime set (its mount point is gone by then).
+/// - Windows: never reached after a successful install: the updater starts the NSIS installer
+///   (passive mode, which restarts the app when done) and exits the process itself.
+/// - Elsewhere (development builds): a plain restart.
 fn relaunch(app: &AppHandle) {
-    let bundle = std::env::current_exe().ok().and_then(|exe| {
-        exe.ancestors()
-            .nth(3)
-            .filter(|p| p.extension().is_some_and(|e| e == "app"))
-            .map(|p| p.to_path_buf())
-    });
-    match bundle {
-        Some(bundle) => {
-            let spawned = std::process::Command::new("/bin/sh")
-                .arg("-c")
+    match relaunch_target() {
+        Some(target) => {
+            let mut cmd = std::process::Command::new("/bin/sh");
+            cmd.arg("-c")
                 .arg(RELAUNCH_SCRIPT)
-                .arg(&bundle)
+                .arg(&target.path)
                 .arg(std::process::id().to_string())
+                .arg(target.opener)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn();
-            if let Err(e) = spawned {
+                .stderr(std::process::Stdio::null());
+            for var in APPIMAGE_RUNTIME_VARS {
+                cmd.env_remove(var);
+            }
+            if let Err(e) = cmd.spawn() {
                 log::error!("cannot schedule the relaunch: {e}");
             }
             crate::menu::quit(app);
@@ -296,8 +299,60 @@ fn relaunch(app: &AppHandle) {
     }
 }
 
-/// `$0` is the app bundle, `$1` our pid: wait (at most 30 s) until we are gone, then open it.
-const RELAUNCH_SCRIPT: &str = r#"i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 150 ]; do sleep 0.2; i=$((i+1)); done; exec /usr/bin/open "$0""#;
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
+struct RelaunchTarget {
+    path: std::path::PathBuf,
+    /// `open` for a macOS bundle, empty to run `path` itself.
+    opener: &'static str,
+}
+
+#[cfg(target_os = "macos")]
+fn relaunch_target() -> Option<RelaunchTarget> {
+    let exe = std::env::current_exe().ok()?;
+    let bundle = exe
+        .ancestors()
+        .nth(3)
+        .filter(|p| p.extension().is_some_and(|e| e == "app"))?;
+    Some(RelaunchTarget {
+        path: bundle.to_path_buf(),
+        opener: "/usr/bin/open",
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn relaunch_target() -> Option<RelaunchTarget> {
+    let path = std::path::PathBuf::from(std::env::var_os("APPIMAGE")?);
+    path.is_file()
+        .then_some(RelaunchTarget { path, opener: "" })
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn relaunch_target() -> Option<RelaunchTarget> {
+    None
+}
+
+/// Set by the AppImage runtime and its AppRun for the running (old) image; a new image sets its
+/// own, and stale values would point it at the old, unmounted one.
+const APPIMAGE_RUNTIME_VARS: &[&str] = &[
+    "APPDIR",
+    "APPIMAGE",
+    "ARGV0",
+    "OWD",
+    "LD_LIBRARY_PATH",
+    "GDK_PIXBUF_MODULE_FILE",
+    "GIO_EXTRA_MODULES",
+    "GSETTINGS_SCHEMA_DIR",
+    "GST_PLUGIN_SYSTEM_PATH",
+    "GST_PLUGIN_SYSTEM_PATH_1_0",
+    "GTK_DATA_PREFIX",
+    "GTK_EXE_PREFIX",
+    "GTK_PATH",
+    "GTK_IM_MODULE_FILE",
+];
+
+/// `$0` is what to start, `$1` our pid, `$2` the opener (`/usr/bin/open`, or empty to run `$0`
+/// itself): wait (at most 30 s) until we are gone, then start it.
+const RELAUNCH_SCRIPT: &str = r#"i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 150 ]; do sleep 0.2; i=$((i+1)); done; if [ -n "$2" ]; then exec "$2" "$0"; else exec "$0"; fi"#;
 
 /// Web app: is there a newer version? (Local mode only.)
 #[tauri::command]
@@ -509,6 +564,7 @@ mod tests {
     #[test]
     fn the_relaunch_script_waits_for_our_pid_then_opens_the_bundle() {
         assert!(RELAUNCH_SCRIPT.contains("kill -0 \"$1\""));
-        assert!(RELAUNCH_SCRIPT.contains("open \"$0\""));
+        assert!(RELAUNCH_SCRIPT.contains(r#"exec "$2" "$0""#));
+        assert!(RELAUNCH_SCRIPT.contains(r#"else exec "$0""#));
     }
 }

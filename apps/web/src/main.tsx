@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { canClaimLegacyCache, fetchAuthState } from './api/auth';
 import { guardCache } from './auth/cacheGuard';
 import { setupServiceWorker } from './desktop/serviceWorker';
+import { setupShortcuts } from './desktop/shortcuts';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/geist-mono';
@@ -54,3 +55,4 @@ function render(App: ComponentType): void {
 boot().catch((err: unknown) => console.error('TickerGlass failed to start', err));
 
 setupServiceWorker(import.meta.env.PROD);
+setupShortcuts();
