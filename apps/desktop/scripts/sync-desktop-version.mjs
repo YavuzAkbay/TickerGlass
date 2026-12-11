@@ -50,7 +50,8 @@ const targets = [
     update: (t, v) =>
       replaceOnce(
         t,
-        new RegExp(`(\\[\\[package\\]\\]\\nname = "${CRATE}"\\nversion = ")[^"]*(")`),
+        // `\r?`: a Windows checkout (core.autocrlf) has CRLF line endings.
+        new RegExp(`(\\[\\[package\\]\\]\\r?\\nname = "${CRATE}"\\r?\\nversion = ")[^"]*(")`),
         `$1${v}$2`,
         `the ${CRATE} entry`,
       ),
