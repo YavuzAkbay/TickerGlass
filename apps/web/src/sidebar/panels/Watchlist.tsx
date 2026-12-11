@@ -1,5 +1,6 @@
 import { Rows3 } from 'lucide-react';
 import { commands } from '../../commands/registry';
+import { PanelEmpty } from '../../ui/PanelEmpty';
 import { resolveActive } from '../../watchlist/model';
 import { useWatchlistPrefs } from '../../watchlist/prefs';
 import { useWatchlistStore } from '../../watchlist/store';
@@ -19,18 +20,12 @@ export function Watchlist() {
       {active ? (
         <WatchlistTable key={active} listRef={active} />
       ) : (
-        <div className="rs-empty">
-          <Rows3 size={36} strokeWidth={1.2} />
-          <div className="rs-empty-title">No watchlists</div>
-          <div className="rs-empty-text">Create a list to track symbols.</div>
-          <button
-            type="button"
-            className="io-btn rs-empty-btn"
-            onClick={() => commands.execute('watchlist.create')}
-          >
-            Create list
-          </button>
-        </div>
+        <PanelEmpty
+          icon={Rows3}
+          title="No watchlists"
+          text="Create a list to track symbols."
+          action={{ label: 'Create list', onClick: () => commands.execute('watchlist.create') }}
+        />
       )}
     </div>
   );

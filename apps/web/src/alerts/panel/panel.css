@@ -21,7 +21,7 @@
   margin-top: 2px;
   color: var(--down);
 }
-.al-tabs {
+.al-panel > .al-tabs {
   align-items: center;
   margin: 0;
 }
@@ -88,8 +88,10 @@
   min-width: 0;
   padding: 0 12px;
 }
-.al-log-filter {
-  flex: 1 1 100px;
+/* A long alert name must not widen the select past the panel. */
+.al-tools select.io-input.al-log-filter {
+  flex: 1 1 100%;
+  width: 100%;
   min-width: 0;
 }
 /* Column header for wide layouts; the docked panel uses stacked rows. */
@@ -101,12 +103,6 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.al-none {
-  padding: 24px 0;
-  color: var(--faint);
-  font-size: 12.5px;
-  text-align: center;
 }
 
 /* Alert row: rounded card, status tile, hover lift. */

@@ -9,10 +9,10 @@ export const NAV_SECTIONS = [
   'watchlist',
   'hotlists',
   'alerts',
-  /** Alert fires, news and corporate events in one feed (replaced 'events' and 'news'). */
-  'timeline',
   /** Market-wide earnings and ex-dividend dates. */
   'calendar',
+  /** Alert fires, news and corporate events in one feed (replaced 'events' and 'news'). */
+  'timeline',
   /** Financial statements, valuation history and peers of the chart symbol. */
   'fundamentals',
   /** Option chain and implied volatility of the chart symbol. */
@@ -80,8 +80,8 @@ interface UiState {
   navSheet: boolean;
   /** Section shown by the Navigator (remembered while collapsed). */
   navSection: NavSection;
-  /** Width of the expanded Navigator panel in px. */
-  navWidth: number;
+  /** Widths the user chose per section, in px; others use the section's default. */
+  navWidths: Partial<Record<NavSection, number>>;
   /** Width of the Inspector in px. */
   inspectorWidth: number;
   /** What the Inspector shows; null while it is hidden. Not saved. */
@@ -112,7 +112,9 @@ interface UiState {
   /** Open the Navigator on `section`. */
   showNav: (section: NavSection) => void;
   setNavOpen: (open: boolean) => void;
-  setNavWidth: (w: number) => void;
+  setNavWidth: (section: NavSection, w: number) => void;
+  /** Back to the section's default width. */
+  resetNavWidth: (section: NavSection) => void;
   setInspectorWidth: (w: number) => void;
   openInspector: (
     view: InspectorState['view'],
@@ -131,10 +133,11 @@ interface UiState {
   set: (patch: Partial<UiState>) => void;
 }
 
-/** Persisted `tickerglass-ui` version: 1 = renamed drawing tool ids, 2 = bottom dock and tool rail, 3 = Navigator, 4 = Timeline (News and Events merged). */
-export const UI_STORE_VERSION = 4;
+/** Persisted `tickerglass-ui` version: 1 = renamed drawing tool ids, 2 = bottom dock and tool rail, 3 = Navigator, 4 = Timeline (News and Events merged), 5 = a width per Navigator section. */
+export const UI_STORE_VERSION = 5;
 
-export const DEFAULT_NAV_WIDTH = 260;
+/** The one shared width before version 5; a saved width equal to it was never chosen. */
+const OLD_DEFAULT_NAV_WIDTH = 260;
 export const MIN_NAV_WIDTH = 200;
 export const MAX_NAV_WIDTH = 480;
 export const DEFAULT_INSPECTOR_WIDTH = 300;
@@ -170,11 +173,7 @@ const RENAMED_SECTIONS: Record<string, NavSection> = { news: 'timeline', events:
  * with the Navigator ones. The removed details panel and the replay trading panel
  * (which only exists while replaying) fall back to the watchlist. Idempotent.
  */
-export function migrateNavigator<T extends object>(
-  state: T,
-  /** Settings sync: never inject a width, so the local one survives a payload without nav keys. */
-  keepWidth = false,
-): T {
+export function migrateNavigator<T extends object>(state: T): T {
   const {
     rightPanel,
     dockTab,
@@ -198,8 +197,30 @@ export function migrateNavigator<T extends object>(
     ...s,
     navSection: isNavSection(src) && src !== 'replayTrading' ? src : 'watchlist',
     navOpen: 'rightPanel' in state ? rightPanel != null : true,
-    ...(keepWidth ? {} : { navWidth: DEFAULT_NAV_WIDTH }),
   } as unknown as T;
+}
+
+/** Valid entries of saved per-section widths, clamped to the allowed range. */
+export function parseNavWidths(value: unknown): Partial<Record<NavSection, number>> {
+  const out: Partial<Record<NavSection, number>> = {};
+  if (typeof value !== 'object' || value === null) return out;
+  for (const [k, w] of Object.entries(value))
+    if (isNavSection(k) && typeof w === 'number' && Number.isFinite(w))
+      out[k] = clamp(w, MIN_NAV_WIDTH, MAX_NAV_WIDTH);
+  return out;
+}
+
+/**
+ * Replace the shared `navWidth` with `navWidths`. A width the user had changed stays with the
+ * section that was open; every other section starts at its own default. Idempotent.
+ */
+export function migrateNavWidths<T extends object>(state: T): T {
+  if (!('navWidth' in state)) return state;
+  const { navWidth, ...s } = state as { navWidth?: unknown; [k: string]: unknown };
+  if ('navWidths' in s || typeof navWidth !== 'number' || navWidth === OLD_DEFAULT_NAV_WIDTH)
+    return s as unknown as T;
+  if (!isNavSection(s.navSection)) return s as unknown as T;
+  return { ...s, navWidths: parseNavWidths({ [s.navSection]: navWidth }) } as unknown as T;
 }
 
 /** Map renamed tool ids in stored toolbar preferences to the current ones. */
@@ -254,7 +275,7 @@ export const useUiStore = create<UiState>()(
       navOpen: true,
       navSheet: false,
       navSection: 'watchlist',
-      navWidth: DEFAULT_NAV_WIDTH,
+      navWidths: {},
       inspectorWidth: DEFAULT_INSPECTOR_WIDTH,
       inspector: null,
       toolRailHidden: false,
@@ -289,7 +310,15 @@ export const useUiStore = create<UiState>()(
             : { navOpen: true, navSection: section },
         ),
       setNavOpen: (open) => set(open ? { navOpen: true } : { navOpen: false, navSheet: false }),
-      setNavWidth: (w) => set({ navWidth: clamp(w, MIN_NAV_WIDTH, MAX_NAV_WIDTH) }),
+      setNavWidth: (section, w) =>
+        set((s) => ({
+          navWidths: { ...s.navWidths, [section]: clamp(w, MIN_NAV_WIDTH, MAX_NAV_WIDTH) },
+        })),
+      resetNavWidth: (section) =>
+        set((s) => {
+          const { [section]: _, ...navWidths } = s.navWidths;
+          return { navWidths };
+        }),
       setInspectorWidth: (w) =>
         set({ inspectorWidth: clamp(w, MIN_INSPECTOR_WIDTH, MAX_INSPECTOR_WIDTH) }),
       openInspector: (view, id, opts) =>
@@ -308,7 +337,9 @@ export const useUiStore = create<UiState>()(
       version: UI_STORE_VERSION,
       // The persisted shape is the `partialize` result; unknown fields pass through untouched.
       migrate: (persisted) =>
-        migrateNavigator(migrateDockDefaults(migrateToolIds((persisted ?? {}) as object))) as never,
+        migrateNavWidths(
+          migrateNavigator(migrateDockDefaults(migrateToolIds((persisted ?? {}) as object))),
+        ) as never,
       partialize: partializeUi,
     },
   ),

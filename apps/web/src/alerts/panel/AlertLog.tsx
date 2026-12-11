@@ -1,5 +1,7 @@
 import type { AlertDelivery, AlertLogEntry } from '@tickerglass/alerts';
+import { History } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PanelEmpty } from '../../ui/PanelEmpty';
 import { confirmDialog } from '../../ui/Prompt';
 import { useAlerts } from '../store';
 import { clearAlertLog, loadMoreAlertLog, markLogRead } from '../sync';
@@ -119,7 +121,11 @@ export function AlertLog() {
       {shown.length ? (
         shown.map((e) => <Entry key={e.id} e={e} focused={e.id === focus} />)
       ) : (
-        <div className="rs-empty-text al-none">No alerts have fired.</div>
+        <PanelEmpty
+          icon={History}
+          title="No alerts have fired"
+          text="Triggered alerts are listed here."
+        />
       )}
       {hasMore ? <div ref={sentinel} className="al-more-log" aria-hidden /> : null}
     </div>

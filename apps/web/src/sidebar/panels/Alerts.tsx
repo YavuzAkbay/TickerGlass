@@ -12,23 +12,16 @@ export function Alerts() {
   return (
     <div className="al-panel">
       <ServiceBanner />
-      <div className="rs-notes-tabs al-tabs" role="tablist" aria-label="Alerts">
+      <div className="wl-seg al-tabs" role="tablist" aria-label="Alerts">
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'alerts'}
-          className={`rs-notes-tab${tab === 'alerts' ? ' active' : ''}`}
           onClick={() => set('alerts')}
         >
           Alerts
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'log'}
-          className={`rs-notes-tab${tab === 'log' ? ' active' : ''}`}
-          onClick={() => set('log')}
-        >
+        <button type="button" role="tab" aria-selected={tab === 'log'} onClick={() => set('log')}>
           Log
           {unread ? <span className="al-badge">{unread > 99 ? '99+' : unread}</span> : null}
         </button>

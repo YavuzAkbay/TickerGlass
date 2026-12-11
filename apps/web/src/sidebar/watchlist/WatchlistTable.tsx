@@ -1,5 +1,5 @@
 import { useIsCoarsePointer } from '../../ui/useMediaQuery';
-import { ArrowDown, ArrowUp, ListPlus, Settings2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Flag, ListPlus, Settings2 } from 'lucide-react';
 import {
   useEffect,
   useMemo,
@@ -17,6 +17,7 @@ import { useQuoteStore } from '../../quotes/store';
 import { useChartView } from '../../store/chartView';
 import { IconButton } from '../../ui/IconButton';
 import { DropdownMenu } from '../../ui/Menu';
+import { PanelEmpty } from '../../ui/PanelEmpty';
 import { useVirtualRows } from '../../ui/virtualRows';
 import { justAddedKey, useJustAdded } from '../../watchlist/justAdded';
 import { buildRows, flagRows, isFlagRef } from '../../watchlist/model';
@@ -462,26 +463,23 @@ export function WatchlistTable({ listRef }: Props) {
         </div>
       </div>
       {rows.length === 0 ? (
-        <div className="wl-empty">
-          {isFlag ? (
-            'No flagged symbols'
-          ) : (
-            <>
-              <ListPlus size={30} strokeWidth={1.2} aria-hidden="true" />
-              <div className="wl-empty-title">This list is empty</div>
-              <div className="wl-empty-text">
-                Press Alt+W to add the chart symbol, or search for one to add.
-              </div>
-              <button
-                type="button"
-                className="io-btn wl-empty-btn"
-                onClick={() => commands.execute('watchlist.searchAdd')}
-              >
-                Add symbol
-              </button>
-            </>
-          )}
-        </div>
+        isFlag ? (
+          <PanelEmpty
+            icon={Flag}
+            title="No flagged symbols"
+            text="Flag a symbol from its menu to see it here."
+          />
+        ) : (
+          <PanelEmpty
+            icon={ListPlus}
+            title="This list is empty"
+            text="Press Alt+W to add the chart symbol, or search for one to add."
+            action={{
+              label: 'Add symbol',
+              onClick: () => commands.execute('watchlist.searchAdd'),
+            }}
+          />
+        )
       ) : null}
       {quoteError ? <div className="rs-inline-error">Quotes unavailable: {quoteError}</div> : null}
     </div>

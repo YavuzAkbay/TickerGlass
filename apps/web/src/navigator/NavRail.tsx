@@ -1,9 +1,10 @@
 import { ScanSearch } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+import { Fragment, useState, type KeyboardEvent } from 'react';
 import { commands } from '../commands/registry';
 import { useAlerts } from '../alerts/store';
 import { useT } from '../i18n';
 import { useUiStore } from '../store/ui';
+import { RailLabel } from './RailLabel';
 import type { SectionDef } from './sections';
 
 interface Props {
@@ -14,7 +15,10 @@ interface Props {
   orientation?: 'vertical' | 'horizontal';
 }
 
-/** Vertical tablist: one icon button per section; always visible. */
+/**
+ * Vertical tablist: one icon button per section, in captioned groups; always visible. Names and
+ * descriptions show when the surrounding `RailFlyout` expands.
+ */
 export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
   const t = useT();
   const unread = useAlerts((s) => s.unread);
@@ -57,17 +61,22 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
   const screenerLabel = t('nav.openScreener');
   const screenerEntry = (
     <button
-      key="screener-entry"
       type="button"
       className="nav-tab nav-screener"
       aria-label={screenerLabel}
       tabIndex={0}
+      aria-describedby="nav-desc-screener"
       data-testid="nav-open-screener"
-      data-tip={orientation === 'vertical' ? screenerLabel : undefined}
-      data-tip-side="left"
       onClick={() => commands.execute('view.screener')}
     >
-      <ScanSearch size={18} strokeWidth={1.6} />
+      <RailLabel
+        name={t('nav.screener')}
+        description={t('nav.desc.screener')}
+        descriptionId="nav-desc-screener"
+      />
+      <span className="nav-icon">
+        <ScanSearch size={18} strokeWidth={1.6} />
+      </span>
     </button>
   );
 
@@ -82,42 +91,55 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
         const Icon = s.icon;
         const selected = active === s.id;
         const label = t(s.title);
-        const tab = (
-          <button
-            key={s.id}
-            type="button"
-            role="tab"
-            id={`nav-tab-${s.id}`}
-            className={`nav-tab${selected ? ' active' : ''}`}
-            aria-label={label}
-            aria-selected={selected}
-            aria-controls={selected ? 'nav-panel' : undefined}
-            tabIndex={selected || (!active && i === 0) ? 0 : -1}
-            data-panel={s.id}
-            data-tip={orientation === 'vertical' ? label : undefined}
-            data-tip-side="left"
-            onClick={() => toggleNav(s.id)}
-            onKeyDown={(e) => onKeyDown(e, i)}
-          >
-            {s.id === 'alerts' && createdSeq !== mountSeq ? (
-              <span key={createdSeq} className="nav-pop">
-                <Icon size={18} strokeWidth={1.6} />
-              </span>
-            ) : (
-              <Icon size={18} strokeWidth={1.6} />
-            )}
-            {s.id === 'alerts' && unread ? (
-              <span
-                className="rs-badge rs-icon-badge"
-                aria-label={t('nav.unread', { count: unread })}
-              >
-                {unread > 99 ? '99+' : unread}
-              </span>
+        const descriptionId = `nav-desc-${s.id}`;
+        return (
+          <Fragment key={s.id}>
+            {s.group !== sections[i - 1]?.group ? (
+              <div className="nav-group" aria-hidden="true">
+                <span>{t(`nav.group.${s.group}`)}</span>
+              </div>
             ) : null}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              id={`nav-tab-${s.id}`}
+              className={`nav-tab${selected ? ' active' : ''}`}
+              aria-label={label}
+              aria-describedby={descriptionId}
+              aria-selected={selected}
+              aria-controls={selected ? 'nav-panel' : undefined}
+              tabIndex={selected || (!active && i === 0) ? 0 : -1}
+              data-panel={s.id}
+              onClick={() => toggleNav(s.id)}
+              onKeyDown={(e) => onKeyDown(e, i)}
+            >
+              <RailLabel
+                name={label}
+                description={t(s.description)}
+                descriptionId={descriptionId}
+              />
+              <span className="nav-icon">
+                {s.id === 'alerts' && createdSeq !== mountSeq ? (
+                  <span key={createdSeq} className="nav-pop">
+                    <Icon size={18} strokeWidth={1.6} />
+                  </span>
+                ) : (
+                  <Icon size={18} strokeWidth={1.6} />
+                )}
+                {s.id === 'alerts' && unread ? (
+                  <span
+                    className="rs-badge rs-icon-badge"
+                    aria-label={t('nav.unread', { count: unread })}
+                  >
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+            {/* The screener entry lands right after the watchlist tab. */}
+            {s.id === 'watchlist' ? screenerEntry : null}
+          </Fragment>
         );
-        // The screener entry lands right after the watchlist tab.
-        return s.id === 'watchlist' ? [tab, screenerEntry] : tab;
       })}
     </div>
   );

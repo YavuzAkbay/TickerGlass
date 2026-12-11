@@ -183,8 +183,8 @@ function findRow(
 
 /**
  * The statement as a table: the key line items the provider has (plus every other row it
- * returned when `showAll`), the last `count` periods oldest first, YoY computed on the full
- * history so the first shown column has it too. Null when the statement has no periods.
+ * returned when `showAll`), the last `count` periods newest first, YoY computed on the full
+ * history so the oldest shown column has it too. Null when the statement has no periods.
  */
 export function statementTable(
   stmt: FundamentalsStatement | undefined,
@@ -201,7 +201,8 @@ export function statementTable(
   const times = order.map(([t]) => t);
   const sorted = (values: (number | null)[]) => order.map(([, k]) => values[k] ?? null);
   const from = Math.max(0, order.length - count);
-  const shown = <T>(xs: readonly T[]): T[] => xs.slice(from);
+  // Computed oldest first; shown newest first so the latest period needs no scrolling.
+  const shown = <T>(xs: readonly T[]): T[] => xs.slice(from).reverse();
 
   const used = new Set<string>();
   const rows: TableRow[] = [];

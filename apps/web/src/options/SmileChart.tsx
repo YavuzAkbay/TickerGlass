@@ -1,5 +1,7 @@
 import { PALETTE } from '@tickerglass/engine';
+import { Sigma } from 'lucide-react';
 import { useT } from '../i18n';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import type { OptionContract } from './api';
 import { fmtStrike, smileSeries, smileStats, type SmilePoint } from './chain';
 import { fmtPrice } from '../sidebar/format';
@@ -48,9 +50,12 @@ export function SmileChart({
   const stats = smileStats([callPts, putPts], spot);
   if (!stats)
     return (
-      <div className="rs-empty opt-empty" data-testid="opt-smile-empty">
-        <div className="rs-empty-text">{t('opt.smile.empty')}</div>
-      </div>
+      <PanelEmpty
+        icon={Sigma}
+        title={t('opt.smile.emptyTitle')}
+        text={t('opt.smile.empty')}
+        testId="opt-smile-empty"
+      />
     );
 
   const all = [...callPts, ...putPts];

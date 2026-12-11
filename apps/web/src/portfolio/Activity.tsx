@@ -1,7 +1,8 @@
-import { Plus, Upload } from 'lucide-react';
+import { Plus, ReceiptText, Search, Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { errorMessage } from '../api/client';
 import type { Portfolio, Transaction } from '../api/portfolio';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { confirmDialog } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
 import { fmtDateTime, fmtMoney, fmtQty } from './fmt';
@@ -155,11 +156,19 @@ export function Activity({ portfolio, transactions }: Props) {
 
       <div className="pf-section">Transactions ({rows.length})</div>
       {rows.length === 0 ? (
-        <p className="pf-muted pf-pad">
-          {transactions.length === 0
-            ? 'Nothing here yet. Add a transaction or import a broker CSV.'
-            : 'No transactions match the filter.'}
-        </p>
+        transactions.length === 0 ? (
+          <PanelEmpty
+            icon={ReceiptText}
+            title="No transactions yet"
+            text="Add a transaction or import a broker CSV."
+          />
+        ) : (
+          <PanelEmpty
+            icon={Search}
+            title="No matching transactions"
+            text="No transactions match the filter."
+          />
+        )
       ) : (
         <ul className="pf-rows" aria-label="Transactions">
           {rows.slice(0, shown).map((t) => (

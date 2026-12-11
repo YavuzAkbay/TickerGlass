@@ -1,7 +1,9 @@
+import { TableProperties } from 'lucide-react';
 import { useMemo } from 'react';
 import { isCompareId } from '../../compare/model';
 import { useChartView } from '../../store/chartView';
 import { useChartStore } from '../../store/chart';
+import { PanelEmpty } from '../../ui/PanelEmpty';
 import {
   changeClassPair,
   priceDecimals,
@@ -40,7 +42,10 @@ export function DataWindow() {
   const tz = resolveTimezone(tzSetting, symbolInfo?.timezone);
   const dateFmt = useMemo(() => makeDateFormatter(tz, intraday), [tz, intraday]);
 
-  if (!chart) return <div className="rs-empty-text rs-pad">No chart</div>;
+  if (!chart)
+    return (
+      <PanelEmpty icon={TableProperties} title="No chart" text="Values show once a chart loads." />
+    );
 
   const store = chart.store;
   const index = crosshair?.bar && isNum(crosshair.index) ? crosshair.index : store.length - 1;

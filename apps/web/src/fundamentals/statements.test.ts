@@ -90,12 +90,12 @@ const income: FundamentalsStatement = {
 };
 
 describe('statementTable', () => {
-  it('lists the key lines found, periods ascending, nulls kept', () => {
+  it('lists the key lines found, newest period first, nulls kept', () => {
     const tb = statementTable(income, 'income', false)!;
-    expect(tb.periods).toEqual([D('2022-12-31'), D('2023-12-31'), D('2024-12-31')]);
+    expect(tb.periods).toEqual([D('2024-12-31'), D('2023-12-31'), D('2022-12-31')]);
     expect(tb.rows.map((r) => r.id)).toEqual(['revenue', 'grossProfit', 'netIncome', 'dilutedEps']);
-    expect(tb.rows[0]!.values).toEqual([80, 100, 150]);
-    expect(tb.rows[1]!.values).toEqual([null, 40, 60]);
+    expect(tb.rows[0]!.values).toEqual([150, 100, 80]);
+    expect(tb.rows[1]!.values).toEqual([60, 40, null]);
     expect(tb.rows[3]!.perShare).toBe(true);
     expect(tb.total).toBe(3);
   });
@@ -103,9 +103,9 @@ describe('statementTable', () => {
   it('gives YoY to revenue and net income only', () => {
     const tb = statementTable(income, 'income', false)!;
     const byId = Object.fromEntries(tb.rows.map((r) => [r.id, r]));
-    expect(byId.revenue!.yoy![0]).toBeNull();
+    expect(byId.revenue!.yoy![2]).toBeNull();
     expect(byId.revenue!.yoy![1]).toBeCloseTo(25);
-    expect(byId.netIncome!.yoy![2]).toBeCloseTo(50);
+    expect(byId.netIncome!.yoy![0]).toBeCloseTo(50);
     expect(byId.grossProfit!.yoy).toBeUndefined();
   });
 
@@ -117,8 +117,8 @@ describe('statementTable', () => {
 
   it('shows only the last periods but computes YoY over all of them', () => {
     const tb = statementTable(income, 'income', false, 2)!;
-    expect(tb.periods).toEqual([D('2023-12-31'), D('2024-12-31')]);
-    expect(tb.rows[0]!.yoy![0]).toBeCloseTo(25);
+    expect(tb.periods).toEqual([D('2024-12-31'), D('2023-12-31')]);
+    expect(tb.rows[0]!.yoy![1]).toBeCloseTo(25);
     expect(tb.total).toBe(3);
   });
 

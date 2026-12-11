@@ -1,8 +1,9 @@
 import { describeCondition, type Alert } from '@tickerglass/alerts';
-import { AlarmClock, MoreHorizontal, Plus } from 'lucide-react';
+import { AlarmClock, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { commands } from '../../commands/registry';
 import { openContextMenu } from '../../ui/ContextMenu';
+import { PanelEmpty } from '../../ui/PanelEmpty';
 import { confirmDialog } from '../../ui/Prompt';
 import { deleteAlert, setAlertStatus } from '../sync';
 import { useAlerts } from '../store';
@@ -82,18 +83,16 @@ export function AlertList() {
 
   if (!all.length && status !== 'loading')
     return (
-      <div className="rs-empty">
-        <AlarmClock size={40} strokeWidth={1.2} />
-        <div className="rs-empty-title">No alerts yet</div>
-        <div className="rs-empty-text">Get notified when a price or indicator hits a level.</div>
-        <button
-          type="button"
-          className="io-btn io-btn-primary rs-empty-btn"
-          onClick={() => commands.execute('alert.create', {})}
-        >
-          <Plus size={16} /> Create alert
-        </button>
-      </div>
+      <PanelEmpty
+        icon={AlarmClock}
+        title="No alerts yet"
+        text="Get notified when a price or indicator hits a level."
+        action={{
+          label: 'Create alert',
+          icon: Plus,
+          onClick: () => commands.execute('alert.create', {}),
+        }}
+      />
     );
 
   return (
@@ -151,7 +150,7 @@ export function AlertList() {
       {shown.length ? (
         shown.map((a) => <AlertRow key={a.id} alert={a} waiting={waiting.get(a.id) ?? null} />)
       ) : (
-        <div className="rs-empty-text al-none">No alerts match.</div>
+        <PanelEmpty icon={Search} title="No alerts match" text="Try another search or filter." />
       )}
     </div>
   );

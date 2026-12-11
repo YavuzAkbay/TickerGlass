@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { migrateNavigator, NAV_SECTIONS, partializeUi, UI_STORE_VERSION, useUiStore } from './ui';
+import {
+  migrateNavigator,
+  migrateNavWidths,
+  NAV_SECTIONS,
+  partializeUi,
+  UI_STORE_VERSION,
+  useUiStore,
+} from './ui';
 import { SETTING_DEFS } from '../persist/settingsSync';
 
 const uiPrefs = SETTING_DEFS.find((d) => d.key === 'ui.prefs')!;
@@ -7,12 +14,12 @@ const uiPrefs = SETTING_DEFS.find((d) => d.key === 'ui.prefs')!;
 describe('migrateNavigator', () => {
   it('v2: closed dock with a remembered tab keeps the tab and stays closed', () => {
     const out = migrateNavigator({ rightPanel: null, dockTab: 'notes', dockHeight: 300 });
-    expect(out).toEqual({ navOpen: false, navSection: 'notes', navWidth: 260 });
+    expect(out).toEqual({ navOpen: false, navSection: 'notes' });
   });
 
   it('v2: open panel opens the navigator on that section', () => {
     const out = migrateNavigator({ rightPanel: 'alerts', dockTab: 'alerts', dockHeight: 260 });
-    expect(out).toEqual({ navOpen: true, navSection: 'alerts', navWidth: 260 });
+    expect(out).toEqual({ navOpen: true, navSection: 'alerts' });
   });
 
   it('maps the removed details panel to the watchlist', () => {
@@ -39,13 +46,12 @@ describe('migrateNavigator', () => {
     expect(out).toEqual({
       navOpen: true,
       navSection: 'timeline',
-      navWidth: 260,
       activeTool: 'cross',
     });
   });
 
   it('defaults to an open watchlist when no panel keys exist', () => {
-    expect(migrateNavigator({})).toEqual({ navOpen: true, navSection: 'watchlist', navWidth: 260 });
+    expect(migrateNavigator({})).toEqual({ navOpen: true, navSection: 'watchlist' });
   });
 
   it('ignores unknown section names', () => {
@@ -68,19 +74,40 @@ describe('migrateNavigator', () => {
   });
 });
 
+describe('migrateNavWidths', () => {
+  it('v4: a changed width stays with the section that was open', () => {
+    expect(migrateNavWidths({ navSection: 'notes', navWidth: 360 })).toEqual({
+      navSection: 'notes',
+      navWidths: { notes: 360 },
+    });
+  });
+
+  it('v4: the old default width is dropped, so every section gets its own', () => {
+    expect(migrateNavWidths({ navSection: 'notes', navWidth: 260 })).toEqual({
+      navSection: 'notes',
+    });
+  });
+
+  it('keeps existing per-section widths and is idempotent', () => {
+    const state = { navSection: 'notes', navWidths: { options: 400 } };
+    expect(migrateNavWidths({ ...state, navWidth: 300 })).toEqual(state);
+    expect(migrateNavWidths(state)).toEqual(state);
+  });
+});
+
 describe('ui store navigator', () => {
   beforeEach(() => {
     useUiStore.setState({
       navOpen: true,
       navSection: 'watchlist',
-      navWidth: 260,
+      navWidths: {},
       inspectorWidth: 300,
       inspector: null,
     });
   });
 
-  it('is at version 4', () => {
-    expect(UI_STORE_VERSION).toBe(4);
+  it('is at version 5', () => {
+    expect(UI_STORE_VERSION).toBe(5);
     expect(NAV_SECTIONS[0]).toBe('watchlist');
   });
 
@@ -102,12 +129,20 @@ describe('ui store navigator', () => {
   });
 
   it('clamps widths', () => {
-    useUiStore.getState().setNavWidth(50);
-    expect(useUiStore.getState().navWidth).toBe(200);
-    useUiStore.getState().setNavWidth(9999);
-    expect(useUiStore.getState().navWidth).toBe(480);
+    useUiStore.getState().setNavWidth('notes', 50);
+    expect(useUiStore.getState().navWidths.notes).toBe(200);
+    useUiStore.getState().setNavWidth('notes', 9999);
+    expect(useUiStore.getState().navWidths.notes).toBe(480);
     useUiStore.getState().setInspectorWidth(10);
     expect(useUiStore.getState().inspectorWidth).toBe(260);
+  });
+
+  it('resizes and resets one section without touching the others', () => {
+    useUiStore.getState().setNavWidth('notes', 300);
+    useUiStore.getState().setNavWidth('options', 440);
+    expect(useUiStore.getState().navWidths).toEqual({ notes: 300, options: 440 });
+    useUiStore.getState().resetNavWidth('notes');
+    expect(useUiStore.getState().navWidths).toEqual({ options: 440 });
   });
 
   it('opens and closes the inspector', () => {
@@ -128,7 +163,7 @@ describe('ui store navigator', () => {
 
 describe('ui.prefs sync', () => {
   beforeEach(() => {
-    useUiStore.setState({ navOpen: true, navSection: 'watchlist', navWidth: 260 });
+    useUiStore.setState({ navOpen: true, navSection: 'watchlist', navWidths: {} });
   });
 
   it('migrates a legacy server payload with rightPanel', () => {
@@ -142,19 +177,24 @@ describe('ui.prefs sync', () => {
   it('applies a legacy open panel and rejects unknown sections', () => {
     uiPrefs.write({ rightPanel: 'notes' });
     expect(useUiStore.getState()).toMatchObject({ navOpen: true, navSection: 'notes' });
-    uiPrefs.write({ navSection: 'bogus', navOpen: false, navWidth: 300 });
+    uiPrefs.write({ navSection: 'bogus', navOpen: false, navWidths: { notes: 300 } });
     expect(useUiStore.getState()).toMatchObject({
       navOpen: false,
       navSection: 'notes',
-      navWidth: 300,
+      navWidths: { notes: 300 },
     });
   });
 
   it('applies current-shape payloads and never reads replayTrading', () => {
-    uiPrefs.write({ navOpen: true, navSection: 'timeline', navWidth: 320, inspectorWidth: 280 });
+    uiPrefs.write({
+      navOpen: true,
+      navSection: 'timeline',
+      navWidths: { timeline: 320 },
+      inspectorWidth: 280,
+    });
     expect(useUiStore.getState()).toMatchObject({
       navSection: 'timeline',
-      navWidth: 320,
+      navWidths: { timeline: 320 },
       inspectorWidth: 280,
     });
     useUiStore.setState({ navSection: 'replayTrading' });
@@ -162,28 +202,35 @@ describe('ui.prefs sync', () => {
   });
 
   it('keeps local nav prefs when the payload has no nav keys', () => {
-    useUiStore.setState({ navOpen: false, navSection: 'timeline', navWidth: 400 });
+    useUiStore.setState({ navOpen: false, navSection: 'timeline', navWidths: { timeline: 400 } });
     uiPrefs.write({ toolRailHidden: true });
     expect(useUiStore.getState()).toMatchObject({
       navOpen: false,
       navSection: 'timeline',
-      navWidth: 400,
+      navWidths: { timeline: 400 },
       toolRailHidden: true,
     });
   });
 
-  it('legacy payload migrates the section but leaves the local width', () => {
-    useUiStore.setState({ navWidth: 400 });
+  it('legacy payload migrates the section but leaves the local widths', () => {
+    useUiStore.setState({ navWidths: { alerts: 400 } });
     uiPrefs.write({ rightPanel: 'alerts', dockHeight: 300 });
     expect(useUiStore.getState()).toMatchObject({
       navOpen: true,
       navSection: 'alerts',
-      navWidth: 400,
+      navWidths: { alerts: 400 },
     });
   });
 
-  it('clamps incoming widths', () => {
-    uiPrefs.write({ navWidth: 5000, inspectorWidth: 1 });
-    expect(useUiStore.getState()).toMatchObject({ navWidth: 480, inspectorWidth: 260 });
+  it('migrates a server payload with the old shared width', () => {
+    uiPrefs.write({ navSection: 'options', navWidth: 360 });
+    expect(useUiStore.getState().navWidths).toEqual({ options: 360 });
+    expect(useUiStore.getState()).not.toHaveProperty('navWidth');
+  });
+
+  it('clamps incoming widths and drops unknown sections', () => {
+    uiPrefs.write({ navWidths: { notes: 5000, bogus: 300 }, inspectorWidth: 1 });
+    expect(useUiStore.getState().navWidths).toEqual({ notes: 480 });
+    expect(useUiStore.getState().inspectorWidth).toBe(260);
   });
 });

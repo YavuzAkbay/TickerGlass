@@ -15,7 +15,9 @@ import { fetchDailyCloses } from '../portfolio/dailyFeed';
 import { fmtSigned } from '../sidebar/format';
 import { useNow } from '../sidebar/hooks';
 import { useChartView } from '../store/chartView';
-import { EmptyBox, ErrorBox, Skeleton } from './Boxes';
+import { ErrorBox } from '../ui/ErrorBox';
+import { Skeleton } from '../ui/Skeleton';
+import { EmptyBox } from './Boxes';
 import { MetricSpark } from './MetricSpark';
 import { PeersTab } from './PeersTab';
 import {
@@ -113,7 +115,7 @@ function useFundamentalsData(symbol: string, enabled: boolean) {
   return { load, retry: () => setNonce((n) => n + 1) };
 }
 
-/** Statement table: periods as columns (newest right), a YoY line under the rows that have one. */
+/** Statement table: periods as columns (newest left), a YoY line under the rows that have one. */
 export function StatementsTable({
   table,
   currency,
@@ -250,7 +252,11 @@ function StatementsTab({ res }: { res: Fundamentals }) {
         {table ? (
           <StatementsTable table={table} currency={res.info?.currency} />
         ) : (
-          <EmptyBox text={t('fund.noStatement')} testId="fund-empty" />
+          <EmptyBox
+            title={t('fund.noStatementTitle')}
+            text={t('fund.noStatement')}
+            testId="fund-empty"
+          />
         )}
       </div>
       <p className="fv-note" data-testid="fund-footer">
@@ -273,6 +279,8 @@ export function ValuationView({
   basis: Basis;
 }) {
   const t = useT();
+  // `rows` is oldest first (the trend bars read left to right); the period table is not.
+  const newestFirst = [...rows].reverse();
   return (
     <>
       <div className="fv-scroll">
@@ -327,7 +335,7 @@ export function ValuationView({
           <thead>
             <tr>
               <th scope="col" aria-label={t('fund.val.metric')} />
-              {rows.map((r) => (
+              {newestFirst.map((r) => (
                 <th key={r.t} scope="col" className="rs-num">
                   {periodLabel(r.t)}
                 </th>
@@ -338,7 +346,7 @@ export function ValuationView({
             {METRICS.map((m) => (
               <tr key={m}>
                 <th scope="row">{t(METRIC_KEYS[m])}</th>
-                {rows.map((r) => (
+                {newestFirst.map((r) => (
                   <td key={r.t} className={`rs-num ${signClass(r.values[m])}`}>
                     {fmtMetric(m, r.values[m])}
                   </td>
@@ -413,10 +421,18 @@ function ValuationTab({
   }, [selected, got, count, lines, info]);
 
   let body: ReactNode;
-  if (!selected) body = <EmptyBox text={t('fund.val.empty')} testId="fund-val-empty" />;
+  if (!selected)
+    body = (
+      <EmptyBox
+        title={t('fund.val.emptyTitle')}
+        text={t('fund.val.empty')}
+        testId="fund-val-empty"
+      />
+    );
   else if (got?.error)
     body = (
       <ErrorBox
+        className="fv-error"
         message={t('fund.val.error', { error: got.error })}
         retry={() => setNonce((n) => n + 1)}
       />
@@ -450,7 +466,11 @@ export function FundamentalsPanel() {
   else if (!caps.fundamentalsStatements || load.kind === 'unsupported')
     body = (
       <div className="fv-body">
-        <EmptyBox text={t('fund.unsupported', { provider })} testId="fund-unsupported" />
+        <EmptyBox
+          title={t('fund.unsupportedTitle')}
+          text={t('fund.unsupported', { provider })}
+          testId="fund-unsupported"
+        />
       </div>
     );
   else if (load.kind === 'loading')
@@ -462,13 +482,21 @@ export function FundamentalsPanel() {
   else if (load.kind === 'error')
     body = (
       <div className="fv-body">
-        <ErrorBox message={t('fund.error', { error: load.error })} retry={retry} />
+        <ErrorBox
+          className="fv-error"
+          message={t('fund.error', { error: load.error })}
+          retry={retry}
+        />
       </div>
     );
   else if (periodCounts(load.res).annual + periodCounts(load.res).quarterly === 0)
     body = (
       <div className="fv-body">
-        <EmptyBox text={t('fund.noStatements')} testId="fund-empty" />
+        <EmptyBox
+          title={t('fund.noStatementsTitle')}
+          text={t('fund.noStatements')}
+          testId="fund-empty"
+        />
       </div>
     );
   else if (tab === 'statements') body = <StatementsTab res={load.res} />;

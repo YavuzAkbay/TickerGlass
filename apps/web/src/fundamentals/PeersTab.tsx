@@ -4,7 +4,9 @@ import { commands } from '../commands/registry';
 import { useT } from '../i18n';
 import { cachedPeers, fetchPeers, type PeersResponse } from '../peers/api';
 import { changeClass, fmtCap, fmtMultiple, fmtPrice, fmtSigned } from '../sidebar/format';
-import { EmptyBox, ErrorBox, Skeleton } from './Boxes';
+import { ErrorBox } from '../ui/ErrorBox';
+import { Skeleton } from '../ui/Skeleton';
+import { EmptyBox } from './Boxes';
 
 interface State {
   key: string;
@@ -108,9 +110,17 @@ export function PeersTab({ symbol }: { symbol: string }) {
   if (loading) {
     body = <Skeleton />;
   } else if (error && !data) {
-    body = <ErrorBox message={t('fund.peers.error', { error })} retry={retry} />;
+    body = (
+      <ErrorBox className="fv-error" message={t('fund.peers.error', { error })} retry={retry} />
+    );
   } else if (!data || data.rows.every((r) => r.self)) {
-    body = <EmptyBox text={t('fund.peers.empty')} testId="fund-peers-empty" />;
+    body = (
+      <EmptyBox
+        title={t('fund.peers.emptyTitle')}
+        text={t('fund.peers.empty')}
+        testId="fund-peers-empty"
+      />
+    );
   } else {
     const group = data.basis === 'industry' ? data.industry : data.sector;
     body = (

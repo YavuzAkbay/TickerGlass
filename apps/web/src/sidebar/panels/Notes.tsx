@@ -38,12 +38,11 @@ export function Notes() {
   const setScope = useNotesTarget.getState().setScope;
   return (
     <div className="rs-notes" data-testid="notes-panel">
-      <div className="rs-notes-tabs" role="tablist" aria-label="Note">
+      <div className="wl-seg rs-notes-seg" role="tablist" aria-label="Note">
         <button
           type="button"
           role="tab"
           aria-selected={scope === 'symbol'}
-          className={`rs-notes-tab${scope === 'symbol' ? ' active' : ''}`}
           data-testid="notes-tab-symbol"
           onClick={() => setScope('symbol')}
         >
@@ -53,7 +52,6 @@ export function Notes() {
           type="button"
           role="tab"
           aria-selected={scope === 'general'}
-          className={`rs-notes-tab${scope === 'general' ? ' active' : ''}`}
           onClick={() => setScope('general')}
         >
           General

@@ -98,9 +98,9 @@ describe('StatementsTable', () => {
   )!;
   const html = renderToStaticMarkup(<StatementsTable table={table} currency="USD" />);
 
-  it('shows compact amounts, newest period right, and the currency', () => {
+  it('shows compact amounts, newest period left, and the currency', () => {
     expect(html).toContain('>Amounts in USD<');
-    expect(html.indexOf('Dec 2023')).toBeLessThan(html.indexOf('Dec 2024'));
+    expect(html.indexOf('Dec 2024')).toBeLessThan(html.indexOf('Dec 2023'));
     expect(html).toContain('>1.23B<');
     expect(html).toContain('>456M<');
     expect(html).toContain('>1.50<');
@@ -161,7 +161,7 @@ describe('ValuationView', () => {
     expect(ev).toContain('>12.5x<');
     expect(ev).not.toContain('<svg');
     expect(html).toContain('data-testid="fund-val-periods"');
-    expect(html).toContain('Dec 2024');
+    expect(html.indexOf('Dec 2024')).toBeLessThan(html.indexOf('Dec 2023'));
   });
 });
 

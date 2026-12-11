@@ -13,11 +13,14 @@ import { openAlertLog, useAlerts } from '../alerts/store';
 import { useCapabilities, useProviderName } from '../api/provider';
 import type { NewsItem } from '../api/types';
 import { eventsPath, EVENTS_TTL_MS, type EventsResponse } from '../events/api';
+import { ErrorBox } from '../ui/ErrorBox';
+import { Skeleton } from '../ui/Skeleton';
 import { useT } from '../i18n';
 import { relativeTime } from '../sidebar/format';
 import { useApi, useNow } from '../sidebar/hooks';
 import { useChartView } from '../store/chartView';
 import { useUiStore } from '../store/ui';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { isFlagRef, resolveActive } from '../watchlist/model';
 import { useWatchlistPrefs } from '../watchlist/prefs';
 import { useWatchlistStore } from '../watchlist/store';
@@ -181,12 +184,18 @@ export function Timeline() {
         </div>
       )}
       {news.error ? (
-        <div className="rs-error tl-error" role="alert">
-          <span>{t('timeline.newsError', { error: news.error })}</span>
-          <button type="button" className="io-btn rs-error-btn" onClick={news.retry}>
-            {t('nav.retry')}
-          </button>
-        </div>
+        <ErrorBox
+          className="tl-error"
+          message={t('timeline.newsError', { error: news.error })}
+          retry={news.retry}
+        />
+      ) : null}
+      {events.error ? (
+        <ErrorBox
+          className="tl-error"
+          message={t('timeline.eventsError', { error: events.error })}
+          retry={events.retry}
+        />
       ) : null}
       {upcoming.length ? (
         <section aria-label={t('timeline.upcoming')}>
@@ -214,20 +223,17 @@ export function Timeline() {
           </ul>
         </section>
       ) : loading ? (
-        <div className="rs-skel-block" aria-busy="true" aria-label={t('nav.loading')}>
-          {[0, 1, 2, 3].map((i) => (
-            <i key={i} className="rs-skel" style={{ width: `${90 - i * 15}%` }} />
-          ))}
-        </div>
-      ) : (
-        <div className="rs-empty tl-empty">
-          <History size={20} aria-hidden="true" />
-          <div className="rs-empty-text">
-            {mode === 'watchlist' && !listSymbols.length
+        <Skeleton />
+      ) : news.error || events.error ? null : (
+        <PanelEmpty
+          icon={History}
+          title={t('timeline.emptyTitle')}
+          text={
+            mode === 'watchlist' && !listSymbols.length
               ? t('timeline.emptyList')
-              : t('timeline.empty')}
-          </div>
-        </div>
+              : t('timeline.empty')
+          }
+        />
       )}
       {mode === 'watchlist' && listSymbols.length ? (
         <p className="tl-note">{t('timeline.watchlistNote')}</p>

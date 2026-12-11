@@ -1,11 +1,21 @@
 import { Sigma } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ApiError, errorMessage, isUnsupported } from '../api/client';
 import { useCapabilities, useProviderName } from '../api/provider';
+import { Skeleton } from '../ui/Skeleton';
 import { useT, type MessageKey } from '../i18n';
 import { fmtPrice } from '../sidebar/format';
 import { useNow } from '../sidebar/hooks';
 import { useChartView } from '../store/chartView';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import {
   cachedOptions,
   fetchOptions,
@@ -98,13 +108,8 @@ function useOptions(symbol: string, expiry: string | undefined, enabled: boolean
   return { load, stale, retry: () => setNonce((n) => n + 1) };
 }
 
-function Box({ children, testId }: { children: ReactNode; testId: string }) {
-  return (
-    <div className="rs-empty opt-empty" data-testid={testId}>
-      <Sigma size={20} aria-hidden="true" />
-      <div className="rs-empty-text">{children}</div>
-    </div>
-  );
+function Box({ title, text, testId }: { title: string; text?: string; testId: string }) {
+  return <PanelEmpty icon={Sigma} title={title} text={text} testId={testId} />;
 }
 
 function Seg<T extends string>(props: {
@@ -226,8 +231,18 @@ export function ChainTable({
       </td>
     </tr>
   );
+  // A chain wider than the panel opens on the strike column (calls left, puts right of it).
+  const scroll = useRef<HTMLDivElement>(null);
+  const strikeHead = useRef<HTMLTableCellElement>(null);
+  useLayoutEffect(() => {
+    const box = scroll.current;
+    // The header cell, not a body one: those are sticky, so their offset moves with the scroll.
+    const head = strikeHead.current;
+    if (!box || !head || box.scrollWidth <= box.clientWidth) return;
+    box.scrollLeft = head.offsetLeft - (box.clientWidth - head.offsetWidth) / 2;
+  }, [rows, side]);
   return (
-    <div className="opt-scroll">
+    <div className="opt-scroll" ref={scroll}>
       <table className="opt-table" data-testid="opt-chain">
         {currency ? <caption className="opt-cap">{t('opt.currency', { currency })}</caption> : null}
         <thead>
@@ -252,7 +267,7 @@ export function ChainTable({
                   </th>
                 ))
               : null}
-            <th scope="col" className="rs-num opt-strike-head">
+            <th ref={strikeHead} scope="col" className="rs-num opt-strike-head">
               {t('opt.col.strike')}
             </th>
             {showPuts
@@ -291,7 +306,8 @@ export function ChainTable({
 function ChainView({ data, tab, side }: { data: OptionsResponse; tab: OptTab; side: OptSide }) {
   const t = useT();
   const rows = useMemo(() => buildRows(data.calls, data.puts), [data]);
-  if (rows.length === 0) return <Box testId="opt-empty">{t('opt.empty')}</Box>;
+  if (rows.length === 0)
+    return <Box testId="opt-empty" title={t('opt.emptyTitle')} text={t('opt.empty')} />;
   if (tab === 'smile') return <SmileChart calls={data.calls} puts={data.puts} spot={data.spot} />;
   return <ChainTable rows={rows} spot={data.spot} currency={data.currency} side={side} />;
 }
@@ -311,8 +327,14 @@ export function OptionsPanel() {
 
   let body: ReactNode;
   if (!caps.options || load.kind === 'unsupported')
-    body = <Box testId="opt-unsupported">{t('opt.unsupported', { provider })}</Box>;
-  else if (load.kind === 'none') body = <Box testId="opt-none">{t('opt.none', { symbol })}</Box>;
+    body = (
+      <Box
+        testId="opt-unsupported"
+        title={t('opt.unsupportedTitle')}
+        text={t('opt.unsupported', { provider })}
+      />
+    );
+  else if (load.kind === 'none') body = <Box testId="opt-none" title={t('opt.none', { symbol })} />;
   else if (load.kind === 'error')
     body = (
       <div className="rs-error opt-error" role="alert">
@@ -322,14 +344,7 @@ export function OptionsPanel() {
         </button>
       </div>
     );
-  else if (!data)
-    body = (
-      <div className="rs-skel-block opt-skel" aria-busy="true" aria-label={t('nav.loading')}>
-        {[0, 1, 2, 3].map((i) => (
-          <i key={i} className="rs-skel" style={{ width: `${90 - i * 15}%` }} />
-        ))}
-      </div>
-    );
+  else if (!data) body = <Skeleton />;
   else body = <ChainView data={data} tab={tab} side={side} />;
 
   const usable = caps.options && (load.kind === 'ready' || load.kind === 'loading');

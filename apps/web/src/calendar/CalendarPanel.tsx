@@ -2,10 +2,12 @@ import { CalendarDays } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { commands } from '../commands/registry';
+import { Skeleton } from '../ui/Skeleton';
 import { useT, type MessageKey } from '../i18n';
 import { fmtCap, fmtPrice } from '../sidebar/format';
 import { useNow } from '../sidebar/hooks';
 import { useChartView } from '../store/chartView';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import {
   CALENDAR_KINDS,
   CALENDAR_RANGES,
@@ -149,13 +151,7 @@ export function CalendarPanel() {
 
   let body;
   if (loading) {
-    body = (
-      <div className="rs-skel-block" aria-busy="true" aria-label={t('nav.loading')}>
-        {[0, 1, 2, 3].map((i) => (
-          <i key={i} className="rs-skel" style={{ width: `${90 - i * 15}%` }} />
-        ))}
-      </div>
-    );
+    body = <Skeleton />;
   } else if (error && !data) {
     body = (
       <div className="rs-error cal-error" role="alert">
@@ -167,10 +163,12 @@ export function CalendarPanel() {
     );
   } else if (groups.length === 0) {
     body = (
-      <div className="rs-empty cal-empty" data-testid="cal-empty">
-        <CalendarDays size={20} aria-hidden="true" />
-        <div className="rs-empty-text">{t('calendar.empty')}</div>
-      </div>
+      <PanelEmpty
+        icon={CalendarDays}
+        title={t('calendar.emptyTitle')}
+        text={t('calendar.empty')}
+        testId="cal-empty"
+      />
     );
   } else {
     body = <CalendarList groups={groups} chartSymbol={chartSymbol} />;

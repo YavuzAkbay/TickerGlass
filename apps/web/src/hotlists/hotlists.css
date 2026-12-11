@@ -46,6 +46,12 @@
   font-size: 11px;
   line-height: 1.4;
 }
+.hl-error {
+  margin: 8px 12px 0;
+}
+.hl-body .rs-skel-block {
+  padding: 8px 10px;
+}
 .hl-body {
   flex: 1 1 auto;
   min-height: 0;

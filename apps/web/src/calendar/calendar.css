@@ -127,9 +127,11 @@
   font-size: 11.5px;
   text-align: right;
 }
-.cal-body .rs-skel-block,
-.cal-error {
+.cal-body .rs-skel-block {
   padding: 8px 10px;
+}
+.cal-error {
+  margin: 6px 6px 0;
 }
 .cal-note {
   flex: none;

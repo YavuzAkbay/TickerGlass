@@ -9,7 +9,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 14px 0;
+  padding: 10px 12px 0;
 }
 .pf-bar .wl-seg {
   flex: 1;
@@ -42,6 +42,9 @@
   color: var(--muted);
   font-size: 12px;
 }
+.pf-body .rs-skel-block {
+  padding: 8px 12px;
+}
 .pf-pad {
   padding: 12px 14px;
 }
@@ -70,7 +73,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px 14px 0;
+  padding: 8px 12px 0;
 }
 .pf-toolbar .io-input {
   flex: 1 1 80px;
@@ -236,7 +239,7 @@ button.pf-row:focus-visible {
   padding-left: 16px;
 }
 .pf-err {
-  margin: 8px 14px 0;
+  margin: 8px 12px 0;
 }
 .pf-err-text {
   margin: 4px 0 0;

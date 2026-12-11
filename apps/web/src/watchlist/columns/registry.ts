@@ -289,7 +289,8 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
     label: 'Last price',
     short: 'Last',
     align: 'right',
-    width: wide('minmax(54px, 1fr)', 'minmax(64px, 1fr)'),
+    // Wide enough for a five-digit price with cents.
+    width: wide('minmax(70px, 1fr)', 'minmax(64px, 1fr)'),
     surfaces: BOTH,
     sortable: true,
     accessor: (q) => num(q?.last),

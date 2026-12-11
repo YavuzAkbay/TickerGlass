@@ -1,8 +1,10 @@
 import type { Ledger, Valuation, ValuationRow } from '@tickerglass/portfolio';
+import { Briefcase } from 'lucide-react';
 import { useMemo } from 'react';
 import { commands } from '../commands/registry';
 import type { Portfolio, Transaction } from '../api/portfolio';
 import { currencyPrefix, fmtAuto } from '../sidebar/format';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { fmtMoney, fmtMoneySigned, fmtPct, fmtQty, fmtWeight, moneyDigits, tone } from './fmt';
 import { usePortfolio } from './store';
 
@@ -88,19 +90,15 @@ export function Holdings({ portfolio, transactions, ledger, valuation }: Props) 
 
   if (transactions.length === 0)
     return (
-      <div className="rs-empty">
-        <p className="rs-empty-title">No transactions yet</p>
-        <p className="rs-empty-text">
-          Add trades by hand or import a broker CSV, and your holdings appear here.
-        </p>
-        <button
-          type="button"
-          className="io-btn io-btn-primary rs-empty-btn"
-          onClick={() => usePortfolio.getState().set({ tab: 'activity' })}
-        >
-          Go to Activity
-        </button>
-      </div>
+      <PanelEmpty
+        icon={Briefcase}
+        title="No transactions yet"
+        text="Add trades by hand or import a broker CSV, and your holdings appear here."
+        action={{
+          label: 'Go to Activity',
+          onClick: () => usePortfolio.getState().set({ tab: 'activity' }),
+        }}
+      />
     );
 
   return (
@@ -249,7 +247,7 @@ export function Holdings({ portfolio, transactions, ledger, valuation }: Props) 
           ))}
         </ul>
       ) : (
-        <p className="pf-muted pf-pad">No open positions.</p>
+        <PanelEmpty icon={Briefcase} title="No open positions" text="Every position is closed." />
       )}
 
       {valuation.cash.length ? (

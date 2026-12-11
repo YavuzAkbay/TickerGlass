@@ -8,7 +8,7 @@ import { resolveDrawingType } from '@tickerglass/engine';
 import * as persistence from '../api/persistence';
 import { BUNDLE_VERSION, type Bundle } from '../api/types';
 import { parseStoredDrawings, STORAGE_KEY as DRAWINGS_KEY } from '../drawings/store';
-import { migrateNavigator, migrateToolIds } from '../store/ui';
+import { migrateNavigator, migrateNavWidths, migrateToolIds } from '../store/ui';
 import { LAYOUT_SCHEMA_VERSION, type LayoutState } from './layoutState';
 import { DEFAULT_TEMPLATE_NAME } from './drawingTemplatesSync';
 import { CACHE_USER_KEY, ownerMatchesUser } from '../auth/cacheGuard';
@@ -156,23 +156,26 @@ export function buildMigrationBundle(
   const ui = persisted(storage, 'tickerglass-ui');
   if (ui) {
     bundle.settings!['ui.prefs'] = migrateToolIds(
-      migrateNavigator(
-        pick(ui, [
-          'rightPanel',
-          'dockTab',
-          'rightWidth',
-          'navOpen',
-          'navSection',
-          'navWidth',
-          'inspectorWidth',
-          'groupTools',
-          'favoriteTools',
-          'showFavoritesBar',
-          'stayInDrawingMode',
-          'syncNewDrawings',
-          'lockAll',
-          'hideAll',
-        ]),
+      migrateNavWidths(
+        migrateNavigator(
+          pick(ui, [
+            'rightPanel',
+            'dockTab',
+            'rightWidth',
+            'navOpen',
+            'navSection',
+            'navWidth',
+            'navWidths',
+            'inspectorWidth',
+            'groupTools',
+            'favoriteTools',
+            'showFavoritesBar',
+            'stayInDrawingMode',
+            'syncNewDrawings',
+            'lockAll',
+            'hideAll',
+          ]),
+        ),
       ),
     );
     if (typeof ui.notes === 'string' && ui.notes)

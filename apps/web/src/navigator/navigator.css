@@ -8,17 +8,52 @@
   background: var(--panel);
 }
 .nav-rail-col {
+  --nav-rail-w: var(--rail-w);
+  /* Width of the overlay while expanded. */
+  --nav-fly-w: 224px;
+  position: relative;
   display: flex;
-  flex: 0 0 var(--rail-w);
+  flex: 0 0 var(--nav-rail-w);
   flex-direction: column;
-  width: var(--rail-w);
+  width: var(--nav-rail-w);
   border-left: 1px solid var(--border);
+}
+@media (pointer: fine) {
+  .nav-rail-col {
+    --nav-rail-w: 44px;
+  }
+}
+/* The rail itself: pinned to the right edge of its column and widened over the content when
+   expanded, so nothing beside it resizes. Everything inside is anchored to the right, so the
+   icons stay put while it slides. */
+.nav-fly {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--nav-rail-w) - 1px);
+  overflow: hidden;
+  background: var(--panel);
+  user-select: none;
+  transition:
+    width var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+.nav-fly[data-expanded] {
+  width: var(--nav-fly-w);
+  background: var(--raised);
+  box-shadow:
+    -1px 0 0 var(--border-strong),
+    var(--elev-2);
 }
 /* The desk switcher sits above the section tabs, split off by a hairline. */
 .nav-desk-slot {
   display: flex;
-  justify-content: center;
-  padding: 6px 0;
+  flex: none;
+  padding: 4px 0;
   border-bottom: 1px solid var(--border);
 }
 .nav-desk.set {
@@ -36,59 +71,184 @@
   font-weight: 600;
 }
 .nav-rail {
+  --nav-row-h: 40px;
   display: flex;
   flex: 1;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 0;
-  user-select: none;
+  min-height: 0;
+  padding: 4px 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
 }
+.nav-rail::-webkit-scrollbar {
+  display: none;
+}
+/* A group: a short rule while collapsed, its caption while expanded. */
+.nav-group {
+  position: relative;
+  flex: 0 0 20px;
+  align-self: stretch;
+  overflow: hidden;
+}
+.nav-group span {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--nav-fly-w);
+  padding-left: 14px;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 22px;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity var(--dur-1);
+}
+.nav-group::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 1px;
+  background: var(--border-strong);
+  transition: opacity var(--dur-1);
+}
+.nav-group:first-child::after {
+  display: none;
+}
+.nav-fly[data-expanded] .nav-group span {
+  opacity: 1;
+}
+.nav-fly[data-expanded] .nav-group::after {
+  opacity: 0;
+}
+/* A row: the icon box on the right, the label to its left (clipped away while collapsed). */
 .nav-tab {
   position: relative;
-  display: inline-flex;
+  display: flex;
   flex: none;
   align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
+  justify-content: flex-end;
+  width: 100%;
+  height: var(--nav-row-h, 40px);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
+/* The highlight, inset from the row. */
+.nav-tab::before {
+  content: '';
+  position: absolute;
+  inset: 2px 4px;
+  border-radius: var(--radius-control);
+}
 .nav-tab:hover {
-  background: var(--hover);
   color: var(--text);
 }
+.nav-tab:hover::before {
+  background: var(--hover);
+}
 .nav-tab.active {
-  background: var(--accent-soft);
   color: var(--accent-text);
 }
 .nav-tab.active::before {
-  content: '';
-  position: absolute;
-  right: -8px;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
+  background: var(--accent-soft);
 }
 .nav-tab:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: -2px;
+  outline: none;
+}
+.nav-tab:focus-visible::before {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* Shrinking a full-width row would drag its icon sideways: nudge only. */
+.nav-fly .nav-tab:active {
+  scale: none;
+}
+.nav-icon {
+  position: relative;
+  display: grid;
+  flex: 0 0 calc(var(--nav-rail-w, 44px) - 1px);
+  place-items: center;
+  align-self: stretch;
+}
+.nav-label {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--nav-rail-w, 44px) - 1px);
+  width: calc(var(--nav-fly-w, 224px) - var(--nav-rail-w, 44px) + 1px);
+  padding: 0 4px 0 14px;
+  overflow: hidden;
+  translate: 0 -50%;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-1),
+    visibility 0s var(--dur-1);
+}
+.nav-fly[data-expanded] .nav-label {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--dur-1) 80ms;
+}
+.nav-name,
+.nav-desc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-name {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 15px;
+}
+.nav-tab.active .nav-name {
+  color: var(--accent-text);
+}
+.nav-desc {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 14px;
 }
 .nav-rail .nav-tab .rs-icon-badge {
   position: absolute;
-  top: -2px;
-  right: -3px;
+  top: 1px;
+  right: 3px;
   margin: 0;
   padding: 0 4px;
   font-size: 10px;
   line-height: 14px;
+}
+/* Short windows: tighter rows before the rail has to scroll. */
+@media (min-width: 769px) and (max-height: 760px) {
+  .nav-rail {
+    --nav-row-h: 34px;
+  }
+  .nav-group {
+    flex-basis: 14px;
+  }
+  .nav-group span {
+    line-height: 15px;
+  }
+  .nav-group::after {
+    top: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-fly,
+  .nav-fly[data-expanded] .nav-label,
+  .nav-label,
+  .nav-group span,
+  .nav-group::after {
+    transition: none;
+  }
 }
 
 /* One-shot pop when an alert is created: icon only, never text. */
@@ -115,7 +275,7 @@
   flex: 0 0 var(--bar-h);
   align-items: center;
   gap: 4px;
-  padding: 0 6px 0 12px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
 }
 .nav-title {
@@ -174,14 +334,6 @@
   );
 }
 
-/* Touch: 40px tabs. */
-@media (pointer: coarse) {
-  .nav-tab {
-    width: 40px;
-    height: 40px;
-  }
-}
-
 /* ---- Phones: bottom tab bar + bottom sheet ---- */
 .nav-draw-slot {
   display: none;
@@ -202,22 +354,49 @@
     border-left: 0;
     background: var(--panel);
   }
+  /* No overlay here: the desk slot and the tabs are items of the bar itself. */
+  .nav-fly {
+    display: contents;
+  }
+  .nav-label,
+  .nav-group {
+    display: none;
+  }
   .nav-desk-slot {
     align-items: center;
     padding: 0 4px;
     border-bottom: 0;
     border-right: 1px solid var(--border);
   }
+  .nav-icon {
+    display: contents;
+  }
   .nav-rail {
     flex-direction: row;
     justify-content: space-around;
     min-width: 0;
     padding: 0 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    overflow: auto hidden;
+    user-select: none;
   }
-  .nav-rail::-webkit-scrollbar {
+  .nav-tab {
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-control);
+  }
+  .nav-tab::before {
     display: none;
+  }
+  .nav-tab:hover {
+    background: var(--hover);
+  }
+  .nav-tab.active {
+    background: var(--accent-soft);
+  }
+  .nav-tab:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: -2px;
   }
   .nav-rail .nav-tab,
   .nav-draw {
@@ -228,12 +407,11 @@
     margin: auto 0;
   }
   .nav-tab.active::before {
-    left: 8px;
-    right: 8px;
-    top: -4px;
-    bottom: auto;
-    width: auto;
+    display: block;
+    inset: -4px 8px auto;
     height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
   }
   .nav-draw-slot {
     display: flex;
@@ -461,7 +639,7 @@
   text-align: center;
 }
 .tl-error {
-  margin: 0 12px;
+  margin: 0 12px 4px;
 }
 .tl-panel > .tl-unsupported.rs-pad {
   margin: 0 12px;

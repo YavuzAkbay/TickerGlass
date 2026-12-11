@@ -5,18 +5,13 @@ import { useT } from '../i18n';
 import { selectAiEnabled, useAiStatus } from '../ai/store';
 import { useIsAdmin } from '../auth/access';
 import { useReplayStore } from '../replay/store';
-import {
-  DEFAULT_NAV_WIDTH,
-  MAX_NAV_WIDTH,
-  MIN_NAV_WIDTH,
-  useUiStore,
-  type NavSection,
-} from '../store/ui';
+import { MAX_NAV_WIDTH, MIN_NAV_WIDTH, useUiStore, type NavSection } from '../store/ui';
 import { IconButton } from '../ui/IconButton';
-import { useIsMobile } from '../ui/useMediaQuery';
+import { useIsCoarsePointer, useIsMobile } from '../ui/useMediaQuery';
 import '../sidebar/sidebar.css';
 import { DeskButton } from '../desk/DeskButton';
 import { NavRail } from './NavRail';
+import { RailFlyout } from './RailFlyout';
 import { SECTIONS } from './sections';
 import './navigator.css';
 
@@ -26,18 +21,19 @@ const KEY_STEP = 16;
 const closeSheet = () => useUiStore.getState().set({ navSheet: false });
 
 /**
- * Right-hand navigator: an always-visible rail plus a resizable, collapsible section panel.
+ * Right-hand navigator: an always-visible rail (expands over the content on hover or keyboard
+ * focus) plus a resizable, collapsible section panel.
  * Phones (useIsMobile): the rail becomes the bottom tab bar (with the drawing tools toggle)
  * and the panel a bottom sheet over the chart, closed by its scrim or Escape.
  */
 export function Navigator() {
   const t = useT();
   const mobile = useIsMobile();
+  const coarse = useIsCoarsePointer();
   const toolsOpen = useUiStore((s) => s.mobileToolsOpen);
   const navOpen = useUiStore((s) => (mobile ? s.navSheet : s.navOpen));
   const navSection = useUiStore((s) => s.navSection);
-  const width = useUiStore((s) => s.navWidth);
-  const setNavWidth = useUiStore((s) => s.setNavWidth);
+  const navWidths = useUiStore((s) => s.navWidths);
   const replaying = useReplayStore((s) => s.status !== 'off');
   const drag = useRef<{ x: number; w: number } | null>(null);
 
@@ -56,6 +52,10 @@ export function Navigator() {
   const def = sections.find((s) => s.id === navSection) ?? sections[0];
   const open = navOpen && !!def;
   const sheet = mobile && open;
+  const width = def ? (navWidths[def.id] ?? def.defaultWidth) : 0;
+  const setWidth = (w: number) => {
+    if (def) useUiStore.getState().setNavWidth(def.id, w);
+  };
 
   // The incoming section eases in on a tab change only (not on unrelated re-renders or when
   // the panel merely reopens). The class may stay on: dropping it replays nothing.
@@ -88,14 +88,14 @@ export function Navigator() {
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     // The panel sits left of the rail: dragging its left edge leftwards widens it.
-    if (drag.current) setNavWidth(drag.current.w - (e.clientX - drag.current.x));
+    if (drag.current) setWidth(drag.current.w - (e.clientX - drag.current.x));
   };
   const onPointerUp = () => {
     drag.current = null;
   };
   const onResizeKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowLeft') setNavWidth(width + KEY_STEP);
-    else if (e.key === 'ArrowRight') setNavWidth(width - KEY_STEP);
+    if (e.key === 'ArrowLeft') setWidth(width + KEY_STEP);
+    else if (e.key === 'ArrowRight') setWidth(width - KEY_STEP);
     else return;
     e.preventDefault();
   };
@@ -103,14 +103,16 @@ export function Navigator() {
   return (
     <nav className={`navigator${open ? ' open' : ''}`} aria-label={t('nav.panels')}>
       <div className="nav-rail-col">
-        <div className="nav-desk-slot">
-          <DeskButton />
-        </div>
-        <NavRail
-          sections={sections}
-          active={open ? def.id : null}
-          orientation={mobile ? 'horizontal' : 'vertical'}
-        />
+        <RailFlyout enabled={!mobile && !coarse}>
+          <div className="nav-desk-slot">
+            <DeskButton />
+          </div>
+          <NavRail
+            sections={sections}
+            active={open ? def.id : null}
+            orientation={mobile ? 'horizontal' : 'vertical'}
+          />
+        </RailFlyout>
         {mobile ? (
           <div className="nav-draw-slot">
             <button
@@ -191,7 +193,7 @@ export function Navigator() {
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
-              onDoubleClick={() => setNavWidth(DEFAULT_NAV_WIDTH)}
+              onDoubleClick={() => useUiStore.getState().resetNavWidth(def.id)}
               onKeyDown={onResizeKey}
             />
           )}

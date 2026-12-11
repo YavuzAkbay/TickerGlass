@@ -1,6 +1,8 @@
 import { Flame, ScanSearch } from 'lucide-react';
 import { useMemo } from 'react';
 import { commands } from '../../commands/registry';
+import { ErrorBox } from '../../ui/ErrorBox';
+import { Skeleton } from '../../ui/Skeleton';
 import { HotlistRows } from '../../hotlists/HotlistRows';
 import { useHotlist, useListInfos } from '../../hotlists/hooks';
 import {
@@ -17,6 +19,7 @@ import { useLiveQuotes } from '../../quotes/hooks';
 import { screenerMode } from '../../screener/server/mode';
 import { useScreenerStatus } from '../../screener/server/hooks';
 import { useChartView } from '../../store/chartView';
+import { PanelEmpty } from '../../ui/PanelEmpty';
 import '../../hotlists/hotlists.css';
 
 /**
@@ -44,51 +47,42 @@ export function Hotlists() {
   const quotes = useLiveQuotes(liveSymbols(rows));
   const kindLabel = t(KIND_META[kind].label);
 
-  const openScreener = (
-    <button
-      type="button"
-      className="io-btn rs-empty-btn"
-      data-testid="hl-open-screener"
-      onClick={() => commands.execute('view.screener')}
-    >
-      <ScanSearch size={14} /> {t('hl.openScreener')}
-    </button>
-  );
+  const openScreener = {
+    label: t('hl.openScreener'),
+    icon: ScanSearch,
+    testId: 'hl-open-screener',
+    onClick: () => commands.execute('view.screener'),
+  };
 
   let body;
   if (!loaded) {
-    body = <div className="rs-pad rs-muted">{t('hl.loading')}</div>;
+    body = <Skeleton />;
   } else if (!server) {
     const building = status?.reason === 'first_run' && !!status.running;
     body = (
-      <div className="rs-empty" data-testid="hl-empty">
-        <Flame size={36} strokeWidth={1.2} />
-        <div className="rs-empty-title">{t('hl.empty.title')}</div>
-        <div className="rs-empty-text">
-          {t(building ? 'hl.empty.building' : status ? 'hl.empty.noSnapshot' : 'hl.empty.offline')}
-        </div>
-        {openScreener}
-      </div>
+      <PanelEmpty
+        icon={Flame}
+        title={t('hl.empty.title')}
+        text={t(
+          building ? 'hl.empty.building' : status ? 'hl.empty.noSnapshot' : 'hl.empty.offline',
+        )}
+        action={openScreener}
+        testId="hl-empty"
+      />
     );
   } else if (error && !data) {
-    body = (
-      <div className="rs-inline-error" role="alert">
-        {error}{' '}
-        <button type="button" className="io-btn rs-error-btn" onClick={retry}>
-          {t('hl.retry')}
-        </button>
-      </div>
-    );
+    body = <ErrorBox className="hl-error" message={error} retry={retry} />;
   } else if (!data) {
-    body = <div className="rs-pad rs-muted">{t('hl.loading')}</div>;
+    body = <Skeleton />;
   } else if (data.asOf === null || rows.length === 0) {
     body = (
-      <div className="rs-empty" data-testid="hl-none">
-        <Flame size={36} strokeWidth={1.2} />
-        <div className="rs-empty-title">{t('hl.none.title', { kind: kindLabel })}</div>
-        <div className="rs-empty-text">{t('hl.none.text')}</div>
-        {openScreener}
-      </div>
+      <PanelEmpty
+        icon={Flame}
+        title={t('hl.none.title', { kind: kindLabel })}
+        text={t('hl.none.text')}
+        action={openScreener}
+        testId="hl-none"
+      />
     );
   } else {
     body = (

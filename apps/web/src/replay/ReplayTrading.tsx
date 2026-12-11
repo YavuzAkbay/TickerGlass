@@ -1,3 +1,4 @@
+import { ArrowUpDown } from 'lucide-react';
 import {
   changeClass,
   priceDecimals,
@@ -6,6 +7,7 @@ import {
   makeDateFormatter,
   resolveTimezone,
 } from '../sidebar/format';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { useReplaySymbolInfo, useReplayView } from './instance';
 import { totalPnl, unrealized } from './paper';
 import { useTrading } from './trading';
@@ -77,9 +79,11 @@ export function ReplayTrading() {
       </div>
       <div className="rs-section-title">Trades</div>
       {paper.trades.length === 0 ? (
-        <div className="rs-empty-text rs-pad">
-          No trades yet. Use Buy and Sell in the replay bar.
-        </div>
+        <PanelEmpty
+          icon={ArrowUpDown}
+          title="No trades yet"
+          text="Use Buy and Sell in the replay bar."
+        />
       ) : (
         <table className="rt-trades" aria-label="Practice trades">
           <thead>

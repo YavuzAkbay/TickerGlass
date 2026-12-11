@@ -1,8 +1,10 @@
 import { Briefcase, Plus, Settings2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../api/client';
+import { Skeleton } from '../ui/Skeleton';
 import { useT } from '../i18n';
 import { IconButton } from '../ui/IconButton';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { confirmDialog } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
 import { Activity } from './Activity';
@@ -86,25 +88,22 @@ export function PortfolioPanel() {
       </div>
     );
 
+  if (!portfolio && (listStatus === 'loading' || listStatus === 'idle'))
+    return (
+      <div className="pf-body">
+        <Skeleton />
+      </div>
+    );
+
   if (!portfolio)
     return (
       <>
-        <div className="rs-empty">
-          <Briefcase size={28} strokeWidth={1.4} />
-          <p className="rs-empty-title">{t('portfolio.empty.title')}</p>
-          <p className="rs-empty-text">{t('portfolio.empty.text')}</p>
-          {listStatus === 'loading' || listStatus === 'idle' ? (
-            <p className="pf-muted">{t('nav.loading')}</p>
-          ) : (
-            <button
-              type="button"
-              className="io-btn io-btn-primary rs-empty-btn"
-              onClick={() => setDialog('new')}
-            >
-              <Plus size={14} /> {t('portfolio.create')}
-            </button>
-          )}
-        </div>
+        <PanelEmpty
+          icon={Briefcase}
+          title={t('portfolio.empty.title')}
+          text={t('portfolio.empty.text')}
+          action={{ label: t('portfolio.create'), icon: Plus, onClick: () => setDialog('new') }}
+        />
         {dialog ? <PortfolioDialog portfolio={null} onClose={() => setDialog(null)} /> : null}
       </>
     );
@@ -162,7 +161,7 @@ export function PortfolioPanel() {
       ) : null}
       <div className="pf-body">
         {dataStatus === 'loading' && transactions.length === 0 ? (
-          <p className="pf-muted pf-pad">{t('nav.loading')}</p>
+          <Skeleton />
         ) : tab === 'holdings' ? (
           <Holdings
             portfolio={portfolio}

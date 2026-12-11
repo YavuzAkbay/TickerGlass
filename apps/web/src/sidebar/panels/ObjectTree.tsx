@@ -1,5 +1,14 @@
 import type { Drawing } from '@tickerglass/engine';
-import { ChevronRight, Eye, EyeOff, Lock, Trash2, Unlock } from 'lucide-react';
+import {
+  ChevronRight,
+  Eye,
+  EyeOff,
+  ListTree,
+  Lock,
+  PencilRuler,
+  Trash2,
+  Unlock,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   paneStack,
@@ -14,6 +23,7 @@ import { drawingsFor, useDrawingRuntime, useDrawingStore } from '../../drawings/
 import { useChartView } from '../../store/chartView';
 import { useChartStore } from '../../store/chart';
 import { openContextMenu } from '../../ui/ContextMenu';
+import { PanelEmpty } from '../../ui/PanelEmpty';
 import { useIsCoarsePointer } from '../../ui/useMediaQuery';
 import { useLongPress } from '../../ui/useLongPress';
 import { useChartTick } from '../hooks';
@@ -157,7 +167,8 @@ export function ObjectTree() {
   );
   useChartTick(chart, ['stateChange', 'dataLoaded']);
 
-  if (!chart) return <div className="rs-empty-text rs-pad">No chart</div>;
+  if (!chart)
+    return <PanelEmpty icon={ListTree} title="No chart" text="Layers show once a chart loads." />;
 
   const paneIds = new Set(chart.panes.map((p) => p.id));
   const orphans = drawings.filter((d) => !paneIds.has(d.paneId));
@@ -230,7 +241,13 @@ export function ObjectTree() {
           ))}
         </>
       ) : null}
-      {drawings.length === 0 ? <div className="rs-empty-text rs-pad">No drawings</div> : null}
+      {drawings.length === 0 ? (
+        <PanelEmpty
+          icon={PencilRuler}
+          title="No drawings"
+          text="Pick a tool in the drawing toolbar to start."
+        />
+      ) : null}
     </div>
   );
 }

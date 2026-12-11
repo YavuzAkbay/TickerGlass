@@ -1,7 +1,11 @@
 import { performance, type PerformanceResult } from '@tickerglass/portfolio';
+import { LineChart } from 'lucide-react';
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
 import type { Portfolio, Transaction } from '../api/portfolio';
 import { errorMessage } from '../api/client';
+import { Skeleton } from '../ui/Skeleton';
+import { useT } from '../i18n';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { fetchDailyCloses } from './dailyFeed';
 import { fmtMoney, fmtDay, fmtPct, tone } from './fmt';
 import { useLiveQuotes } from '../quotes/hooks';
@@ -24,7 +28,10 @@ type Load =
   | { state: 'error'; message: string };
 
 /** Daily history of every traded symbol, FX pair and the benchmark. */
-function usePerformanceData(portfolio: Portfolio, transactions: readonly Transaction[]): Load {
+function usePerformanceData(
+  portfolio: Portfolio,
+  transactions: readonly Transaction[],
+): { load: Load; retry: () => void } {
   const [now] = useState(() => Date.now());
   const base = portfolio.baseCurrency;
   const bench = portfolio.benchmark;
@@ -32,21 +39,26 @@ function usePerformanceData(portfolio: Portfolio, transactions: readonly Transac
     () => planBars(transactions, base, bench, now),
     [transactions, base, bench, now],
   );
-  // The outcome is tagged with the plan it answers; any other plan means "still loading".
-  const [outcome, setOutcome] = useState<{ plan: BarsPlan; load: Load } | null>(null);
+  // The outcome is tagged with the plan and attempt it answers; any other means "still loading".
+  const [nonce, setNonce] = useState(0);
+  const [outcome, setOutcome] = useState<{ plan: BarsPlan; nonce: number; load: Load } | null>(
+    null,
+  );
   useEffect(() => {
     if (!plan) return;
     const ac = new AbortController();
     loadPerformanceData(plan, fetchDailyCloses, ac.signal)
-      .then((data) => setOutcome({ plan, load: { state: 'ready', data } }))
+      .then((data) => setOutcome({ plan, nonce, load: { state: 'ready', data } }))
       .catch((e: unknown) => {
         if (!ac.signal.aborted)
-          setOutcome({ plan, load: { state: 'error', message: errorMessage(e) } });
+          setOutcome({ plan, nonce, load: { state: 'error', message: errorMessage(e) } });
       });
     return () => ac.abort();
-  }, [plan]);
-  if (!plan) return { state: 'idle' };
-  return outcome?.plan === plan ? outcome.load : { state: 'loading' };
+  }, [plan, nonce]);
+  const retry = () => setNonce((n) => n + 1);
+  if (!plan) return { load: { state: 'idle' }, retry };
+  const done = outcome?.plan === plan && outcome.nonce === nonce;
+  return { load: done ? outcome.load : { state: 'loading' }, retry };
 }
 
 const W = 300;
@@ -140,7 +152,8 @@ interface Props {
 export function PerformanceTab({ portfolio, transactions }: Props) {
   const range = usePortfolio((s) => s.range);
   const [hover, setHover] = useState<number | null>(null);
-  const load = usePerformanceData(portfolio, transactions);
+  const t = useT();
+  const { load, retry } = usePerformanceData(portfolio, transactions);
   const base = portfolio.baseCurrency;
 
   // Bars carry no currency: LSE/JSE/TASE closes are in pence/cents/agorot, so take the quote
@@ -174,12 +187,21 @@ export function PerformanceTab({ portfolio, transactions }: Props) {
   const sliced = useMemo(() => (result ? sliceRange(result.points, range) : null), [result, range]);
 
   if (transactions.length === 0)
-    return <p className="pf-muted pf-pad">Add transactions to see performance.</p>;
+    return (
+      <PanelEmpty
+        icon={LineChart}
+        title="No performance yet"
+        text="Add transactions to see performance."
+      />
+    );
   if (load.state === 'error')
     return (
-      <p className="rs-error pf-err" role="alert">
-        Could not load price history: {load.message}
-      </p>
+      <div className="rs-error pf-err" role="alert">
+        <span>Could not load price history: {load.message}</span>
+        <button type="button" className="io-btn rs-error-btn" onClick={retry}>
+          {t('nav.retry')}
+        </button>
+      </div>
     );
 
   const cur = sliced && hover !== null ? sliced.points[hover] : sliced?.points.at(-1);
@@ -206,9 +228,7 @@ export function PerformanceTab({ portfolio, transactions }: Props) {
         </div>
       </div>
 
-      {load.state === 'loading' || load.state === 'idle' ? (
-        <p className="pf-muted pf-pad">Loading price history…</p>
-      ) : null}
+      {load.state === 'loading' || load.state === 'idle' ? <Skeleton /> : null}
 
       {sliced && sliced.points.length > 1 ? (
         <>
@@ -255,7 +275,11 @@ export function PerformanceTab({ portfolio, transactions }: Props) {
           </div>
         </>
       ) : load.state === 'ready' ? (
-        <p className="pf-muted pf-pad">Not enough history yet: at least two days are needed.</p>
+        <PanelEmpty
+          icon={LineChart}
+          title="Not enough history yet"
+          text="At least two days are needed."
+        />
       ) : null}
 
       {result ? (

@@ -24,10 +24,12 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { openAlertDialog } from '../alerts/dialog/open';
 import type { FormState } from '../alerts/dialog/form';
+import { Skeleton } from '../ui/Skeleton';
 import { useScreenerPrefs } from '../screener/screenerPrefs';
 import type { ScreenSpec } from '../screener/server/types';
 import { getActiveSession, useChartStore } from '../store/chart';
 import { useUiStore } from '../store/ui';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { TIER_LABEL } from './api';
 import { clearRangeSelect, startRangeSelect } from './attach';
 import { ask, resolveModel, stopAsking, undoAiChanges } from './chat';
@@ -234,29 +236,41 @@ export function AiPanel() {
   if (!status) {
     return (
       <div className="ai-panel">
-        <div className="ai-pad ai-faint">
-          {statusError ? `Could not load AI status: ${statusError}` : 'Loading…'}
-        </div>
+        {statusError ? (
+          <div className="rs-error ai-load-error" role="alert">
+            <span>Could not load AI status: {statusError}</span>
+            <button
+              type="button"
+              className="io-btn rs-error-btn"
+              disabled={loading}
+              onClick={() => void refresh()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <Skeleton />
+        )}
       </div>
     );
   }
   if (!status.enabled) {
     return (
       <div className="ai-panel">
-        <div className="ai-pad ai-empty">
-          <h4>Ask AI is not connected</h4>
-          <p>
-            Ask questions about your charts with a model running on your own{' '}
-            <a href="https://ollama.com">Ollama</a>. Connect it once and every user can use it.
-          </p>
-          <button
-            type="button"
-            className="io-btn io-btn-primary"
-            onClick={() => useUiStore.getState().openDialog('settings', { tab: 'ai' })}
-          >
-            Connect Ollama…
-          </button>
-        </div>
+        <PanelEmpty
+          icon={Sparkles}
+          title="Ask AI is not connected"
+          text={
+            <>
+              Ask questions about your charts with a model running on your own{' '}
+              <a href="https://ollama.com">Ollama</a>. Connect it once and every user can use it.
+            </>
+          }
+          action={{
+            label: 'Connect Ollama…',
+            onClick: () => useUiStore.getState().openDialog('settings', { tab: 'ai' }),
+          }}
+        />
       </div>
     );
   }

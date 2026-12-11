@@ -1,6 +1,7 @@
 import { LayoutDashboard } from 'lucide-react';
 import { useState } from 'react';
 import { useT } from '../i18n';
+import { RailLabel } from '../navigator/RailLabel';
 import { DropdownMenu, type MenuItem } from '../ui/Menu';
 import { confirmDialog, promptName } from '../ui/Prompt';
 import { openDesk, saveDeskAs, updateDeskFromCurrent } from './actions';
@@ -74,17 +75,19 @@ export function DeskButton() {
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        data-tip={label}
-        data-tip-side="right"
+        aria-describedby="nav-desc-desks"
         onClick={() => setOpen((o) => !o)}
       >
-        {active ? (
-          <span className="nav-desk-initial" aria-hidden="true">
-            {active.name.trim().charAt(0).toUpperCase()}
-          </span>
-        ) : (
-          <LayoutDashboard size={18} strokeWidth={1.6} />
-        )}
+        <RailLabel name={label} description={t('nav.desc.desks')} descriptionId="nav-desc-desks" />
+        <span className="nav-icon">
+          {active ? (
+            <span className="nav-desk-initial" aria-hidden="true">
+              {active.name.trim().charAt(0).toUpperCase()}
+            </span>
+          ) : (
+            <LayoutDashboard size={18} strokeWidth={1.6} />
+          )}
+        </span>
       </button>
       <DropdownMenu
         anchor={anchor}

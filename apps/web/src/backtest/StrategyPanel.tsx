@@ -14,13 +14,15 @@ import {
   type StrategySettings,
   type Trade,
 } from '@tickerglass/backtest';
-import { Copy, MoreHorizontal, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { Copy, FlaskConical, MoreHorizontal, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useT } from '../i18n';
 import { useIndicatorStore } from '../indicators/store';
 import { changeClass, fmtPrice, fmtSigned } from '../sidebar/format';
 import { getChart, useChartStore } from '../store/chart';
 import { useChartView } from '../store/chartView';
 import { DropdownMenu } from '../ui/Menu';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { confirmDialog, promptName } from '../ui/Prompt';
 import { BacktestError, findInstance, runOnChart, showRun } from './run';
 import { activeStrategy, useBacktestRun, useStrategies, type BacktestRun } from './store';
@@ -707,7 +709,11 @@ function Report({ run, stale }: { run: BacktestRun; stale: boolean }) {
       {trades.length ? (
         <TradeRows trades={trades} run={run} />
       ) : (
-        <p className="bt-muted bt-pad">No trades.</p>
+        <PanelEmpty
+          icon={FlaskConical}
+          title="No trades"
+          text="The rules never opened a position on this history."
+        />
       )}
     </div>
   );
@@ -718,6 +724,7 @@ function Report({ run, stale }: { run: BacktestRun; stale: boolean }) {
 type Tab = 'rules' | 'settings' | 'report';
 
 export function StrategyPanel() {
+  const t = useT();
   const strategies = useStrategies((s) => s.strategies);
   const strategy = useStrategies(activeStrategy);
   const store = useStrategies.getState();
@@ -768,20 +775,12 @@ export function StrategyPanel() {
 
   if (!strategy)
     return (
-      <div className="rs-empty">
-        <p className="rs-empty-title">Strategy tester</p>
-        <p className="rs-empty-text">
-          Build entry and exit rules from prices and the indicators on your chart, then test them on
-          the chart's history.
-        </p>
-        <button
-          type="button"
-          className="io-btn io-btn-primary rs-empty-btn"
-          onClick={() => store.create()}
-        >
-          <Plus size={14} /> New strategy
-        </button>
-      </div>
+      <PanelEmpty
+        icon={FlaskConical}
+        title="Strategy tester"
+        text="Build entry and exit rules from prices and the indicators on your chart, then test them on the chart's history."
+        action={{ label: 'New strategy', icon: Plus, onClick: () => store.create() }}
+      />
     );
 
   const missingNow = new Set(
@@ -857,16 +856,16 @@ export function StrategyPanel() {
       </div>
       <div className="bt-bar">
         <div className="wl-seg bt-tabs" role="tablist" aria-label="Strategy view">
-          {(['rules', 'settings', 'report'] as const).map((t) => (
+          {(['rules', 'settings', 'report'] as const).map((id) => (
             <button
-              key={t}
+              key={id}
               type="button"
               role="tab"
-              aria-selected={tab === t}
-              aria-pressed={tab === t}
-              onClick={() => setTab(t)}
+              aria-selected={tab === id}
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
             >
-              {t === 'rules' ? 'Rules' : t === 'settings' ? 'Settings' : 'Report'}
+              {id === 'rules' ? 'Rules' : id === 'settings' ? 'Settings' : 'Report'}
             </button>
           ))}
         </div>
@@ -880,9 +879,12 @@ export function StrategyPanel() {
         </button>
       </div>
       {error ? (
-        <p className="rs-error bt-missing" role="alert">
-          {error}
-        </p>
+        <div className="rs-error bt-missing" role="alert">
+          <span>{error}</span>
+          <button type="button" className="io-btn rs-error-btn" onClick={doRun}>
+            {t('nav.retry')}
+          </button>
+        </div>
       ) : null}
       <div className="bt-body">
         {tab === 'rules' ? (
@@ -913,7 +915,11 @@ export function StrategyPanel() {
           shownRun ? (
             <Report run={shownRun} stale={stale} />
           ) : (
-            <p className="bt-muted bt-pad">Press Run to test this strategy on the chart.</p>
+            <PanelEmpty
+              icon={FlaskConical}
+              title="No report yet"
+              text="Press Run to test this strategy on the chart."
+            />
           )
         ) : null}
       </div>

@@ -18,12 +18,12 @@ import { useAppStore } from '../store/app';
 import {
   clamp,
   MAX_INSPECTOR_WIDTH,
-  MAX_NAV_WIDTH,
   migrateNavigator,
+  migrateNavWidths,
   migrateToolIds,
   MIN_INSPECTOR_WIDTH,
-  MIN_NAV_WIDTH,
   NAV_SECTIONS,
+  parseNavWidths,
   useUiStore,
 } from '../store/ui';
 import { parsePagePrefs, useWatchlistPagePrefs } from '../watchlist/page/pagePrefs';
@@ -72,7 +72,7 @@ const APP_PREFS = [
 const UI_PREFS = [
   'navOpen',
   'navSection',
-  'navWidth',
+  'navWidths',
   'inspectorWidth',
   'toolRailHidden',
   'groupTools',
@@ -115,7 +115,7 @@ export const SETTING_DEFS: SettingDef[] = [
       const cur = pickKeys(useUiStore.getState(), UI_PREFS);
       // The server may still hold the bottom dock fields; only then is there anything to migrate.
       const legacy = isObj(v) && ('rightPanel' in v || 'dockTab' in v || 'dockHeight' in v);
-      const incoming = isObj(v) && legacy ? migrateNavigator(v, true) : v;
+      const incoming = isObj(v) ? migrateNavWidths(legacy ? migrateNavigator(v) : v) : v;
       const patch: Partial<ReturnType<typeof useUiStore.getState>> = migrateToolIds(
         pickTyped(cur, incoming),
       );
@@ -125,8 +125,7 @@ export const SETTING_DEFS: SettingDef[] = [
         (!NAV_SECTIONS.includes(patch.navSection) || patch.navSection === 'replayTrading')
       )
         delete patch.navSection;
-      if (patch.navWidth !== undefined)
-        patch.navWidth = clamp(patch.navWidth, MIN_NAV_WIDTH, MAX_NAV_WIDTH);
+      if (patch.navWidths !== undefined) patch.navWidths = parseNavWidths(patch.navWidths);
       if (patch.inspectorWidth !== undefined)
         patch.inspectorWidth = clamp(
           patch.inspectorWidth,

@@ -1,9 +1,10 @@
-import { Image, Plus } from 'lucide-react';
+import { Image, NotebookPen, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { errorMessage } from '../api/client';
 import type { Portfolio, Transaction } from '../api/portfolio';
 import type { Ledger } from '@tickerglass/portfolio';
 import { useChartView } from '../store/chartView';
+import { PanelEmpty } from '../ui/PanelEmpty';
 import { toast } from '../ui/Toast';
 import { fmtDate, fmtR, tone } from './fmt';
 import { JournalEditor } from './JournalEditor';
@@ -100,12 +101,13 @@ export function JournalTab({ portfolio, transactions, ledger }: Props) {
         ) : null}
       </div>
       {journal.length === 0 ? (
-        <p className="pf-muted pf-pad">
-          Keep a trade journal: link an entry to a buy, note why you took it, set a stop to see the
-          result in R, and attach a chart screenshot.
-        </p>
+        <PanelEmpty
+          icon={NotebookPen}
+          title="No journal entries yet"
+          text="Keep a trade journal: link an entry to a buy, note why you took it, set a stop to see the result in R, and attach a chart screenshot."
+        />
       ) : shown.length === 0 ? (
-        <p className="pf-muted pf-pad">No entries match the filter.</p>
+        <PanelEmpty icon={Search} title="No matching entries" text="No entries match the filter." />
       ) : (
         <ul className="pf-rows" aria-label="Journal entries" style={{ marginTop: 8 }}>
           {shown.map((e) => {

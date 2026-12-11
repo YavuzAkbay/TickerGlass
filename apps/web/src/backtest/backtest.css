@@ -9,7 +9,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 14px 0;
+  padding: 10px 12px 0;
 }
 .bt-bar + .bt-bar {
   padding-bottom: 10px;
@@ -43,9 +43,6 @@
 .bt-muted {
   color: var(--muted);
   font-size: 12px;
-}
-.bt-pad {
-  padding: 12px 14px;
 }
 .bt-select {
   min-width: 0;
