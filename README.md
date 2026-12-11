@@ -136,8 +136,8 @@ TickerGlass gives you those features as free, open-source software that you run 
 
 ## Quick start
 
-Use the [macOS app](#macos-app) on a Mac, or [Docker](#docker) to run TickerGlass on a server, NAS,
-Linux or Windows.
+Use the desktop app on [macOS](#macos-app), [Windows or Linux](#windows-and-linux-app), or
+[Docker](#docker) to run TickerGlass on a server or NAS.
 
 ### macOS app
 
@@ -158,6 +158,19 @@ database. The app can also connect to a server you already host.
 - Menu-bar icon and native notifications, so alerts keep running with the window closed.
 
 Details, data locations and uninstalling: [Desktop app](docs/desktop.md).
+
+### Windows and Linux app
+
+Download from the [latest release](https://github.com/YavuzAkbay/TickerGlass/releases/latest):
+
+- **Windows 10/11 (x64):** `TickerGlass_<version>_x64-setup.exe`. It installs for your user, no
+  administrator rights needed. The installer is not code-signed yet: if SmartScreen warns, choose
+  **More info**, then **Run anyway**.
+- **Linux (x64):** `TickerGlass_<version>_amd64.AppImage`. Make it executable (`chmod +x`) and run
+  it.
+
+Same app as on the Mac: everything runs on your computer, it updates itself, and a tray icon keeps
+alerts running with the window closed. Details: [Desktop app](docs/desktop.md).
 
 ### Docker
 
@@ -216,7 +229,8 @@ docker compose --profile postgres up -d --build
 
 ## Install as an app
 
-**macOS.** Use the native [macOS app](#macos-app).
+**macOS, Windows, Linux.** Use the native desktop app ([macOS](#macos-app),
+[Windows and Linux](#windows-and-linux-app)).
 
 **Browser (PWA).** The web app is a PWA. In Chrome or Edge on the desktop, and in Android browsers, use the install icon in the address bar ("Install TickerGlass" or "Add to home screen"). On iOS, use Share → Add to Home Screen. The installed app opens without the browser UI, and the charts you have open keep working while the server is briefly unreachable.
 
@@ -404,7 +418,7 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [MCP server (AI clients)](docs/mcp.md)     | [Calendar](docs/calendar.md)               |
 | [Fundamentals](docs/fundamentals.md)       | [Options](docs/options.md)                 |
 | [Known limitations](docs/LIMITATIONS.md)   | [Imported data (CSV)](docs/local-data.md)  |
-| [Desktop app (macOS)](docs/desktop.md)     |                                            |
+| [Desktop app](docs/desktop.md)             |                                            |
 
 ## Development
 

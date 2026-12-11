@@ -110,9 +110,10 @@ fn stop(ops: &dyn ProcessOps, pid: u32) {
     ops.kill_group(pid);
 }
 
-/// The real thing (Unix). When the recorded pid is not a group leader (ESRCH from `killpg`) the
-/// single process is signalled instead.
-// TODO(windows): `exe_path` via QueryFullProcessImageNameW, stop via a job object / TerminateProcess.
+/// The real thing. On Unix, when the recorded pid is not a group leader (ESRCH from `killpg`) the
+/// single process is signalled instead. On Windows sidecars live in kill-on-close job objects, so
+/// an orphan is rare (only if a job could not be closed); it is ended with `TerminateProcess`,
+/// since a process we hold no stdin pipe to cannot be asked to stop gracefully.
 pub struct SysOps;
 
 #[cfg(unix)]
@@ -137,6 +138,93 @@ impl ProcessOps for SysOps {
 
     fn sleep(&self, d: Duration) {
         std::thread::sleep(d);
+    }
+}
+
+#[cfg(windows)]
+impl ProcessOps for SysOps {
+    fn exe_path(&self, pid: u32) -> Option<PathBuf> {
+        win::exe_path_of(pid)
+    }
+
+    fn is_alive(&self, pid: u32) -> bool {
+        win::is_alive(pid)
+    }
+
+    fn terminate_group(&self, pid: u32) {
+        win::terminate(pid);
+    }
+
+    fn kill_group(&self, pid: u32) {
+        win::terminate(pid);
+    }
+
+    fn sleep(&self, d: Duration) {
+        std::thread::sleep(d);
+    }
+}
+
+#[cfg(windows)]
+mod win {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use std::path::PathBuf;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
+        PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    };
+
+    struct Handle(HANDLE);
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            // SAFETY: the handle came from OpenProcess and is closed once.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    fn open(pid: u32, access: u32) -> Option<Handle> {
+        // SAFETY: plain call; a null result means no such process or no access.
+        let h = unsafe { OpenProcess(access, 0, pid) };
+        (!h.is_null()).then_some(Handle(h))
+    }
+
+    pub fn exe_path_of(pid: u32) -> Option<PathBuf> {
+        let h = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+        let mut buf = vec![0u16; 32_768];
+        let mut len = buf.len() as u32;
+        // SAFETY: `buf` is valid for `len` UTF-16 units; `len` is updated to the length written.
+        let ok = unsafe {
+            QueryFullProcessImageNameW(h.0, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len)
+        };
+        if ok == 0 {
+            return None;
+        }
+        buf.truncate(len as usize);
+        Some(PathBuf::from(OsString::from_wide(&buf)))
+    }
+
+    pub fn is_alive(pid: u32) -> bool {
+        let Some(h) = open(pid, PROCESS_QUERY_LIMITED_INFORMATION) else {
+            return false;
+        };
+        let mut code = 0u32;
+        // SAFETY: valid process handle and out pointer.
+        let ok = unsafe { GetExitCodeProcess(h.0, &mut code) };
+        ok != 0 && code == STILL_ACTIVE as u32
+    }
+
+    pub fn terminate(pid: u32) {
+        if let Some(h) = open(pid, PROCESS_TERMINATE) {
+            // SAFETY: valid process handle with PROCESS_TERMINATE access.
+            if unsafe { TerminateProcess(h.0, 1) } == 0 {
+                log::warn!(
+                    "cannot stop process {pid}: {}",
+                    std::io::Error::last_os_error()
+                );
+            }
+        }
     }
 }
 

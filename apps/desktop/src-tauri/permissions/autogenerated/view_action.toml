@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-view-action"
+description = "Enables the view_action command without any pre-configured scope."
+commands.allow = ["view_action"]
+
+[[permission]]
+identifier = "deny-view-action"
+description = "Denies the view_action command without any pre-configured scope."
+commands.deny = ["view_action"]

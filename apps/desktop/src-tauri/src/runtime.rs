@@ -545,8 +545,7 @@ fn boot(app: &AppHandle, paths: &Paths, gen: u64) -> Result<(), String> {
         data_dir: paths.data_dir.clone(),
         run_dir: paths.run_dir(),
         log_dir: paths.log_dir.clone(),
-        // TODO(windows): `sqlite:///C:\\...` needs forward slashes and a different slash count.
-        db_url: format!("sqlite:///{}", db.display()),
+        db_url: sqlite_url(&db),
         desktop_token: desktop_token.clone(),
         alerts_token,
     };
@@ -760,10 +759,52 @@ fn resolve_resources(app: &AppHandle) -> Result<Resources, String> {
 /// was started from a path Tauri does not trust (typically one reached through a symlink or
 /// alias), not that the build is incomplete.
 fn missing_service_message(resource_dir_failed: bool) -> String {
-    if resource_dir_failed {
+    if resource_dir_failed && cfg!(target_os = "macos") {
         "TickerGlass can't run from this location. Move TickerGlass.app into the Applications folder and open it from there (it can't be started from a folder reached through a link or alias).".into()
+    } else if resource_dir_failed {
+        "TickerGlass can't find its installed files. Reinstall it from the latest release.".into()
     } else {
         "The app is incomplete: the bundled background service is missing. Run `pnpm --filter @tickerglass/desktop sidecars`.".into()
+    }
+}
+
+/// The SQLAlchemy URL of an absolute database path: `sqlite:////Users/x/tg.db` on Unix,
+/// `sqlite:///C:/Users/x/tg.db` on Windows (forward slashes, no `\\?\` verbatim prefix).
+fn sqlite_url(db: &Path) -> String {
+    let text = db.display().to_string();
+    if cfg!(windows) {
+        let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+        format!("sqlite:///{}", text.replace('\\', "/"))
+    } else {
+        format!("sqlite:///{text}")
+    }
+}
+
+#[cfg(test)]
+mod sqlite_url_tests {
+    use super::sqlite_url;
+    use std::path::Path;
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_paths_get_four_slashes() {
+        assert_eq!(
+            sqlite_url(Path::new("/Users/me/data/tickerglass.db")),
+            "sqlite:////Users/me/data/tickerglass.db"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_paths_use_forward_slashes_and_drop_the_verbatim_prefix() {
+        assert_eq!(
+            sqlite_url(Path::new(r"C:\Users\me\AppData\Roaming\tg\tickerglass.db")),
+            "sqlite:///C:/Users/me/AppData/Roaming/tg/tickerglass.db"
+        );
+        assert_eq!(
+            sqlite_url(Path::new(r"\\?\D:\tg\tickerglass.db")),
+            "sqlite:///D:/tg/tickerglass.db"
+        );
     }
 }
 
@@ -771,6 +812,7 @@ fn missing_service_message(resource_dir_failed: bool) -> String {
 mod location_tests {
     use super::missing_service_message;
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn resource_dir_failure_points_at_the_location() {
         let m = missing_service_message(true);

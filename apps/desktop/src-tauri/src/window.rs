@@ -294,6 +294,7 @@ fn with_main_permissions(builder: CapabilityBuilder) -> CapabilityBuilder {
         .permission("allow-get-desktop-prefs")
         .permission("allow-set-desktop-prefs")
         .permission("allow-open-mode-chooser")
+        .permission("allow-view-action")
         .permission("core:event:allow-listen")
         .permission("core:event:allow-unlisten")
 }
@@ -1028,7 +1029,7 @@ mod tests {
         assert_eq!(o.remote.unwrap().urls, vec!["http://127.0.0.1:47822"]);
     }
 
-    const MAIN_PERMISSIONS: [&str; 9] = [
+    const MAIN_PERMISSIONS: [&str; 10] = [
         "notification:allow-is-permission-granted",
         "notification:allow-request-permission",
         "notification:allow-notify",
@@ -1036,6 +1037,7 @@ mod tests {
         "allow-get-desktop-prefs",
         "allow-set-desktop-prefs",
         "allow-open-mode-chooser",
+        "allow-view-action",
         "core:event:allow-listen",
         "core:event:allow-unlisten",
     ];
