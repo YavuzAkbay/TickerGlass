@@ -137,6 +137,9 @@ importers:
       '@types/node':
         specifier: ^26.6.5
         version: 26.6.5
+      ta-lib:
+        specifier: 0.8.4
+        version: 0.8.4
 
   packages/portfolio: {}
 
@@ -1280,6 +1283,10 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
+  ta-lib@0.8.4:
+    resolution: {integrity: sha512-PAyDeaQMaDdgJE4ljg/Y3jD/wUdaajIIR+UaMdyCW+hCl72Seae3Od+gQvQ4aO39bzXQ3/iD0Aq7b4iuhnn6Wg==}
+    engines: {node: '>=22.12.0'}
+
   tinybench@6.2.2:
     resolution: {integrity: sha512-nIZ2N2dFpjBsg2hgitKu7mA+FvsIJuGJOwysRngmVRRmWgR/UyPjwJj8c/fT/dhm8EkHnF5EOogRf+0Z2qrimA==}
     engines: {node: '>=20.0.0'}
@@ -2421,6 +2428,8 @@ snapshots:
   source-map-js@1.2.2: {}
 
   std-env@4.3.0: {}
+
+  ta-lib@0.8.4: {}
 
   tinybench@6.2.2: {}
 

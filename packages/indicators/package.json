@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5"
+    "@types/node": "^26.6.5",
+    "ta-lib": "0.8.4"
   }
 }
