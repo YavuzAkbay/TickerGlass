@@ -4640,7 +4640,7 @@ dependencies = [
 
 [[package]]
 name = "tickerglass-desktop"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "ctrlc",
  "getrandom 0.3.4",
