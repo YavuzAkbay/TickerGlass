@@ -183,6 +183,22 @@
   gap: 6px;
   margin-top: 12px;
 }
+/* Primary action on its own row, secondary ones share the row below in equal widths. */
+.rs-empty-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: min(100%, 260px);
+  margin-top: 14px;
+}
+.rs-empty-actions .rs-empty-btn {
+  justify-content: center;
+  margin-top: 0;
+}
+.rs-empty-actions .io-btn-primary,
+.rs-empty-actions .rs-empty-btn:last-child:nth-child(even) {
+  grid-column: 1 / -1;
+}
 
 /* ---- object tree (Layers): each pane is a card; row actions show on hover ---- */
 .rs-tree {

@@ -1,4 +1,10 @@
-import { performance, type PerformanceResult } from '@tickerglass/portfolio';
+import {
+  MIN_RETURNS,
+  performance,
+  riskStats,
+  type PerformanceResult,
+  type Valuation,
+} from '@tickerglass/portfolio';
 import { LineChart } from 'lucide-react';
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
 import type { Portfolio, Transaction } from '../api/portfolio';
@@ -19,6 +25,8 @@ import {
   type PerformanceData,
 } from './barsPlan';
 import { RANGES, sliceRange, type RangePoint } from './range';
+import { LimitInput } from './AllocationTab';
+import { Correlation } from './Correlation';
 import { usePortfolio } from './store';
 
 type Load =
@@ -147,10 +155,12 @@ function Stat({ label, value, cls = '' }: { label: string; value: string; cls?: 
 interface Props {
   portfolio: Portfolio;
   transactions: readonly Transaction[];
+  valuation: Valuation;
 }
 
-export function PerformanceTab({ portfolio, transactions }: Props) {
+export function PerformanceTab({ portfolio, transactions, valuation }: Props) {
   const range = usePortfolio((s) => s.range);
+  const riskFreePct = usePortfolio((s) => s.riskFreePct);
   const [hover, setHover] = useState<number | null>(null);
   const t = useT();
   const { load, retry } = usePerformanceData(portfolio, transactions);
@@ -185,6 +195,21 @@ export function PerformanceTab({ portfolio, transactions }: Props) {
   }, [load, transactions, base, portfolio.costMethod, ledgerCcy, quoteCcy]);
 
   const sliced = useMemo(() => (result ? sliceRange(result.points, range) : null), [result, range]);
+
+  const risk = useMemo(
+    () =>
+      sliced
+        ? riskStats(
+            sliced.points.map((p) => ({
+              t: p.t,
+              twr: p.portfolio,
+              ...(p.benchmark !== undefined ? { benchmark: p.benchmark } : {}),
+            })),
+            riskFreePct,
+          )
+        : null,
+    [sliced, riskFreePct],
+  );
 
   if (transactions.length === 0)
     return (
@@ -273,6 +298,46 @@ export function PerformanceTab({ portfolio, transactions }: Props) {
             <Stat label="Max drawdown" value={`${sliced.maxDrawdownPct.toFixed(2)}%`} />
             <Stat label="Value at end" value={fmtMoney(lastValue, base)} />
           </div>
+          {risk ? (
+            <>
+              <div className="pf-section">{t('portfolio.risk.title')}</div>
+              <div className="bt-stats">
+                <Stat
+                  label={t('portfolio.risk.volatility')}
+                  value={risk.volatilityPct === null ? '—' : `${risk.volatilityPct.toFixed(2)}%`}
+                />
+                {sliced.benchmarkReturn !== undefined ? (
+                  <Stat
+                    label={t('portfolio.risk.beta', { bench: portfolio.benchmark ?? '' })}
+                    value={risk.beta === null ? '—' : risk.beta.toFixed(2)}
+                  />
+                ) : null}
+                <Stat
+                  label={t('portfolio.risk.sharpe')}
+                  value={risk.sharpe === null ? '—' : risk.sharpe.toFixed(2)}
+                />
+                <Stat
+                  label={t('portfolio.risk.sortino')}
+                  value={risk.sortino === null ? '—' : risk.sortino.toFixed(2)}
+                />
+              </div>
+              <div className="pf-alloc-limits">
+                <LimitInput
+                  label={t('portfolio.risk.rf')}
+                  value={riskFreePct}
+                  step={0.1}
+                  onCommit={(v) => usePortfolio.getState().set({ riskFreePct: v })}
+                />
+              </div>
+              <p className="pf-muted pf-note">
+                {risk.returns < MIN_RETURNS
+                  ? t('portfolio.risk.tooFew', { min: String(MIN_RETURNS) })
+                  : risk.volatilityPct === null
+                    ? t('portfolio.risk.flat')
+                    : t('portfolio.risk.hint', { min: String(MIN_RETURNS) })}
+              </p>
+            </>
+          ) : null}
         </>
       ) : load.state === 'ready' ? (
         <PanelEmpty
@@ -281,6 +346,8 @@ export function PerformanceTab({ portfolio, transactions }: Props) {
           text="At least two days are needed."
         />
       ) : null}
+
+      {result ? <Correlation valuation={valuation} /> : null}
 
       {result ? (
         <>

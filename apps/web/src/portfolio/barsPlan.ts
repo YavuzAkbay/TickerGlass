@@ -108,6 +108,27 @@ export interface PerformanceData {
 const POOL = 4;
 
 /**
+ * Run `run` for every job with at most `POOL` in flight. `run` handles its own failures; an
+ * aborted `signal` rejects.
+ */
+export async function runPool<T>(
+  jobs: readonly T[],
+  run: (job: T) => Promise<void>,
+  signal?: AbortSignal,
+): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      signal?.throwIfAborted();
+      const job = jobs[next++];
+      if (job === undefined) return;
+      await run(job);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(POOL, jobs.length) }, worker));
+}
+
+/**
  * Load every series of `plan`. A failing series is listed in `failed` and left out instead of
  * failing the lot (the package then reports it as missing). Aborts reject.
  */
@@ -124,12 +145,9 @@ export async function loadPerformanceData(
       : []),
   ];
   const data: PerformanceData = { closes: {}, fx: {}, failed: [] };
-  let next = 0;
-  const worker = async () => {
-    for (;;) {
-      signal?.throwIfAborted();
-      const job = jobs[next++];
-      if (!job) return;
+  await runPool(
+    jobs,
+    async (job) => {
       try {
         const series = await fetchCloses(job.symbol, plan.limit);
         signal?.throwIfAborted();
@@ -140,8 +158,8 @@ export async function loadPerformanceData(
         if (signal?.aborted) throw e;
         data.failed.push(job.symbol);
       }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(POOL, jobs.length) }, worker));
+    },
+    signal,
+  );
   return data;
 }

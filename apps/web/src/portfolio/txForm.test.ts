@@ -3,7 +3,9 @@ import type { Transaction } from '../api/portfolio';
 import {
   emptyForm,
   formFromTransaction,
+  formTotal,
   KIND_RULES,
+  nextForm,
   parseTyped,
   toLocalInput,
   validateTxForm,
@@ -242,5 +244,29 @@ describe('form <-> transaction', () => {
   });
   it('every kind lists a rule row', () => {
     expect(Object.keys(KIND_RULES)).toHaveLength(8);
+  });
+});
+
+describe('formTotal and nextForm', () => {
+  const base = emptyForm('buy', { currency: 'USD', now: new Date(2026, 0, 2, 10, 0) });
+  it('totals buys with commission and sells after it', () => {
+    expect(formTotal({ ...base, quantity: '10', price: '2.5', fee: '1' })).toEqual({
+      label: 'Total cost',
+      value: 26,
+    });
+    expect(formTotal({ ...base, kind: 'sell', quantity: '10', price: '2.5', fee: '1' })).toEqual({
+      label: 'Proceeds',
+      value: 24,
+    });
+    expect(formTotal({ ...base, quantity: '10' })).toBeNull();
+  });
+  it('shows a net dividend only when tax is withheld', () => {
+    const div = { ...base, kind: 'dividend' as const, amount: '10' };
+    expect(formTotal(div)).toBeNull();
+    expect(formTotal({ ...div, fee: '1.5' })).toEqual({ label: 'Net received', value: 8.5 });
+  });
+  it('keeps kind, symbol, currency and date for the next row', () => {
+    const f = { ...base, symbol: 'AAPL', quantity: '1', price: '2', fee: '1', note: 'x' };
+    expect(nextForm(f)).toEqual({ ...base, symbol: 'AAPL' });
   });
 });

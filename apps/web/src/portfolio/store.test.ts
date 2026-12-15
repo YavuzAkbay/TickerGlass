@@ -17,9 +17,13 @@ import {
   addTransaction,
   attachScreenshot,
   loadPortfolios,
+  openComposer,
+  openEditor,
   removePortfolio,
   removeTransaction,
   resetPortfolioStore,
+  restoreAllocation,
+  restoreRisk,
   selectPortfolio,
   sortTransactions,
   usePortfolio,
@@ -164,5 +168,85 @@ describe('portfolio store', () => {
     const s = usePortfolio.getState();
     expect(s.journal[0]?.hasScreenshot).toBe(true);
     expect(s.shotVersion.j).toBe(1);
+  });
+});
+
+describe('restoreAllocation', () => {
+  it('falls back to defaults for invalid values', () => {
+    const m = restoreAllocation({
+      allocDimension: 'nope',
+      holdingLimitPct: -5,
+      sectorLimitPct: 'x',
+      allocIncludeCash: false,
+    });
+    expect(m).toEqual({
+      allocDimension: 'holding',
+      allocIncludeCash: false,
+      holdingLimitPct: 20,
+      sectorLimitPct: 40,
+    });
+    expect(restoreAllocation({}).allocIncludeCash).toBe(true);
+    expect(restoreAllocation({ holdingLimitPct: 101 }).holdingLimitPct).toBe(20);
+  });
+
+  it('keeps valid values, including zero', () => {
+    const m = restoreAllocation({
+      allocDimension: 'sector',
+      holdingLimitPct: 0,
+      sectorLimitPct: 15.5,
+    });
+    expect(m.allocDimension).toBe('sector');
+    expect(m.holdingLimitPct).toBe(0);
+    expect(m.sectorLimitPct).toBe(15.5);
+  });
+});
+
+describe('restoreRisk', () => {
+  it('falls back to defaults for invalid values', () => {
+    const d = { riskFreePct: 0, corrLookback: '1Y', corrOpen: false };
+    expect(restoreRisk({})).toEqual(d);
+    expect(restoreRisk({ riskFreePct: -1, corrLookback: '5Y', corrOpen: 'yes' })).toEqual(d);
+    expect(restoreRisk({ riskFreePct: Number.NaN }).riskFreePct).toBe(0);
+    expect(restoreRisk({ riskFreePct: 101 }).riskFreePct).toBe(0);
+  });
+
+  it('keeps valid values', () => {
+    expect(restoreRisk({ riskFreePct: 4.25, corrLookback: '3M', corrOpen: true })).toEqual({
+      riskFreePct: 4.25,
+      corrLookback: '3M',
+      corrOpen: true,
+    });
+  });
+
+  it('is reset with the store', () => {
+    usePortfolio.setState({ riskFreePct: 3, corrOpen: true, corrLookback: '6M' });
+    resetPortfolioStore();
+    expect(usePortfolio.getState()).toMatchObject({
+      riskFreePct: 0,
+      corrOpen: false,
+      corrLookback: '1Y',
+    });
+  });
+});
+
+describe('composer', () => {
+  it('opens prefilled in the base currency and does nothing without a portfolio', () => {
+    openComposer('buy');
+    expect(usePortfolio.getState().composer).toBeNull();
+    usePortfolio.setState({ portfolios: [{ ...pf('a'), baseCurrency: 'EUR' }], activeId: 'a' });
+    openComposer('cashIn', { amount: '500' });
+    const c = usePortfolio.getState().composer;
+    expect(c?.editing).toBeNull();
+    expect(c?.form).toMatchObject({ kind: 'cashIn', currency: 'EUR', amount: '500' });
+  });
+
+  it('edits a row and closes when another portfolio is selected', async () => {
+    usePortfolio.setState({ portfolios: [pf('a'), pf('b')], activeId: 'a' });
+    openEditor(tx('t1', 0));
+    expect(usePortfolio.getState().composer?.editing?.id).toBe('t1');
+    usePortfolio.setState({ importing: true });
+    await selectPortfolio('b');
+    expect(usePortfolio.getState().composer).toBeNull();
+    expect(usePortfolio.getState().importing).toBe(false);
   });
 });

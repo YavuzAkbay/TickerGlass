@@ -9,36 +9,51 @@ export interface PanelEmptyAction {
   testId?: string;
 }
 
-/** Empty state of a Navigator panel: badged icon, title, muted text and one primary button. */
+function ActionButton({ action, primary }: { action: PanelEmptyAction; primary: boolean }) {
+  const Icon = action.icon;
+  return (
+    <button
+      type="button"
+      className={`io-btn${primary ? ' io-btn-primary' : ''} rs-empty-btn`}
+      data-testid={action.testId}
+      onClick={action.onClick}
+    >
+      {Icon ? <Icon size={14} aria-hidden="true" /> : null}
+      {action.label}
+    </button>
+  );
+}
+
+/** Empty state of a Navigator panel: badged icon, title, muted text, one primary button and
+ * optional secondary ones. */
 export function PanelEmpty({
   icon: Icon,
   title,
   text,
   action,
+  secondary,
   testId,
 }: {
   icon: LucideIcon;
   title: string;
   text?: ReactNode;
   action?: PanelEmptyAction;
+  secondary?: PanelEmptyAction[];
   testId?: string | undefined;
 }) {
-  const ActionIcon = action?.icon;
   return (
     <div className="rs-empty" data-testid={testId}>
       <Icon aria-hidden="true" />
       <div className="rs-empty-title">{title}</div>
       {text ? <div className="rs-empty-text">{text}</div> : null}
-      {action ? (
-        <button
-          type="button"
-          className="io-btn io-btn-primary rs-empty-btn"
-          data-testid={action.testId}
-          onClick={action.onClick}
-        >
-          {ActionIcon ? <ActionIcon size={14} aria-hidden="true" /> : null}
-          {action.label}
-        </button>
+      {action && !secondary?.length ? <ActionButton action={action} primary /> : null}
+      {action && secondary?.length ? (
+        <div className="rs-empty-actions">
+          <ActionButton action={action} primary />
+          {secondary.map((a) => (
+            <ActionButton key={a.label} action={a} primary={false} />
+          ))}
+        </div>
       ) : null}
     </div>
   );

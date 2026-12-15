@@ -327,3 +327,34 @@ export function validateTxForm(form: TxFormState, original?: Transaction | null)
     },
   };
 }
+
+/**
+ * The money the row moves, for the form's total line: buy cost with commission, sell proceeds
+ * after commission, dividend or interest net of withholding. Null while the inputs are incomplete
+ * or for kinds where the amount field already says it all.
+ */
+export function formTotal(form: TxFormState): { label: string; value: number } | null {
+  const n = (s: string) => {
+    const v = parseTyped(s);
+    return v !== null && Number.isFinite(v) ? v : null;
+  };
+  const fee = n(form.fee) ?? 0;
+  if (form.kind === 'buy' || form.kind === 'sell') {
+    const q = n(form.quantity);
+    const p = n(form.price);
+    if (q === null || p === null) return null;
+    return form.kind === 'buy'
+      ? { label: 'Total cost', value: q * p + fee }
+      : { label: 'Proceeds', value: q * p - fee };
+  }
+  if ((form.kind === 'dividend' || form.kind === 'interest') && fee > 0) {
+    const a = n(form.amount);
+    return a === null ? null : { label: 'Net received', value: a - fee };
+  }
+  return null;
+}
+
+/** The form after "Add & new": same kind, symbol, currency and date; numbers and note cleared. */
+export function nextForm(form: TxFormState): TxFormState {
+  return { ...form, quantity: '', price: '', amount: '', fee: '', note: '' };
+}

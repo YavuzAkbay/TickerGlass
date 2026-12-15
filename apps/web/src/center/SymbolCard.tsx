@@ -7,6 +7,10 @@ import type { ChartSession } from '../chart/session';
 import { commands } from '../commands/registry';
 import { useT } from '../i18n';
 import { eventsPath, EVENTS_TTL_MS, type EventsResponse } from '../events/api';
+import { fmtQty } from '../portfolio/fmt';
+import { usePortfolio } from '../portfolio/store';
+import { toLedgerUnit } from '../portfolio/subunit';
+import { useHolding } from '../portfolio/useHolding';
 import { useLiveQuote } from '../quotes/hooks';
 import type { LiveQuote } from '../quotes/types';
 import type { SymbolMeta } from '../api/types';
@@ -92,6 +96,10 @@ function Card({ session, symbol, expr }: { session: ChartSession; symbol: string
   const name = meta.data?.name;
   const state = marketState(q);
   const source = meta.data?.exchangeName ?? meta.data?.exchange;
+  const held = useHolding(expr ? null : symbol);
+  const heldLast = held ? toLedgerUnit(q?.last ?? null, q?.currency, held.currency) : null;
+  const heldPct =
+    held && heldLast !== null && held.avgCost > 0 ? (heldLast / held.avgCost - 1) * 100 : null;
   const focus = () => setActiveChart(session.id);
   // Dismissed cards collapse to a ticker pill until it is clicked again (Settings > Legend persistence).
   const quoteCard = useStore(session.view, (s) => s.statusLine.quoteCard);
@@ -216,6 +224,20 @@ function Card({ session, symbol, expr }: { session: ChartSession; symbol: string
               <Stat label={t('symbolHeader.volume')} value={fmtCompact(q.volume)} />
             ) : null}
             {nextEarn ? <Stat label={t('symbolHeader.earnings')} value={nextEarn} /> : null}
+            {held ? (
+              <button
+                type="button"
+                className={`sc-hold${heldPct === null ? '' : heldPct > 0 ? ' up' : heldPct < 0 ? ' down' : ''}`}
+                title={`In your portfolio: ${fmtQty(held.quantity)} shares, average cost ${held.avgCost.toPrecision(6)} ${held.currency}`}
+                onClick={() => {
+                  usePortfolio.getState().set({ tab: 'holdings' });
+                  useUiStore.getState().showNav('portfolio');
+                }}
+              >
+                {fmtQty(held.quantity)} sh
+                {heldPct === null ? '' : ` · ${heldPct > 0 ? '+' : ''}${heldPct.toFixed(1)}%`}
+              </button>
+            ) : null}
             {source ? (
               <span className="sc-source" title="Exchange / data source">
                 {source}

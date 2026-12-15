@@ -16,13 +16,18 @@ import type {
   Transaction,
 } from '../api/portfolio';
 import type { TxIn } from '@tickerglass/portfolio';
+import { DIMENSIONS, type Dimension } from './allocation';
+import { HOLDINGS_SORTS, type HoldingsSort } from './model';
 import type { RangeId } from './range';
+import { emptyForm, formFromTransaction, type TxFormState } from './txForm';
+import type { TxKind } from '@tickerglass/portfolio';
 
-export type PortfolioTab = 'holdings' | 'activity' | 'performance' | 'journal';
+export type PortfolioTab = 'holdings' | 'activity' | 'performance' | 'allocation' | 'journal';
 export const PORTFOLIO_TABS: readonly PortfolioTab[] = [
   'holdings',
   'activity',
   'performance',
+  'allocation',
   'journal',
 ];
 
@@ -35,6 +40,13 @@ export interface PendingTrade {
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
+/** The open transaction form: shared by every tab, row menu and the quick-trade line. */
+export interface Composer {
+  /** Row being edited; null adds a new one. */
+  editing: Transaction | null;
+  form: TxFormState;
+}
+
 interface PortfolioState {
   portfolios: Portfolio[];
   listStatus: Status;
@@ -43,15 +55,88 @@ interface PortfolioState {
   activeId: string | null;
   tab: PortfolioTab;
   range: RangeId;
+  holdingsSort: HoldingsSort;
+  /** Money amounts are blurred (percentages stay visible). */
+  privacy: boolean;
+  /** Trade markers and the average-cost line on the chart. */
+  chartOverlay: boolean;
+  /** Allocation tab: grouping, cash toggle and the concentration thresholds (percent). */
+  allocDimension: Dimension;
+  allocIncludeCash: boolean;
+  holdingLimitPct: number;
+  sectorLimitPct: number;
+  /** Performance tab: annual risk-free rate (percent) for Sharpe/Sortino, correlation section. */
+  riskFreePct: number;
+  corrLookback: CorrLookback;
+  corrOpen: boolean;
+  /** Symbol filter of the Activity tab (set by "Show transactions" on a position). */
+  activitySymbol: string;
+  /** Journal entry open in the editor. */
+  journalOpen: string | null;
   /** Rows of the active portfolio, time ascending. */
   transactions: Transaction[];
   journal: JournalEntry[];
   dataStatus: Status;
   dataError: string | null;
   pendingTrade: PendingTrade | null;
+  composer: Composer | null;
+  /** The broker CSV import dialog is open. */
+  importing: boolean;
   /** Bumped when a screenshot is replaced, so the thumbnail reloads. */
   shotVersion: Record<string, number>;
   set: (patch: Partial<PortfolioState>) => void;
+}
+
+export const ALLOCATION_DEFAULTS = {
+  allocDimension: 'holding' as Dimension,
+  allocIncludeCash: true,
+  holdingLimitPct: 20,
+  sectorLimitPct: 40,
+};
+
+const limit = (v: unknown, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? v : fallback;
+
+/** Allocation prefs read back from storage; anything invalid falls back to its default. */
+export function restoreAllocation(
+  p: Partial<Record<keyof typeof ALLOCATION_DEFAULTS, unknown>>,
+): typeof ALLOCATION_DEFAULTS {
+  return {
+    allocDimension: DIMENSIONS.includes(p.allocDimension as Dimension)
+      ? (p.allocDimension as Dimension)
+      : ALLOCATION_DEFAULTS.allocDimension,
+    allocIncludeCash: p.allocIncludeCash !== false,
+    holdingLimitPct: limit(p.holdingLimitPct, ALLOCATION_DEFAULTS.holdingLimitPct),
+    sectorLimitPct: limit(p.sectorLimitPct, ALLOCATION_DEFAULTS.sectorLimitPct),
+  };
+}
+
+export const CORR_LOOKBACKS = ['3M', '6M', '1Y'] as const;
+export type CorrLookback = (typeof CORR_LOOKBACKS)[number];
+
+export const RISK_DEFAULTS = {
+  riskFreePct: 0,
+  corrLookback: '1Y' as CorrLookback,
+  corrOpen: false,
+};
+
+/** Risk prefs read back from storage; anything invalid falls back to its default. */
+export function restoreRisk(
+  p: Partial<Record<keyof typeof RISK_DEFAULTS, unknown>>,
+): typeof RISK_DEFAULTS {
+  return {
+    riskFreePct:
+      typeof p.riskFreePct === 'number' &&
+      Number.isFinite(p.riskFreePct) &&
+      p.riskFreePct >= 0 &&
+      p.riskFreePct <= 100
+        ? p.riskFreePct
+        : RISK_DEFAULTS.riskFreePct,
+    corrLookback: CORR_LOOKBACKS.includes(p.corrLookback as CorrLookback)
+      ? (p.corrLookback as CorrLookback)
+      : RISK_DEFAULTS.corrLookback,
+    corrOpen: p.corrOpen === true,
+  };
 }
 
 export const usePortfolio = create<PortfolioState>()(
@@ -63,20 +148,60 @@ export const usePortfolio = create<PortfolioState>()(
       activeId: null,
       tab: 'holdings',
       range: 'All',
+      holdingsSort: 'value',
+      privacy: false,
+      chartOverlay: true,
+      ...ALLOCATION_DEFAULTS,
+      ...RISK_DEFAULTS,
+      activitySymbol: '',
+      journalOpen: null,
       transactions: [],
       journal: [],
       dataStatus: 'idle',
       dataError: null,
       pendingTrade: null,
+      composer: null,
+      importing: false,
       shotVersion: {},
       set: (patch) => set(patch),
     }),
     {
       name: 'tickerglass-portfolio',
       version: 1,
-      partialize: (s) => ({ activeId: s.activeId, tab: s.tab, range: s.range }),
+      partialize: (s) => ({
+        activeId: s.activeId,
+        tab: s.tab,
+        range: s.range,
+        holdingsSort: s.holdingsSort,
+        privacy: s.privacy,
+        chartOverlay: s.chartOverlay,
+        allocDimension: s.allocDimension,
+        allocIncludeCash: s.allocIncludeCash,
+        holdingLimitPct: s.holdingLimitPct,
+        sectorLimitPct: s.sectorLimitPct,
+        riskFreePct: s.riskFreePct,
+        corrLookback: s.corrLookback,
+        corrOpen: s.corrOpen,
+      }),
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Pick<PortfolioState, 'activeId' | 'tab' | 'range'>>;
+        const p = (persisted ?? {}) as Partial<
+          Pick<
+            PortfolioState,
+            | 'activeId'
+            | 'tab'
+            | 'range'
+            | 'holdingsSort'
+            | 'privacy'
+            | 'chartOverlay'
+            | 'allocDimension'
+            | 'allocIncludeCash'
+            | 'holdingLimitPct'
+            | 'sectorLimitPct'
+            | 'riskFreePct'
+            | 'corrLookback'
+            | 'corrOpen'
+          >
+        >;
         return {
           ...current,
           activeId: typeof p.activeId === 'string' ? p.activeId : null,
@@ -86,6 +211,13 @@ export const usePortfolio = create<PortfolioState>()(
           range: (['1M', '3M', 'YTD', '1Y', 'All'] as const).includes(p.range as RangeId)
             ? (p.range as RangeId)
             : 'All',
+          holdingsSort: HOLDINGS_SORTS.includes(p.holdingsSort as HoldingsSort)
+            ? (p.holdingsSort as HoldingsSort)
+            : 'value',
+          privacy: p.privacy === true,
+          chartOverlay: p.chartOverlay !== false,
+          ...restoreAllocation(p),
+          ...restoreRisk(p),
         };
       },
     },
@@ -147,7 +279,16 @@ export async function loadData(id: string, signal?: AbortSignal): Promise<void> 
 
 export async function selectPortfolio(id: string): Promise<void> {
   if (get().activeId === id) return;
-  put({ activeId: id, transactions: [], journal: [], dataStatus: 'loading' });
+  put({
+    activeId: id,
+    transactions: [],
+    journal: [],
+    dataStatus: 'loading',
+    composer: null,
+    importing: false,
+    activitySymbol: '',
+    journalOpen: null,
+  });
   await loadData(id);
 }
 
@@ -231,6 +372,27 @@ export async function undoImportBatch(portfolioId: string, batch: string): Promi
   return deleted;
 }
 
+// ------------------------------------------------------------ composer
+
+/** Open the add form of the active portfolio, optionally prefilled. */
+export function openComposer(
+  kind: TxKind = 'buy',
+  prefill: Partial<Omit<TxFormState, 'kind'>> = {},
+): void {
+  const p = activePortfolio(get());
+  if (!p) return;
+  const form = emptyForm(kind, { currency: p.baseCurrency });
+  put({ composer: { editing: null, form: { ...form, ...prefill } } });
+}
+
+export function openEditor(row: Transaction): void {
+  put({ composer: { editing: row, form: formFromTransaction(row) } });
+}
+
+export function closeComposer(): void {
+  put({ composer: null });
+}
+
 // ------------------------------------------------------------- journal
 
 export async function addJournalEntry(
@@ -283,11 +445,20 @@ export function resetPortfolioStore(): void {
     activeId: null,
     tab: 'holdings',
     range: 'All',
+    holdingsSort: 'value',
+    privacy: false,
+    chartOverlay: true,
+    ...ALLOCATION_DEFAULTS,
+    ...RISK_DEFAULTS,
+    activitySymbol: '',
+    journalOpen: null,
     transactions: [],
     journal: [],
     dataStatus: 'idle',
     dataError: null,
     pendingTrade: null,
+    composer: null,
+    importing: false,
     shotVersion: {},
   });
 }

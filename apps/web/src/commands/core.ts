@@ -423,7 +423,6 @@ export function registerCoreCommands(): () => void {
           return;
         }
         usePortfolio.getState().set({
-          tab: 'activity',
           pendingTrade: {
             symbol,
             symbolCurrency: useChartStore.getState().symbolInfo?.currency ?? null,

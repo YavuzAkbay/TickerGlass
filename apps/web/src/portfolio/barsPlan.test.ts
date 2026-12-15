@@ -5,6 +5,7 @@ import {
   loadPerformanceData,
   MAX_DAILY_BARS,
   planBars,
+  runPool,
   symbolCurrencies,
   toDailyCloses,
   type PerformanceData,
@@ -169,5 +170,58 @@ describe('adjustSubunits', () => {
     expect(adjustSubunits(d, { 'VOD.L': 'GBp' }, quoteCcy)).toBe(d);
     expect(adjustSubunits(d, { 'VOD.L': 'GBP' }, () => undefined)).toBe(d);
     expect(adjustSubunits(d, {}, quoteCcy)).toBe(d);
+  });
+});
+
+describe('runPool', () => {
+  it('runs every job with at most four in flight', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const seen: number[] = [];
+    await runPool(
+      Array.from({ length: 12 }, (_, i) => i),
+      async (job) => {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((r) => setTimeout(r, 2));
+        seen.push(job);
+        inFlight--;
+      },
+    );
+    expect(seen.sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i));
+    expect(peak).toBe(4);
+  });
+
+  it('handles no jobs', async () => {
+    await expect(runPool([], async () => {})).resolves.toBeUndefined();
+  });
+
+  it('a job that handles its own failure does not stop the others', async () => {
+    const done: number[] = [];
+    await runPool([1, 2, 3, 4, 5, 6], async (job) => {
+      try {
+        if (job === 2) throw new Error('boom');
+        done.push(job);
+      } catch {
+        // isolated by the job, as loadPerformanceData does
+      }
+    });
+    expect(done.sort()).toEqual([1, 3, 4, 5, 6]);
+  });
+
+  it('rejects once aborted and starts no further jobs', async () => {
+    const ac = new AbortController();
+    const started: number[] = [];
+    const p = runPool(
+      Array.from({ length: 20 }, (_, i) => i),
+      async (job) => {
+        started.push(job);
+        if (job === 1) ac.abort();
+        await new Promise((r) => setTimeout(r, 1));
+      },
+      ac.signal,
+    );
+    await expect(p).rejects.toBeDefined();
+    expect(started.length).toBeLessThan(20);
   });
 });

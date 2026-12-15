@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../api/portfolio';
-import { filterActivity, importBatches, newestFirst, toTx } from './model';
+import { computeLedger, type ValuationRow } from '@tickerglass/portfolio';
+import {
+  closedPositions,
+  filterActivity,
+  groupByMonth,
+  importBatches,
+  newestFirst,
+  sortHoldings,
+  toTx,
+  toTxs,
+} from './model';
 import { tradePrefill } from './logTrade';
 
 const tx = (patch: Partial<Transaction>): Transaction => ({
@@ -59,9 +69,10 @@ describe('filterActivity', () => {
     tx({ id: 'c', symbol: null, kind: 'cashIn' }),
   ];
   it('filters by symbol substring and kind', () => {
-    expect(filterActivity(rows, { symbol: 'ms', kind: '' }).map((r) => r.id)).toEqual(['b']);
-    expect(filterActivity(rows, { symbol: '', kind: 'cashIn' }).map((r) => r.id)).toEqual(['c']);
-    expect(filterActivity(rows, { symbol: '', kind: '' })).toHaveLength(3);
+    expect(filterActivity(rows, { symbol: 'ms', kinds: [] }).map((r) => r.id)).toEqual(['b']);
+    expect(filterActivity(rows, { symbol: '', kinds: ['cashIn'] }).map((r) => r.id)).toEqual(['c']);
+    expect(filterActivity(rows, { symbol: '', kinds: ['buy', 'sell'] })).toHaveLength(2);
+    expect(filterActivity(rows, { symbol: '', kinds: [] })).toHaveLength(3);
   });
 });
 
@@ -119,5 +130,76 @@ describe('tradePrefill', () => {
       price: null,
     });
     expect(tradePrefill('X', 'USD', null, 'USD').price).toBeNull();
+  });
+});
+
+describe('sortHoldings', () => {
+  const row = (symbol: string, v: number | null, day: number | null, pnl: number | null) =>
+    ({ symbol, marketValueBase: v, dayChangePct: day, unrealizedPct: pnl }) as ValuationRow;
+  const rows = [row('B', 10, 1, null), row('A', 30, -2, 5), row('C', null, 3, 1)];
+  const order = (by: Parameters<typeof sortHoldings>[1]) =>
+    sortHoldings(rows, by).map((r) => r.symbol);
+  it('sorts by each key, unknown values last', () => {
+    expect(order('value')).toEqual(['A', 'B', 'C']);
+    expect(order('day')).toEqual(['C', 'B', 'A']);
+    expect(order('pnl')).toEqual(['A', 'C', 'B']);
+    expect(order('name')).toEqual(['A', 'B', 'C']);
+  });
+});
+
+describe('closedPositions', () => {
+  it('lists fully sold symbols, latest close first, with realized P&L', () => {
+    const ledger = computeLedger(
+      toTxs([
+        tx({ id: '1', symbol: 'AAPL', quantity: 2, price: 10, time: '2025-01-01T00:00:00Z' }),
+        tx({
+          id: '2',
+          symbol: 'AAPL',
+          kind: 'sell',
+          quantity: 2,
+          price: 15,
+          time: '2025-02-01T00:00:00Z',
+        }),
+        tx({ id: '3', symbol: 'MSFT', quantity: 1, price: 10, time: '2025-01-01T00:00:00Z' }),
+        tx({
+          id: '4',
+          symbol: 'MSFT',
+          kind: 'sell',
+          quantity: 1,
+          price: 8,
+          time: '2025-03-01T00:00:00Z',
+        }),
+        tx({ id: '5', symbol: 'NVDA', quantity: 1, price: 10, time: '2025-01-01T00:00:00Z' }),
+      ]),
+      { costMethod: 'fifo' },
+    );
+    const closed = closedPositions(ledger);
+    expect(closed.map((c) => [c.symbol, c.realized])).toEqual([
+      ['MSFT', -2],
+      ['AAPL', 10],
+    ]);
+    expect(closed[0]!.closedAt).toBe('2025-03-01T00:00:00Z');
+  });
+});
+
+describe('groupByMonth', () => {
+  it('groups consecutive rows by local month with net cash per currency', () => {
+    const rows = [
+      tx({ id: 'a', kind: 'sell', quantity: 1, price: 50, time: '2025-03-20T12:00:00' }),
+      tx({ id: 'b', kind: 'buy', quantity: 2, price: 10, fee: 1, time: '2025-03-02T12:00:00' }),
+      tx({
+        id: 'c',
+        kind: 'cashIn',
+        amount: 100,
+        symbol: null,
+        currency: 'EUR',
+        time: '2025-01-05T12:00:00',
+      }),
+    ];
+    const g = groupByMonth(rows);
+    expect(g.map((m) => m.key)).toEqual(['2025-03', '2025-01']);
+    expect(g[0]!.rows.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(g[0]!.net).toEqual({ USD: 29 });
+    expect(g[1]!.net).toEqual({ EUR: 100 });
   });
 });

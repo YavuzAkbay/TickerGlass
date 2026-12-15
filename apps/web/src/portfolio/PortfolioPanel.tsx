@@ -1,27 +1,36 @@
-import { Briefcase, Plus, Settings2, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Briefcase, ChevronDown, Eye, EyeOff, Plus, Settings2, Trash2 } from 'lucide-react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { errorMessage } from '../api/client';
 import { Skeleton } from '../ui/Skeleton';
 import { useT } from '../i18n';
 import { IconButton } from '../ui/IconButton';
+import { Menu, type MenuItem } from '../ui/Menu';
 import { PanelEmpty } from '../ui/PanelEmpty';
+import { Popover } from '../ui/Popover';
 import { confirmDialog } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
+import { AllocationTab } from './AllocationTab';
 import { Activity } from './Activity';
 import { Holdings } from './Holdings';
+import { ImportDialog } from './ImportDialog';
 import { JournalTab } from './JournalTab';
+import { tradePrefill } from './logTrade';
 import { PerformanceTab } from './PerformanceTab';
 import { PortfolioDialog } from './PortfolioDialog';
+import { QuickTradeLine } from './QuickTradeLine';
 import {
   activePortfolio,
+  closeComposer,
   loadData,
   loadPortfolios,
+  openComposer,
   PORTFOLIO_TABS,
   removePortfolio,
   selectPortfolio,
   usePortfolio,
   type PortfolioTab,
 } from './store';
+import { TxFormDialog } from './TxFormDialog';
 import { useFxHistory, useLedger, useValuation } from './useValuation';
 import '../backtest/backtest.css';
 import './portfolio.css';
@@ -30,8 +39,15 @@ const TAB_KEY = {
   holdings: 'portfolio.tab.holdings',
   activity: 'portfolio.tab.activity',
   performance: 'portfolio.tab.performance',
+  allocation: 'portfolio.tab.allocation',
   journal: 'portfolio.tab.journal',
 } as const satisfies Record<PortfolioTab, string>;
+
+/** True when a key press belongs to a text field, not to the panel's shortcuts. */
+function typing(e: KeyboardEvent): boolean {
+  const el = e.target as HTMLElement;
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+}
 
 /** Navigator section: portfolio picker and the Holdings / Activity / Performance / Journal tabs. */
 export function PortfolioPanel() {
@@ -44,8 +60,14 @@ export function PortfolioPanel() {
   const tab = usePortfolio((s) => s.tab);
   const transactions = usePortfolio((s) => s.transactions);
   const pendingTrade = usePortfolio((s) => s.pendingTrade);
+  const composer = usePortfolio((s) => s.composer);
+  const importing = usePortfolio((s) => s.importing);
+  const privacy = usePortfolio((s) => s.privacy);
+  const chartOverlay = usePortfolio((s) => s.chartOverlay);
   const portfolio = usePortfolio(activePortfolio);
   const [dialog, setDialog] = useState<'new' | 'edit' | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -53,10 +75,22 @@ export function PortfolioPanel() {
     return () => ac.abort();
   }, []);
 
-  // "Log trade for current symbol" lands on the Activity tab.
+  // "Log trade for current symbol" opens the add form prefilled, on whatever tab is showing.
   useEffect(() => {
-    if (pendingTrade && tab !== 'activity') usePortfolio.getState().set({ tab: 'activity' });
-  }, [pendingTrade, tab]);
+    if (!pendingTrade || !portfolio) return;
+    const p = tradePrefill(
+      pendingTrade.symbol,
+      pendingTrade.symbolCurrency,
+      pendingTrade.last,
+      portfolio.baseCurrency,
+    );
+    usePortfolio.getState().set({ pendingTrade: null });
+    openComposer('buy', {
+      currency: p.currency,
+      symbol: p.symbol,
+      price: p.price === null ? '' : String(p.price),
+    });
+  }, [pendingTrade, portfolio]);
 
   const ledger = useLedger(portfolio, transactions);
   const historicalFx = useFxHistory(portfolio, transactions);
@@ -108,28 +142,71 @@ export function PortfolioPanel() {
       </>
     );
 
+  const menuItems: MenuItem[] = [
+    { type: 'header', label: t('portfolio.picker') },
+    ...portfolios.map((p): MenuItem => ({
+      label: p.name,
+      checked: p.id === portfolio.id,
+      onSelect: () => void selectPortfolio(p.id),
+    })),
+    { type: 'separator' },
+    {
+      label: 'Show trades on chart',
+      checked: chartOverlay,
+      onSelect: () => usePortfolio.getState().set({ chartOverlay: !chartOverlay }),
+    },
+    { type: 'separator' },
+    { label: t('portfolio.new'), icon: Plus, onSelect: () => setDialog('new') },
+    { label: t('portfolio.settings'), icon: Settings2, onSelect: () => setDialog('edit') },
+    { label: t('portfolio.delete'), icon: Trash2, danger: true, onSelect: () => void remove() },
+  ];
+
   return (
-    <div className="pf-panel">
+    <div
+      className={`pf-panel${privacy ? ' private' : ''}`}
+      onKeyDown={(e) => {
+        if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e) && !composer) {
+          e.preventDefault();
+          openComposer();
+        }
+      }}
+    >
       <div className="pf-bar">
-        <select
-          className="io-input pf-pick"
-          aria-label={t('portfolio.picker')}
-          value={portfolio.id}
-          onChange={(e) => void selectPortfolio(e.target.value)}
+        <button
+          ref={setMenuAnchor}
+          type="button"
+          className={`pf-pick${menuOpen ? ' open' : ''}`}
+          aria-label={`${t('portfolio.picker')}: ${portfolio.name}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}
         >
-          {portfolios.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <IconButton icon={Plus} label={t('portfolio.new')} onClick={() => setDialog('new')} />
+          <span className="pf-pick-name">{portfolio.name}</span>
+          <span className="pf-pick-ccy">{portfolio.baseCurrency}</span>
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+        <Popover
+          anchor={menuAnchor}
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          ignore={[menuAnchor]}
+        >
+          <Menu items={menuItems} onClose={() => setMenuOpen(false)} />
+        </Popover>
         <IconButton
-          icon={Settings2}
-          label={t('portfolio.settings')}
-          onClick={() => setDialog('edit')}
+          icon={privacy ? EyeOff : Eye}
+          label={privacy ? 'Show amounts' : 'Hide amounts'}
+          active={privacy}
+          onClick={() => usePortfolio.getState().set({ privacy: !privacy })}
         />
-        <IconButton icon={Trash2} label={t('portfolio.delete')} onClick={() => void remove()} />
+        <button
+          type="button"
+          className="io-btn io-btn-primary pf-btn"
+          title="Add transaction (N)"
+          onClick={() => openComposer()}
+        >
+          <Plus size={14} aria-hidden="true" /> Add
+        </button>
       </div>
       <div className="pf-bar">
         <div className="wl-seg" role="tablist" aria-label={t('portfolio.view')}>
@@ -159,6 +236,9 @@ export function PortfolioPanel() {
           </button>
         </div>
       ) : null}
+      {(tab === 'holdings' || tab === 'activity') && dataStatus !== 'error' ? (
+        <QuickTradeLine portfolio={portfolio} ledger={ledger} />
+      ) : null}
       <div className="pf-body">
         {dataStatus === 'loading' && transactions.length === 0 ? (
           <Skeleton />
@@ -172,7 +252,9 @@ export function PortfolioPanel() {
         ) : tab === 'activity' ? (
           <Activity portfolio={portfolio} transactions={transactions} />
         ) : tab === 'performance' ? (
-          <PerformanceTab portfolio={portfolio} transactions={transactions} />
+          <PerformanceTab portfolio={portfolio} transactions={transactions} valuation={valuation} />
+        ) : tab === 'allocation' ? (
+          <AllocationTab portfolio={portfolio} transactions={transactions} valuation={valuation} />
         ) : (
           <JournalTab portfolio={portfolio} transactions={transactions} ledger={ledger} />
         )}
@@ -181,6 +263,22 @@ export function PortfolioPanel() {
         <PortfolioDialog
           portfolio={dialog === 'edit' ? portfolio : null}
           onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {composer ? (
+        <TxFormDialog
+          key={`${composer.editing?.id ?? 'new'}|${composer.form.kind}|${composer.form.symbol}|${composer.form.time}`}
+          portfolio={portfolio}
+          editing={composer.editing}
+          initial={composer.form}
+          ledger={ledger}
+          onClose={closeComposer}
+        />
+      ) : null}
+      {importing ? (
+        <ImportDialog
+          portfolio={portfolio}
+          onClose={() => usePortfolio.getState().set({ importing: false })}
         />
       ) : null}
     </div>

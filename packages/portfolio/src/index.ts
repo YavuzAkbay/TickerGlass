@@ -41,3 +41,14 @@ export {
   parseNumber,
 } from './csv';
 export type { DateOptions, DecimalAnalysis, Delimiter } from './csv';
+export {
+  MIN_RETURNS,
+  closesSince,
+  correlationMatrix,
+  monthsBefore,
+  pearson,
+  periodicReturns,
+  periodsPerYear,
+  riskStats,
+} from './risk';
+export type { CorrelationResult, CumPoint, RiskStats } from './risk';

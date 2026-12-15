@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import { portfolioConflict, type Portfolio } from '../api/portfolio';
 import { Modal } from '../ui/Modal';
 import { toast } from '../ui/Toast';
+import { CurrencySelect } from './CurrencySelect';
 import { createPortfolio, loadPortfolios, savePortfolio } from './store';
+import { TickerInput } from './TickerInput';
+import { useSymbolCheck } from './useSymbolCheck';
 
 interface Props {
   /** The portfolio to edit; null creates a new one. */
@@ -23,7 +26,11 @@ export function PortfolioDialog({ portfolio, onClose }: Props) {
   const baseCode = base.trim().toUpperCase();
   const nameOk = name.trim().length > 0 && name.trim().length <= 80;
   const baseOk = /^[A-Z]{3}$/.test(baseCode);
-  const valid = nameOk && baseOk && benchmark.trim().length <= 32;
+  const uid = useId();
+  const bench = benchmark.trim().toUpperCase();
+  // Keep a stored benchmark as is; a newly typed one must exist.
+  const benchCheck = useSymbolCheck(bench && bench !== (portfolio?.benchmark ?? '') ? bench : null);
+  const valid = nameOk && baseOk && bench.length <= 32 && benchCheck.state !== 'unknown';
 
   const submit = async () => {
     if (!valid || busy) return;
@@ -91,26 +98,25 @@ export function PortfolioDialog({ portfolio, onClose }: Props) {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label className="pf-field">
-          <span>Base currency</span>
-          <input
-            className="io-input"
-            maxLength={3}
-            value={base}
-            aria-invalid={!baseOk}
-            onChange={(e) => setBase(e.target.value)}
-          />
-        </label>
-        <label className="pf-field">
-          <span>Benchmark symbol</span>
-          <input
-            className="io-input"
-            maxLength={32}
-            placeholder="None"
+        <div className="pf-field wide">
+          <div className="pf-field-head">
+            <label htmlFor={`${uid}-base`}>Base currency</label>
+          </div>
+          <CurrencySelect id={`${uid}-base`} value={base} onChange={setBase} />
+          <span className="pf-ticker-note">Totals are shown in this currency.</span>
+        </div>
+        <div className="pf-field wide">
+          <div className="pf-field-head">
+            <label htmlFor={`${uid}-bench`}>Benchmark (optional)</label>
+          </div>
+          <TickerInput
+            id={`${uid}-bench`}
             value={benchmark}
-            onChange={(e) => setBenchmark(e.target.value)}
+            check={benchCheck}
+            placeholder="Search a ticker, e.g. SPY · empty for none"
+            onChange={setBenchmark}
           />
-        </label>
+        </div>
         <label className="pf-field wide">
           <span>Cost method</span>
           <select

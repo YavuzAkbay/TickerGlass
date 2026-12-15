@@ -20,7 +20,8 @@ interface Props {
 export function JournalTab({ portfolio, transactions, ledger }: Props) {
   const journal = usePortfolio((s) => s.journal);
   const chartSymbol = useChartView((s) => s.symbol);
-  const [selected, setSelected] = useState<string | null>(null);
+  const selected = usePortfolio((s) => s.journalOpen);
+  const setSelected = (id: string | null) => usePortfolio.getState().set({ journalOpen: id });
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -62,51 +63,60 @@ export function JournalTab({ portfolio, transactions, ledger }: Props) {
 
   return (
     <div>
-      <div className="pf-toolbar">
-        <button
-          type="button"
-          className="io-btn io-btn-primary pf-btn"
-          disabled={busy}
-          onClick={() => void create()}
-        >
-          <Plus size={14} /> New entry
-        </button>
-        {options.tags.length || options.setups.length ? (
-          <select
-            className="io-input pf-sel"
-            aria-label="Filter entries"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="">All entries</option>
-            {options.setups.length ? (
-              <optgroup label="Setup">
-                {options.setups.map((s) => (
-                  <option key={s} value={`setup:${s}`}>
-                    {s}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            {options.tags.length ? (
-              <optgroup label="Tag">
-                {options.tags.map((t) => (
-                  <option key={t} value={`tag:${t}`}>
-                    {t}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-          </select>
-        ) : null}
-      </div>
       {journal.length === 0 ? (
         <PanelEmpty
           icon={NotebookPen}
           title="No journal entries yet"
           text="Keep a trade journal: link an entry to a buy, note why you took it, set a stop to see the result in R, and attach a chart screenshot."
+          action={{
+            label: 'New entry',
+            icon: Plus,
+            onClick: () => {
+              if (!busy) void create();
+            },
+          }}
         />
-      ) : shown.length === 0 ? (
+      ) : (
+        <div className="pf-toolbar">
+          <button
+            type="button"
+            className="io-btn io-btn-primary pf-btn"
+            disabled={busy}
+            onClick={() => void create()}
+          >
+            <Plus size={14} /> New entry
+          </button>
+          {options.tags.length || options.setups.length ? (
+            <select
+              className="io-input pf-sel"
+              aria-label="Filter entries"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="">All entries</option>
+              {options.setups.length ? (
+                <optgroup label="Setup">
+                  {options.setups.map((s) => (
+                    <option key={s} value={`setup:${s}`}>
+                      {s}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {options.tags.length ? (
+                <optgroup label="Tag">
+                  {options.tags.map((t) => (
+                    <option key={t} value={`tag:${t}`}>
+                      {t}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </select>
+          ) : null}
+        </div>
+      )}
+      {journal.length === 0 ? null : shown.length === 0 ? (
         <PanelEmpty icon={Search} title="No matching entries" text="No entries match the filter." />
       ) : (
         <ul className="pf-rows" aria-label="Journal entries" style={{ marginTop: 8 }}>
