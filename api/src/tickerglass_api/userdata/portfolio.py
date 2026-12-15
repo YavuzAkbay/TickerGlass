@@ -7,6 +7,7 @@ The server stores and validates only; ledger / P&L math lives in `packages/portf
 
 import base64
 import binascii
+import logging
 import re
 import uuid
 from dataclasses import dataclass
@@ -29,6 +30,8 @@ from sqlalchemy.orm import Session
 
 from .. import models as m
 from ..ownership import id_taken_by_other, owned_get
+
+log = logging.getLogger(__name__)
 
 MAX_IMPORT_ROWS = 20_000
 #: Cap on the request body of `POST .../transactions/import` (413 above it, before parsing).
@@ -131,12 +134,63 @@ ExternalId = Annotated[str | None, StringConstraints(min_length=1, max_length=12
 # -------------------------------------------------------------- portfolios
 
 
+MAX_TARGET_KEYS = 200
+
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class Targets(PfModel):
+    """Rebalancing targets. The cash target is implicit: 100 minus the sum of the weights.
+
+    Keys are stripped; at holding level they are upper-cased symbols (same rules as `PfSymbol`).
+    Control characters, empty keys and duplicates after normalisation are rejected."""
+
+    level: Literal["holding", "sector"]
+    #: Holding symbol or sector name -> target weight in percent.
+    weights: dict[str, float]
+    band_pct: Annotated[float, Field(ge=0, le=50)] = 0
+
+    @model_validator(mode="after")
+    def _check(self) -> "Targets":
+        if len(self.weights) > MAX_TARGET_KEYS:
+            raise ValueError(f"at most {MAX_TARGET_KEYS} targets")
+        out: dict[str, float] = {}
+        for raw, w in self.weights.items():
+            key = raw.strip()
+            if _CONTROL.search(key):
+                raise ValueError("target keys cannot contain control characters")
+            if self.level == "holding":
+                key = key.upper()
+                if len(key) > 32:
+                    raise ValueError("symbol longer than 32 characters")
+            elif len(key) > 64:
+                raise ValueError("sector name longer than 64 characters")
+            if not key:
+                raise ValueError("target keys cannot be empty")
+            if key in out:
+                raise ValueError(f"duplicate target {key!r}")
+            if not 0 <= w <= 100:  # also rejects NaN
+                raise ValueError("each weight must be between 0 and 100")
+            out[key] = w
+        if sum(out.values()) > 100 + 1e-6:
+            raise ValueError("weights must sum to at most 100")
+        self.weights = out
+        return self
+
+
+def targets_json(t: Targets | None) -> dict[str, Any] | None:
+    return None if t is None else t.model_dump(by_alias=True)
+
+
 class PortfolioIn(PfModel):
     name: Name
     base_currency: Currency = "USD"
     #: Benchmark symbol; null = none.
     benchmark: PfSymbol = "SPY"
     cost_method: CostMethod = "fifo"
+    #: Rebalancing targets; null = none.
+    targets: Targets | None = None
 
 
 class PortfolioUpdate(PfModel):
@@ -147,6 +201,8 @@ class PortfolioUpdate(PfModel):
     base_currency: Currency | None = None
     benchmark: PfSymbol = None
     cost_method: CostMethod | None = None
+    #: Absent keeps the stored targets; null clears them.
+    targets: Targets | None = None
     #: When given, 409 unless it matches the stored revision.
     revision: Revision | None = None
 
@@ -157,9 +213,21 @@ class Portfolio(PfModel):
     base_currency: str
     benchmark: str | None
     cost_method: CostMethod
+    targets: Targets | None = None
     revision: int
     created_at: datetime
     updated_at: datetime
+
+
+def _stored_targets(row: m.Portfolio) -> Targets | None:
+    """The stored targets; a malformed row is logged and read as none rather than failing."""
+    if not row.targets:
+        return None
+    try:
+        return Targets.model_validate(row.targets)
+    except ValidationError:
+        log.warning("portfolio %s has malformed rebalance targets; ignoring them", row.id)
+        return None
 
 
 def portfolio_out(row: m.Portfolio) -> Portfolio:
@@ -169,6 +237,7 @@ def portfolio_out(row: m.Portfolio) -> Portfolio:
         base_currency=row.base_currency,
         benchmark=row.benchmark,
         cost_method=row.cost_method,  # type: ignore[arg-type]
+        targets=_stored_targets(row),
         revision=row.revision,
         created_at=utc(row.created_at),
         updated_at=utc(row.updated_at),
@@ -667,6 +736,7 @@ def import_rows(
                     base_currency=p.base_currency,
                     benchmark=p.benchmark,
                     cost_method=p.cost_method,
+                    targets=targets_json(p.targets),
                     revision=1,
                     created_at=p.created_at or t,
                     updated_at=t,
@@ -676,6 +746,10 @@ def import_rows(
         else:
             prow.name, prow.base_currency = p.name, p.base_currency
             prow.benchmark, prow.cost_method = p.benchmark, p.cost_method
+            # Merge semantics: an explicit `targets` (null included) overwrites, an absent key
+            # (a bundle from before targets existed) keeps the stored value.
+            if "targets" in p.model_fields_set:
+                prow.targets = targets_json(p.targets)
             prow.revision += 1
             prow.updated_at = t
             tally.portfolios_updated += 1

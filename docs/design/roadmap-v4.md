@@ -32,10 +32,12 @@ Reuse `packages/portfolio` (ledger, TWR), the fundamentals API and the screener 
 country fields). All math client-side, like the rest of the portfolio.
 
 ### D1a Allocation and exposure — `done` 2026-12-15
+
 Donuts / bars by holding, sector, industry, country, currency and asset class; concentration
 warnings (single holding or sector above a threshold).
 
 Design note (2026-12-15):
+
 - New `allocation` tab in the portfolio panel, after `performance`. Dimension picker (holding,
   sector, industry, country, currency, asset class) as a `wl-seg`, "include cash" toggle.
 - Values are `ValuationRow.marketValueBase` from the live valuation (base currency), cash rows
@@ -43,7 +45,7 @@ Design note (2026-12-15):
   in a footnote.
 - Classification per symbol, cached: sector/industry from the screener snapshot
   (`useSnapshots`), falling back to `/fundamentals/{symbol}` for symbols outside the universe;
-  asset class from `/symbols/{symbol}` `type` (cash → "Cash"); country is the *listing* country
+  asset class from `/symbols/{symbol}` `type` (cash → "Cash"); country is the _listing_ country
   derived from the exchange / Yahoo symbol suffix (no domicile data exists), labelled as such;
   currency from the row. Unknown → "Unclassified".
 - Pure helper `portfolio/allocation.ts`: group rows into slices (key, label, value, weight,
@@ -58,10 +60,12 @@ Design note (2026-12-15):
   in `e2e/portfolio.spec.ts`.
 
 ### D1b Risk metrics and correlation — `done` 2026-12-15
+
 Volatility, beta vs the portfolio benchmark, max drawdown, Sharpe and Sortino from the TWR
 series; correlation matrix of current holdings (daily returns, selectable lookback).
 
 Design note (2026-12-15):
+
 - Pure math in `packages/portfolio/src/risk.ts` (exported, unit-tested): daily returns from the
   cumulative TWR points (growth-factor ratios, not pct differences); annualised volatility
   (sample stdev × √periodsPerYear, where periodsPerYear = observed points / span in years, so
@@ -84,32 +88,114 @@ Design note (2026-12-15):
   result cache; blue (+) / grey (0) / amber (−) scale, diagonal muted. Follow-up: column headers
   in the 10×10 grid clip to two letters at panel width.
 
-### D1c Dividend income — `todo`
+### D1c Dividend income — `done` 2026-12-15
+
 Received dividends by month/year, and a 12-month forward income forecast from current shares and
 the ex-dividend calendar data (B1). Yield on cost per holding.
 
-### D1d Rebalancing — `todo`
+Design note (2026-12-15):
+
+- Panel home: the five portfolio tabs already fill ~330 px, and D1c–D1e each need room. The
+  `allocation` tab becomes **Analysis** with a section picker (Allocation · Income, later
+  Rebalance · Gains); the persisted tab id `allocation` maps to `analysis` on restore.
+- Received: `ledger.flows` dividend entries (net, withholding, pay currency, time) converted to
+  base with the historical FX at the flow time (same as valuation totals). Bar chart by month
+  (last 24 months) or by year toggle; stats trailing 12M, YTD, all time, withholding total.
+  Pure helpers in `packages/portfolio/src/income.ts`.
+- Forecast (next 12 months, gross and est. net): per held symbol `/api/events/{symbol}`
+  dividends. Model "last year repeats": every ex-date in the trailing 365 days is projected +1
+  year, amount × current quantity, own currency → base at live FX. Sub-unit listings (GBp etc.)
+  use the existing `subunit.ts` handling. Net estimate applies the symbol's past withholding
+  ratio from the ledger (none → 0). Symbols with no history or failed fetch are listed as "no
+  data"; special dividends cannot be told apart (stated in the hint). Fetch only while the
+  Income section is shown, batched like `useClassification`.
+- Per holding table: trailing 12M received, forward 12M, yield on cost (forward / cost basis),
+  current yield (forward / market value). Privacy hides amounts, keeps yields.
+- Small SVG bar component (received solid, forecast hatched/faded), no new deps.
+- Built: every figure is gross (withholding and a net estimate shown apart); pence-quoted
+  holdings wait for their quote currency before entering the forecast; dividends converted at
+  today's rate are counted in a note; failed history fetches retry 3× after 60 s. Month view is
+  12 received + 12 forecast months. Unverified against real LSE / Twelve Data events.
+
+### D1d Rebalancing — `done` 2026-12-15
+
 Target weights per portfolio (holding or sector level) → drift view and the buy/sell list that
 restores the targets, optionally "new cash only" (no sells).
 
-### D1e Realized gains report — `todo`
+Design note (2026-12-15):
+
+- Storage: nullable JSON column `targets` on `portfolios` (new Alembic revision after
+  `c9f2a7e4d815`): `{level: "holding" | "sector", weights: {key: pct}, bandPct}`. Cash target is
+  implicit, 100 − Σweights (must be ≥ 0). Validated server-side (≤ 200 keys, each 0–100, sum
+  ≤ 100, band 0–50). `PortfolioUpdate` applies it only when present (explicit null clears);
+  bundle export/import and the MCP serializer carry it; older bundles without it still import.
+  Revision-aware save like the other portfolio fields.
+- Math, pure in `packages/portfolio/src/rebalance.ts`: current base values per key (holding or
+  sector via the D1a classification), cash, optional new deposit. _Full_: total = positions + cash
+  - deposit, delta = total × w − current; holdings without a target go to 0. _New cash only_: no
+    sells; investable = cash + deposit − cash target, spread over underweight keys in proportion to
+    their shortfall, never past the target. Lines inside the drift band are listed but not traded.
+    Sector level splits a sector's delta over its current holdings by weight; a sector with no
+    holding is reported as "nothing to buy".
+- Shares: delta → own currency at live FX → quantity at the last price; whole shares by default,
+  fractional toggle, crypto always fractional; the rounding leftover stays in cash and is shown.
+- UI: Analysis → **Rebalance** section. Level picker, targets editor (rows with % inputs, add
+  symbol or sector, "use current weights" seed, running sum + implied cash), mode toggle, deposit
+  and band inputs, result table (current %, target %, drift, trade amount, shares) with a
+  "Draft" button per line that opens the transaction composer prefilled (buy/sell, symbol,
+  quantity, price). Nothing is executed automatically.
+- Built: migration `d4e9b1a7c630`; keys stripped, control chars rejected, holding keys
+  upper-cased; no table until a target exists, untargeted holdings that full mode would sell are
+  named in a warning; editor drafts kept in memory per portfolio (Discard, 409 keeps the draft).
+  Postgres migration not run locally.
+
+### D1e Realized gains report — `done` 2026-12-15
+
 Realized P&L per tax year using the ledger's lots (FIFO / average cost), short vs long term,
 CSV export. Informational only, not tax advice.
+
+Design note (2026-12-15):
+
+- Source: `ledger.realizations` (both cost methods; slices keep each buy's time). `closedLots`
+  are always FIFO, so they are not used. One report line per realization slice: symbol, acquired,
+  sold, quantity, proceeds (the sale's net proceeds split pro rata by quantity), cost (slice
+  cost incl. buy fees), gain, holding days, term. Shorts and currency-mismatched trades never
+  reach the ledger's realizations; the report counts ledger issues and says so.
+- Term: long when sold more than one calendar year after acquisition (US style); a setting
+  "Holding period split: 1 year / none". Wash sales and country rules are out of scope.
+- Tax year: calendar year by default, with a start month/day pref (e.g. UK 6 April), local time
+  like the income buckets.
+- Currency: own-currency columns plus base: proceeds at the historical FX of the sale date, cost
+  at the FX of each buy date (`rateResolver` from `income.ts`). A line with no historical rate
+  uses today's rate and is flagged; a line with no rate at all is left out of base totals and
+  counted.
+- Pure helper `packages/portfolio/src/gains.ts`. UI: Analysis → **Gains** section: tax-year
+  picker (years with sales), totals (proceeds, cost, gain, short / long), by-symbol summary,
+  collapsible lot list, CSV export of the selected year (all columns, own + base, ISO dates) via
+  the existing desktop `saveFile` / web download helper. Footer: informational only, not tax
+  advice.
+- Built: a seeded property test ties Σ line gains to the ledger's realized total per currency
+  (both cost methods); lines converted without historical FX are flagged `live` and export waits
+  while FX history loads; CSV numbers are plain decimals, quantity column
+  `quantity_split_adjusted`.
 
 ---
 
 ## D2 Market breadth and rotation
 
 ### D2a Breadth series — `todo`
+
 Computed from the nightly screener snapshot and stored daily: % above 20/50/200-day MA, new
 52-week highs vs lows, advancers/decliners, A/D line, McClellan oscillator, per universe. Chartable
 as `BREADTH:` symbols (like `LOCAL:`), so indicators, alerts and compare work on them.
 
 ### D2b Market overview — `todo`
+
 Dashboard: breadth gauges, sector performance strip (1D/1W/1M/YTD), top movers and gaps,
 index snapshot. Reuses the heatmap and hotlists.
 
 ### D2c Relative Rotation Graph — `todo`
+
 RRG (JdK RS-Ratio vs RS-Momentum, tail length setting) for sector ETFs or any watchlist against a
 chosen benchmark.
 
@@ -130,15 +216,19 @@ setting, never hard-code personal data. Respect the 10 requests/second fair-acce
 hard. US symbols only (ticker → CIK map).
 
 ### D4a Insider trades — `todo`
+
 Form 4 transactions in symbol info + optional chart markers (buys/sells).
 
 ### D4b Filings feed — `todo`
+
 10-K / 10-Q / 8-K list with links in symbol info; optional "new filing" alert.
 
 ### D4c Institutional holders — `todo`
+
 13F top holders and quarter-over-quarter changes.
 
 ### D4d Screener fields — `todo`
+
 Insider net buying (shares / value, 90 days), count of insider buyers.
 
 ---
@@ -146,14 +236,17 @@ Insider net buying (shares / value, 90 days), count of insider buyers.
 ## D5 Trading workflow
 
 ### D5a Position-size calculator — `todo`
+
 Account size + risk % (or fixed amount) → shares, from the Long/Short position drawing or a
 small dialog; account size can come from a portfolio.
 
 ### D5b Plan → journal → transaction — `todo`
+
 "Plan trade" from the position drawing creates a journal entry pre-filled with entry, stop,
 target and screenshot; marking it filled creates the portfolio transaction.
 
 ### D5c Read-only broker sync — `todo`
+
 Pull transactions from Alpaca and IBKR Flex queries instead of CSV export/import. No order
 placement.
 
@@ -162,13 +255,16 @@ placement.
 ## D6 AI extensions
 
 ### D6a Saved conversations — `todo`
+
 Keep Ask AI threads per symbol (open follow-up from local-ai.md §6).
 
 ### D6b Journal coach — `todo`
+
 AI reads journal + portfolio stats (win rate by setup, tag, weekday, hold time, R multiples) and
 points out patterns. Stats computed in code, the model only explains them.
 
 ### D6c Earnings recap and watchlist review — `todo`
+
 One-click AI summary after an earnings report (fundamentals + price reaction) and a review pass
 over a watchlist.
 
@@ -177,13 +273,16 @@ over a watchlist.
 ## D7 Leftovers and reach
 
 ### D7a Options strategy builder — `todo` (v3 B4 leftover)
+
 Multi-leg builder on the options chain with payoff diagram, breakevens and max profit/loss.
 
 ### D7b Economic calendar — `todo` (v3 B1 leftover)
+
 Needs a provider first; skip again if none is usable without a key.
 
 ### D7c Scripts in the screener — `todo` (v3 B2b leftover)
 
 ### D7d Phone layout — `todo`
+
 Touch-friendly single-column layout for the PWA and small windows: chart, watchlist, alerts,
 portfolio.

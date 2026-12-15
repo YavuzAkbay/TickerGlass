@@ -563,6 +563,7 @@ def list_portfolios(env: Env, a: ListPortfoliosArgs) -> Json:
                     "baseCurrency": p.base_currency,
                     "benchmark": p.benchmark,
                     "costMethod": p.cost_method,
+                    "targets": p.targets.model_dump(by_alias=True) if p.targets else None,
                     "transactionCount": total,
                     "transactions": txs,
                     "transactionsTruncated": cut,

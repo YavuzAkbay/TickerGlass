@@ -19,15 +19,34 @@ import type { TxIn } from '@tickerglass/portfolio';
 import { DIMENSIONS, type Dimension } from './allocation';
 import { HOLDINGS_SORTS, type HoldingsSort } from './model';
 import type { RangeId } from './range';
+import type { RebalanceDraft } from './rebalanceInputs';
 import { emptyForm, formFromTransaction, type TxFormState } from './txForm';
-import type { TxKind } from '@tickerglass/portfolio';
+import type { TermSplit, TxKind } from '@tickerglass/portfolio';
 
-export type PortfolioTab = 'holdings' | 'activity' | 'performance' | 'allocation' | 'journal';
+export type PortfolioTab = 'holdings' | 'activity' | 'performance' | 'analysis' | 'journal';
+export const ANALYSIS_SECTIONS = ['allocation', 'income', 'rebalance', 'gains'] as const;
+export type AnalysisSection = (typeof ANALYSIS_SECTIONS)[number];
+export const TERM_SPLITS = ['1y', 'none'] as const;
+
+/** Last valid day of a month in a leap year, so 29 Feb stays selectable. */
+export const maxDayOf = (month: number): number => new Date(2024, month, 0).getDate();
+
+export const INCOME_VIEWS = ['month', 'year'] as const;
+export type IncomeView = (typeof INCOME_VIEWS)[number];
+export const REBALANCE_MODES = ['full', 'cash'] as const;
+export type RebalanceMode = (typeof REBALANCE_MODES)[number];
+
+/** The tab id read back from storage: the old `allocation` tab became Analysis; unknown is Holdings. */
+export function restoreTab(v: unknown): PortfolioTab {
+  if (v === 'allocation') return 'analysis';
+  return PORTFOLIO_TABS.includes(v as PortfolioTab) ? (v as PortfolioTab) : 'holdings';
+}
+
 export const PORTFOLIO_TABS: readonly PortfolioTab[] = [
   'holdings',
   'activity',
   'performance',
-  'allocation',
+  'analysis',
   'journal',
 ];
 
@@ -60,7 +79,20 @@ interface PortfolioState {
   privacy: boolean;
   /** Trade markers and the average-cost line on the chart. */
   chartOverlay: boolean;
-  /** Allocation tab: grouping, cash toggle and the concentration thresholds (percent). */
+  /** Analysis tab: the open section, and the Income section's month/year bars. */
+  analysisSection: AnalysisSection;
+  incomeView: IncomeView;
+  /** Rebalance section: new-cash-only mode and fractional shares (the targets are server-side). */
+  rebalanceMode: RebalanceMode;
+  rebalanceFractional: boolean;
+  /** Gains section: the tax year shown (null = the latest), its start month/day, term split. */
+  gainsYear: number | null;
+  gainsStartMonth: number;
+  gainsStartDay: number;
+  termSplit: TermSplit;
+  /** Unsaved Rebalance editors by portfolio id (memory only; dropped on save or discard). */
+  rebalanceDrafts: Record<string, RebalanceDraft>;
+  /** Allocation section: grouping, cash toggle and the concentration thresholds (percent). */
   allocDimension: Dimension;
   allocIncludeCash: boolean;
   holdingLimitPct: number;
@@ -85,6 +117,64 @@ interface PortfolioState {
   /** Bumped when a screenshot is replaced, so the thumbnail reloads. */
   shotVersion: Record<string, number>;
   set: (patch: Partial<PortfolioState>) => void;
+}
+
+export const ANALYSIS_DEFAULTS = {
+  analysisSection: 'allocation' as AnalysisSection,
+  incomeView: 'month' as IncomeView,
+  rebalanceMode: 'full' as RebalanceMode,
+  rebalanceFractional: false,
+  gainsYear: null as number | null,
+  gainsStartMonth: 1,
+  gainsStartDay: 1,
+  termSplit: '1y' as TermSplit,
+};
+
+/** A stored tax-year start; a bad month or a day outside it falls back to 1 January. */
+function restoreTaxYearStart(
+  month: unknown,
+  day: unknown,
+): { gainsStartMonth: number; gainsStartDay: number } {
+  if (
+    typeof month === 'number' &&
+    typeof day === 'number' &&
+    Number.isInteger(month) &&
+    Number.isInteger(day) &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= maxDayOf(month)
+  )
+    return { gainsStartMonth: month, gainsStartDay: day };
+  return { gainsStartMonth: 1, gainsStartDay: 1 };
+}
+
+/** Analysis prefs read back from storage; anything invalid falls back to its default. */
+export function restoreAnalysis(
+  p: Partial<Record<keyof typeof ANALYSIS_DEFAULTS, unknown>>,
+): typeof ANALYSIS_DEFAULTS {
+  return {
+    analysisSection: ANALYSIS_SECTIONS.includes(p.analysisSection as AnalysisSection)
+      ? (p.analysisSection as AnalysisSection)
+      : ANALYSIS_DEFAULTS.analysisSection,
+    incomeView: INCOME_VIEWS.includes(p.incomeView as IncomeView)
+      ? (p.incomeView as IncomeView)
+      : ANALYSIS_DEFAULTS.incomeView,
+    rebalanceMode: REBALANCE_MODES.includes(p.rebalanceMode as RebalanceMode)
+      ? (p.rebalanceMode as RebalanceMode)
+      : ANALYSIS_DEFAULTS.rebalanceMode,
+    rebalanceFractional: p.rebalanceFractional === true,
+    gainsYear:
+      Number.isInteger(p.gainsYear) &&
+      (p.gainsYear as number) >= 1900 &&
+      (p.gainsYear as number) <= 2200
+        ? (p.gainsYear as number)
+        : null,
+    ...restoreTaxYearStart(p.gainsStartMonth, p.gainsStartDay),
+    termSplit: TERM_SPLITS.includes(p.termSplit as TermSplit)
+      ? (p.termSplit as TermSplit)
+      : ANALYSIS_DEFAULTS.termSplit,
+  };
 }
 
 export const ALLOCATION_DEFAULTS = {
@@ -151,8 +241,10 @@ export const usePortfolio = create<PortfolioState>()(
       holdingsSort: 'value',
       privacy: false,
       chartOverlay: true,
+      ...ANALYSIS_DEFAULTS,
       ...ALLOCATION_DEFAULTS,
       ...RISK_DEFAULTS,
+      rebalanceDrafts: {},
       activitySymbol: '',
       journalOpen: null,
       transactions: [],
@@ -175,6 +267,14 @@ export const usePortfolio = create<PortfolioState>()(
         holdingsSort: s.holdingsSort,
         privacy: s.privacy,
         chartOverlay: s.chartOverlay,
+        analysisSection: s.analysisSection,
+        incomeView: s.incomeView,
+        rebalanceMode: s.rebalanceMode,
+        rebalanceFractional: s.rebalanceFractional,
+        gainsYear: s.gainsYear,
+        gainsStartMonth: s.gainsStartMonth,
+        gainsStartDay: s.gainsStartDay,
+        termSplit: s.termSplit,
         allocDimension: s.allocDimension,
         allocIncludeCash: s.allocIncludeCash,
         holdingLimitPct: s.holdingLimitPct,
@@ -193,6 +293,14 @@ export const usePortfolio = create<PortfolioState>()(
             | 'holdingsSort'
             | 'privacy'
             | 'chartOverlay'
+            | 'analysisSection'
+            | 'incomeView'
+            | 'rebalanceMode'
+            | 'rebalanceFractional'
+            | 'gainsYear'
+            | 'gainsStartMonth'
+            | 'gainsStartDay'
+            | 'termSplit'
             | 'allocDimension'
             | 'allocIncludeCash'
             | 'holdingLimitPct'
@@ -205,9 +313,7 @@ export const usePortfolio = create<PortfolioState>()(
         return {
           ...current,
           activeId: typeof p.activeId === 'string' ? p.activeId : null,
-          tab: PORTFOLIO_TABS.includes(p.tab as PortfolioTab)
-            ? (p.tab as PortfolioTab)
-            : 'holdings',
+          tab: restoreTab(p.tab),
           range: (['1M', '3M', 'YTD', '1Y', 'All'] as const).includes(p.range as RangeId)
             ? (p.range as RangeId)
             : 'All',
@@ -216,6 +322,7 @@ export const usePortfolio = create<PortfolioState>()(
             : 'value',
           privacy: p.privacy === true,
           chartOverlay: p.chartOverlay !== false,
+          ...restoreAnalysis(p),
           ...restoreAllocation(p),
           ...restoreRisk(p),
         };
@@ -450,6 +557,7 @@ export function resetPortfolioStore(): void {
     chartOverlay: true,
     ...ALLOCATION_DEFAULTS,
     ...RISK_DEFAULTS,
+    rebalanceDrafts: {},
     activitySymbol: '',
     journalOpen: null,
     transactions: [],

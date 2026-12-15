@@ -905,3 +905,120 @@ def test_bundle_import_decodes_each_screenshot_once(
     res = client.post("/api/import", params={"mode": "replace", "confirm": True}, json=bundle)
     assert res.status_code == 200, res.text
     assert len(calls) == 1
+
+
+TARGETS = {"level": "holding", "weights": {"AAPL": 60, "MSFT": 30.5}, "bandPct": 5}
+
+
+def test_portfolio_targets_set_keep_clear(client: TestClient) -> None:
+    p = mk_portfolio(client)
+    assert p["targets"] is None
+    url = f"/api/portfolios/{p['id']}"
+    res = client.put(url, json={"name": "Main", "targets": TARGETS, "revision": 1})
+    assert res.status_code == 200 and res.json()["targets"] == TARGETS
+    assert res.json()["revision"] == 2
+    # Omitted keeps, explicit null clears.
+    res = client.put(url, json={"name": "Renamed"})
+    assert res.json()["targets"] == TARGETS
+    res = client.put(url, json={"name": "Renamed", "targets": None})
+    assert res.json()["targets"] is None
+    assert client.get(url).json()["targets"] is None
+    # Stale revision conflicts and returns the stored targets.
+    client.put(url, json={"name": "Renamed", "targets": TARGETS})
+    res = client.put(url, json={"name": "X", "targets": None, "revision": 1})
+    assert res.status_code == 409 and res.json()["detail"]["current"]["targets"] == TARGETS
+    # Band defaults to 0; create accepts targets.
+    q = mk_portfolio(client, targets={"level": "sector", "weights": {"Technology": 100}})
+    assert q["targets"] == {"level": "sector", "weights": {"Technology": 100}, "bandPct": 0}
+
+
+@pytest.mark.parametrize(
+    "targets",
+    [
+        {"level": "holding", "weights": {"A": 60, "B": 40.1}},
+        {"level": "holding", "weights": {"A": -1}},
+        {"level": "holding", "weights": {"A": 100.5}},
+        {"level": "holding", "weights": {f"S{i}": 0.1 for i in range(201)}},
+        {"level": "holding", "weights": {"": 5}},
+        {"level": "holding", "weights": {" ": 5}},
+        {"level": "holding", "weights": {"a\u0000b": 5}},
+        {"level": "sector", "weights": {"Tech\n": 5, "x\x7f": 5}},
+        {"level": "holding", "weights": {"aapl": 5, "AAPL": 5}},
+        {"level": "holding", "weights": {"A" * 33: 5}},
+        {"level": "sector", "weights": {"Tech": 5, " Tech ": 5}},
+        {"level": "region", "weights": {"A": 5}},
+        {"level": "holding", "weights": {"A": 5}, "bandPct": 51},
+        {"level": "holding", "weights": {"A": 5}, "bandPct": -1},
+        {"level": "holding", "weights": {"A": 5}, "extra": 1},
+        {"level": "holding"},
+    ],
+)
+def test_portfolio_targets_validation(client: TestClient, targets: dict[str, Any]) -> None:
+    p = mk_portfolio(client)
+    res = client.put(f"/api/portfolios/{p['id']}", json={"name": "Main", "targets": targets})
+    assert res.status_code == 422, res.text
+    assert client.get(f"/api/portfolios/{p['id']}").json()["targets"] is None
+
+
+def test_portfolio_targets_exactly_at_limits(client: TestClient) -> None:
+    p = mk_portfolio(client)
+    weights = {f"S{i}": 0.5 for i in range(200)}
+    res = client.put(
+        f"/api/portfolios/{p['id']}",
+        json={"name": "Main", "targets": {"level": "holding", "weights": weights, "bandPct": 50}},
+    )
+    assert res.status_code == 200, res.text
+
+
+def test_bundle_targets_round_trip_and_old_bundle(client: TestClient) -> None:
+    p = mk_portfolio(client)
+    client.put(f"/api/portfolios/{p['id']}", json={"name": "Main", "targets": TARGETS})
+    bundle = client.get("/api/export").json()
+    assert bundle["portfolios"][0]["targets"] == TARGETS
+    res = client.post("/api/import", params={"mode": "replace", "confirm": True}, json=bundle)
+    assert res.status_code == 200, res.text
+    assert client.get(f"/api/portfolios/{p['id']}").json()["targets"] == TARGETS
+    # A bundle written before targets existed imports and keeps the stored targets.
+    old = json.loads(json.dumps(bundle))
+    del old["portfolios"][0]["targets"]
+    res = client.post("/api/import", json=old)
+    assert res.status_code == 200, res.text
+    assert client.get(f"/api/portfolios/{p['id']}").json()["targets"] == TARGETS
+    # ...and a fresh install creates it without targets.
+    client.delete(f"/api/portfolios/{p['id']}")
+    res = client.post("/api/import", json=old)
+    assert res.status_code == 200, res.text
+    assert client.get(f"/api/portfolios/{p['id']}").json()["targets"] is None
+
+
+def test_portfolio_targets_keys_are_normalised(client: TestClient) -> None:
+    p = mk_portfolio(client)
+    url = f"/api/portfolios/{p['id']}"
+    res = client.put(
+        url, json={"name": "Main", "targets": {"level": "holding", "weights": {" aapl ": 10}}}
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["targets"]["weights"] == {"AAPL": 10}
+    res = client.put(
+        url,
+        json={"name": "Main", "targets": {"level": "sector", "weights": {" Health Care ": 10}}},
+    )
+    assert res.json()["targets"]["weights"] == {"Health Care": 10}  # case kept for sectors
+
+
+def test_malformed_stored_targets_read_as_none(client: TestClient) -> None:
+    from sqlalchemy import update
+    from test_userdata import engine_of
+
+    from tickerglass_api import models as m
+
+    p = mk_portfolio(client)
+    with engine_of(client).begin() as conn:
+        conn.execute(
+            update(m.Portfolio.__table__)  # type: ignore[arg-type]
+            .where(m.Portfolio.__table__.c.id == p["id"])
+            .values(targets={"level": "nope", "weights": 5})
+        )
+    res = client.get("/api/portfolios")
+    assert res.status_code == 200 and res.json()[0]["targets"] is None
+    assert client.get(f"/api/portfolios/{p['id']}").json()["targets"] is None

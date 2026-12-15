@@ -55,7 +55,7 @@ function regionName(locale: string, code: string): string {
 }
 
 /** Compact money for the donut hole ($23.4K); falls back to the plain format. */
-function compactMoney(locale: string, v: number, currency: string): string {
+export function compactMoney(locale: string, v: number, currency: string): string {
   try {
     return new Intl.NumberFormat(locale, {
       style: 'currency',

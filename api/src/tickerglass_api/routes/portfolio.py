@@ -144,6 +144,7 @@ def create_portfolio(session: OwnedSessionDep, body: pf.PortfolioIn) -> pf.Portf
         base_currency=body.base_currency,
         benchmark=body.benchmark,
         cost_method=body.cost_method,
+        targets=pf.targets_json(body.targets),
         revision=1,
         created_at=t,
         updated_at=t,
@@ -170,6 +171,8 @@ def update_portfolio(
         values["cost_method"] = body.cost_method
     if "benchmark" in body.model_fields_set:
         values["benchmark"] = body.benchmark
+    if "targets" in body.model_fields_set:
+        values["targets"] = pf.targets_json(body.targets)
     _portfolio(session, portfolio_id)
     row = _revision_update(
         session,

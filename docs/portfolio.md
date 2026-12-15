@@ -161,9 +161,15 @@ correlation is shown beside it.
   cell is "–". A symbol with no price history is listed in a note.
 - Correlation uses price returns in each symbol's own currency, so it ignores exchange-rate moves.
 
-## 6. Allocation
+## 6. Analysis
 
-The Allocation tab shows how the portfolio is spread, as a donut and a legend with a weight bar
+The Analysis tab holds analysis sections behind a picker at its top: **Allocation**, **Income**, **Rebalance** and **Gains**.
+The choice (and the Income bars' month/year toggle, the Rebalance mode, the Gains settings) is remembered in this browser. An older saved
+"Allocation" tab opens Analysis.
+
+### Allocation
+
+The Allocation section shows how the portfolio is spread, as a donut and a legend with a weight bar
 per slice. Group by holding, sector, industry, country, currency or asset class; "Include cash"
 adds the cash balances (one slice, or per currency when grouping by currency). Only the eight
 largest slices get their own colour, the rest fold into "Other".
@@ -183,6 +189,110 @@ largest slices get their own colour, the rest fold into "Other".
   are editable at the bottom of the tab and, like the grouping and the cash toggle, are remembered
   in this browser.
 - Hide amounts blurs the money figures; weights stay visible.
+
+### Income
+
+Dividends received and an estimate of the next 12 months. Every figure is before withholding tax
+(gross) unless it says net; the withholding total and a net estimate are shown on their own.
+
+- **Received** comes from your logged dividends, in the base currency at the exchange rate of the
+  payment day. A day with no rate falls back to today's rate (a note counts those); dividends with
+  no rate at all are left out (also counted). Stats: last 12 months, this year, all time and total
+  withholding tax. Months and years are your local calendar. A note says when the last-12-months
+  figure includes sold positions that the table no longer lists.
+- **Bars** show the last 12 months and the 12 months ahead (or whole years), with the year at each
+  January, a dashed "now" divider and the largest bar as a gridline. Received is solid, the
+  forecast hatched. Hover a bar for its month. Screen readers get the figures as a table; with
+  Hide amounts on, the table and the amounts in the chart's name are left out.
+- **Forecast** ("last year repeats"): every ex-dividend date of the last 365 days is projected one
+  year ahead, paying that dividend times the shares you hold now (the provider's amounts are
+  split-adjusted, so log splits in the ledger), at today's exchange rate. The net estimate applies
+  each holding's own past withholding share (none logged, none assumed). It cannot tell special
+  dividends from regular ones, and ignores cuts, raises and new holdings. It follows ex-dividend
+  dates while received follows pay dates, so a dividend between its ex-date and pay date can be
+  missing from both for a few weeks.
+- Dividend history is fetched only while this section is open; a failed request is retried after a
+  minute (three tries) and named in a note. Pence-quoted listings (LSE) are scaled like prices; the
+  forecast waits for the quote's currency before showing such a holding.
+- **By holding**: received in the last 12 months, next 12 months, yield on cost (next 12 months
+  over the cost basis) and current yield (over the market value). Hide amounts keeps the yields.
+  Holdings with no dividend in the last year are listed below.
+
+### Rebalance
+
+Set target weights for the portfolio and get the buy/sell list that restores them. Nothing is
+executed: each line has a **Draft** button that opens the transaction form with the side, symbol,
+shares and price filled in.
+
+- **Targets** are percents of the whole portfolio and are saved on the portfolio (they follow it
+  to other devices and into backups and the JSON export). Pick **Holding** (per symbol) or
+  **Sector** (per sector, from the same classification as Allocation) as the level; each level keeps
+  its own rows until you save, and the saved targets use the level they were saved with. **Use
+  current weights** fills the rows from what you hold now (rounded down to 0.1). The cash target is
+  implicit: 100 minus the sum, shown under the rows. Weights adding up to more than 100, a blank
+  or out-of-range value, or more than 200 rows block **Save targets**; "Unsaved changes" shows
+  while the rows differ from what is stored, with a **Discard** button. The unsaved rows are kept
+  while the app is open (switching sections or portfolios, renaming) and dropped on save or
+  discard. Removing every row and saving clears the targets. If the portfolio changed elsewhere
+  meanwhile, the save is refused, the portfolio reloads and your edits stay, marked as older than
+  the stored version; saving again replaces the stored targets. Symbols are upper-cased and names
+  trimmed; blanks, control characters and duplicates are refused. Without any target row there is
+  no trade list, only a hint.
+- **Drift band** (0 to 50 points, saved with the targets): a line whose current weight is within
+  the band of its target is listed but not traded.
+- **Full rebalance**: total = positions + cash + the optional **New deposit**; every line moves to
+  total x its target. Holdings with no target are sold entirely. **New cash only**: nothing is sold;
+  the cash above the cash target (cash + deposit - cash target) is spread over the underweight
+  lines in proportion to how far under they are, and never past a target. If there is nothing above
+  the cash target there are no trades.
+- **Sector level** splits a sector's trade over its holdings by their current size. A sector
+  target with no holding is shown as "nothing to buy" (the tool does not pick stocks for you);
+  in new-cash mode its share goes to the other lines. A symbol target you do not hold is listed with
+  an amount only, since there is no price to size it.
+- **Shares** are the amount converted into the holding's own currency at the live rate and divided
+  by the last price. Whole shares by default (buys round down, sells round up, so the rounding
+  keeps cash at or above the target); **Fractional shares** allows fractions (6 places); crypto is
+  always fractional. The cash the rounding leaves is shown. Holdings with no price or rate are
+  left out and named.
+- The table shows drift in percentage points (**Drift (pp)**). In a full rebalance, holdings that
+  have no target are listed above the table as "will be sold". Cash in a currency with no
+  exchange rate is left out of the plan and named. Targets for symbols you do not hold are counted
+  as spent in the cash after the trades.
+- Weights and drift are measured against positions + cash + deposit, so a deposit shows up as
+  cash being overweight. Hide amounts keeps the percentages.
+- API: a portfolio carries `targets` (`{level, weights, bandPct}` or null). `PUT /api/portfolios/{id}`
+  keeps the stored targets when the field is absent and clears them on an explicit null. Importing a
+  bundle merges the same way: a portfolio entry with `targets` (null included) overwrites, one
+  without the key (a bundle from before targets existed) keeps what is stored.
+
+### Gains
+
+The Gains section is a realized gains report for one tax year, from your sells.
+
+- One line per bought lot a sale used, following the portfolio's cost method (FIFO or average
+  cost). The sale's net proceeds (after the sell fee) are split across the lots by quantity, and
+  each lot's cost includes its buy fee. Positions you still hold are not in it.
+- The year picker lists the tax years with sales, newest first. Totals show proceeds, cost,
+  realized gain and the short-term and long-term parts, in the base currency. A currency that
+  differs from the base also gets its gain in its own currency.
+- **Term**: a lot is long term when it is sold more than one calendar year after the day it was
+  bought (a lot sold exactly one year later is short term; 29 Feb counts as 28 Feb the next
+  year). Set **Holding period split** to **None** to drop the split.
+- **Tax year**: the calendar year by default. Set **Tax year starts** to another month and day
+  (for example 6 April) and the year is named after the year it starts in (2025/26). Dates use
+  your local time.
+- Base-currency amounts use the exchange rate of the buy day for the cost and of the sale day
+  for the proceeds. A line with no rate for those days uses today's rate and is counted in a
+  note; a line with no rate at all is left out of the base totals and counted.
+- Sells with nothing held (shorts) and sells in another currency than the position are not in
+  the ledger's lots, so they are not in the report; a sell larger than the position reports only
+  the held part. A note shows how many transactions are affected.
+- **Export CSV** saves the selected year (all lines, own-currency and base amounts, ISO dates)
+  as `tickerglass-gains-<portfolio>-<year>.csv`. Nothing leaves your machine. The `quantity_split_adjusted`
+  column is in today's share count: a later split scales the quantity of earlier lots, so it can
+  differ from the number you typed. While exchange-rate history is still loading, Export is
+  disabled; if it failed, lines in another currency use today's rate and carry `fx_flag` `live`.
+- Wash sales and country-specific rules are not applied. Informational only, not tax advice.
 
 ## 7. Journal
 

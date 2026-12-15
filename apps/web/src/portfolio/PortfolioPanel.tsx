@@ -9,7 +9,7 @@ import { PanelEmpty } from '../ui/PanelEmpty';
 import { Popover } from '../ui/Popover';
 import { confirmDialog } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
-import { AllocationTab } from './AllocationTab';
+import { AnalysisTab } from './AnalysisTab';
 import { Activity } from './Activity';
 import { Holdings } from './Holdings';
 import { ImportDialog } from './ImportDialog';
@@ -31,7 +31,7 @@ import {
   type PortfolioTab,
 } from './store';
 import { TxFormDialog } from './TxFormDialog';
-import { useFxHistory, useLedger, useValuation } from './useValuation';
+import { useFxHistoryStatus, useLedger, useValuation } from './useValuation';
 import '../backtest/backtest.css';
 import './portfolio.css';
 
@@ -39,7 +39,7 @@ const TAB_KEY = {
   holdings: 'portfolio.tab.holdings',
   activity: 'portfolio.tab.activity',
   performance: 'portfolio.tab.performance',
-  allocation: 'portfolio.tab.allocation',
+  analysis: 'portfolio.tab.analysis',
   journal: 'portfolio.tab.journal',
 } as const satisfies Record<PortfolioTab, string>;
 
@@ -93,7 +93,7 @@ export function PortfolioPanel() {
   }, [pendingTrade, portfolio]);
 
   const ledger = useLedger(portfolio, transactions);
-  const historicalFx = useFxHistory(portfolio, transactions);
+  const { lookup: historicalFx, state: fxState } = useFxHistoryStatus(portfolio, transactions);
   const valuation = useValuation(portfolio, ledger, historicalFx);
 
   const remove = async () => {
@@ -253,8 +253,15 @@ export function PortfolioPanel() {
           <Activity portfolio={portfolio} transactions={transactions} />
         ) : tab === 'performance' ? (
           <PerformanceTab portfolio={portfolio} transactions={transactions} valuation={valuation} />
-        ) : tab === 'allocation' ? (
-          <AllocationTab portfolio={portfolio} transactions={transactions} valuation={valuation} />
+        ) : tab === 'analysis' ? (
+          <AnalysisTab
+            portfolio={portfolio}
+            transactions={transactions}
+            ledger={ledger}
+            valuation={valuation}
+            fx={historicalFx}
+            fxState={fxState}
+          />
         ) : (
           <JournalTab portfolio={portfolio} transactions={transactions} ledger={ledger} />
         )}

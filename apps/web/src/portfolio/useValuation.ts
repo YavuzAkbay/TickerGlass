@@ -37,6 +37,17 @@ export function useFxHistory(
   portfolio: Portfolio | null,
   rows: readonly Transaction[],
 ): HistoricalFx | undefined {
+  return useFxHistoryStatus(portfolio, rows).lookup;
+}
+
+/** `none`: nothing foreign to load. `loading`: not answered yet. `failed`: the load failed. */
+export type FxHistoryState = 'none' | 'loading' | 'ready' | 'failed';
+
+/** `useFxHistory` plus whether the lookup is still loading or failed. */
+export function useFxHistoryStatus(
+  portfolio: Portfolio | null,
+  rows: readonly Transaction[],
+): { lookup: HistoricalFx | undefined; state: FxHistoryState } {
   const base = portfolio?.baseCurrency ?? 'USD';
   const [now, setNow] = useState(() => Date.now());
   // Plans depend on the day (depth of the history); re-check on focus and on a slow timer.
@@ -57,6 +68,7 @@ export function useFxHistory(
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the content identity of `fresh`
   const plan = useMemo(() => fresh, [key]);
   const [loaded, setLoaded] = useState<FxLoaded<HistoricalFx> | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
   useEffect(() => {
     if (!plan) return;
     const ac = new AbortController();
@@ -70,10 +82,19 @@ export function useFxHistory(
       )
       .catch(() => {
         /* aborted, or every pair failed: keep what we have (else today's rate) */
+        if (!ac.signal.aborted) setFailedKey(fxPlanKey(plan));
       });
     return () => ac.abort();
   }, [plan]);
-  return pickFxLookup(plan, loaded);
+  const lookup = pickFxLookup(plan, loaded);
+  const state: FxHistoryState = !plan
+    ? 'none'
+    : lookup
+      ? 'ready'
+      : failedKey === key
+        ? 'failed'
+        : 'loading';
+  return { lookup, state };
 }
 
 /**

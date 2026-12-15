@@ -23,7 +23,9 @@ import {
   removeTransaction,
   resetPortfolioStore,
   restoreAllocation,
+  restoreAnalysis,
   restoreRisk,
+  restoreTab,
   selectPortfolio,
   sortTransactions,
   usePortfolio,
@@ -35,6 +37,7 @@ const pf = (id: string): Portfolio => ({
   baseCurrency: 'USD',
   benchmark: 'SPY',
   costMethod: 'fifo',
+  targets: null,
   revision: 1,
   createdAt: '',
   updatedAt: '',
@@ -168,6 +171,100 @@ describe('portfolio store', () => {
     const s = usePortfolio.getState();
     expect(s.journal[0]?.hasScreenshot).toBe(true);
     expect(s.shotVersion.j).toBe(1);
+  });
+});
+
+describe('restoreTab', () => {
+  it('maps the old allocation tab to analysis', () => {
+    expect(restoreTab('allocation')).toBe('analysis');
+  });
+  it('keeps valid tabs and falls back to holdings', () => {
+    expect(restoreTab('analysis')).toBe('analysis');
+    expect(restoreTab('journal')).toBe('journal');
+    expect(restoreTab('nope')).toBe('holdings');
+    expect(restoreTab(undefined)).toBe('holdings');
+  });
+});
+
+describe('restoreAnalysis', () => {
+  it('defaults to the allocation section and monthly bars', () => {
+    expect(restoreAnalysis({})).toEqual({
+      analysisSection: 'allocation',
+      incomeView: 'month',
+      rebalanceMode: 'full',
+      rebalanceFractional: false,
+      gainsYear: null,
+      gainsStartMonth: 1,
+      gainsStartDay: 1,
+      termSplit: '1y',
+    });
+    expect(
+      restoreAnalysis({
+        analysisSection: 'x',
+        incomeView: 5,
+        rebalanceMode: 'y',
+        rebalanceFractional: 1,
+      }),
+    ).toEqual({
+      analysisSection: 'allocation',
+      incomeView: 'month',
+      rebalanceMode: 'full',
+      rebalanceFractional: false,
+      gainsYear: null,
+      gainsStartMonth: 1,
+      gainsStartDay: 1,
+      termSplit: '1y',
+    });
+  });
+  it('keeps valid values', () => {
+    expect(
+      restoreAnalysis({
+        analysisSection: 'rebalance',
+        incomeView: 'year',
+        rebalanceMode: 'cash',
+        rebalanceFractional: true,
+      }),
+    ).toEqual({
+      analysisSection: 'rebalance',
+      incomeView: 'year',
+      rebalanceMode: 'cash',
+      rebalanceFractional: true,
+      gainsYear: null,
+      gainsStartMonth: 1,
+      gainsStartDay: 1,
+      termSplit: '1y',
+    });
+  });
+  it('keeps and validates the gains prefs', () => {
+    expect(
+      restoreAnalysis({
+        gainsYear: 2024,
+        gainsStartMonth: 4,
+        gainsStartDay: 6,
+        termSplit: 'none',
+      }),
+    ).toMatchObject({ gainsYear: 2024, gainsStartMonth: 4, gainsStartDay: 6, termSplit: 'none' });
+    // 29 Feb stays selectable; 31 Apr and a non-integer year do not.
+    expect(restoreAnalysis({ gainsStartMonth: 2, gainsStartDay: 29 })).toMatchObject({
+      gainsStartMonth: 2,
+      gainsStartDay: 29,
+    });
+    expect(restoreAnalysis({ gainsStartMonth: 4, gainsStartDay: 31 })).toMatchObject({
+      gainsStartMonth: 1,
+      gainsStartDay: 1,
+    });
+    expect(restoreAnalysis({ gainsStartMonth: 13, gainsStartDay: 1 })).toMatchObject({
+      gainsStartMonth: 1,
+    });
+    expect(restoreAnalysis({ gainsStartMonth: 6 })).toMatchObject({
+      gainsStartMonth: 1,
+      gainsStartDay: 1,
+    });
+    expect(restoreAnalysis({ gainsYear: 20.5, termSplit: 'x' })).toMatchObject({
+      gainsYear: null,
+      termSplit: '1y',
+    });
+    expect(restoreAnalysis({ gainsYear: '2024' })).toMatchObject({ gainsYear: null });
   });
 });
 

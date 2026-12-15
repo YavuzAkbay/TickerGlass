@@ -52,3 +52,57 @@ export {
   riskStats,
 } from './risk';
 export type { CorrelationResult, CumPoint, RiskStats } from './risk';
+export {
+  currentYield,
+  forecast,
+  incomeTotals,
+  liveFallbackCount,
+  rateResolver,
+  receivedByPeriod,
+  receivedBySymbol,
+  withholdingRatios,
+  yieldOnCost,
+} from './income';
+export type {
+  DividendPoint,
+  Forecast,
+  ForecastHolding,
+  ForecastMonth,
+  IncomeAmounts,
+  IncomeBucket,
+  IncomeTotals,
+  RateAt,
+  Received,
+  SymbolForecast,
+} from './income';
+export { rebalance } from './rebalance';
+export type {
+  LineStatus,
+  RebalanceHolding,
+  RebalanceInput,
+  RebalanceLevel,
+  RebalanceLine,
+  RebalanceMode,
+  RebalanceResult,
+  RebalanceTrade,
+} from './rebalance';
+export {
+  DEFAULT_TAX_YEAR_START,
+  gainLines,
+  gainYears,
+  localIsoDay,
+  summarizeGains,
+  taxYearOf,
+  termOf,
+} from './gains';
+export type {
+  GainAmounts,
+  GainFx,
+  GainLine,
+  GainsOptions,
+  GainsSummary,
+  SymbolGains,
+  TaxYearStart,
+  Term,
+  TermSplit,
+} from './gains';

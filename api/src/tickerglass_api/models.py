@@ -709,6 +709,8 @@ class Portfolio(Base):
     benchmark: Mapped[str | None] = mapped_column(String(32))
     #: fifo | average
     cost_method: Mapped[str] = mapped_column(String(8))
+    #: Rebalancing targets {level, weights, bandPct}; null = none.
+    targets: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     revision: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -23,7 +23,9 @@ Currency is an ISO-4217 code, upper-case, 3 letters.
 ### `portfolios`
 
 `id` (uuid str PK) · `name` (1..80) · `baseCurrency` (default `USD`) · `benchmark` (symbol, default
-`SPY`, nullable = none) · `costMethod` (`fifo` | `average`, default `fifo`) · `revision` ·
+`SPY`, nullable = none) · `costMethod` (`fifo` | `average`, default `fifo`) · `targets` (rebalance
+targets `{level, weights, bandPct}`, nullable; absent on update/merge-import keeps the stored
+value, explicit null clears it) · `revision` ·
 `createdAt` · `updatedAt`.
 
 ### `portfolio_transactions`

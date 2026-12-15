@@ -10,6 +10,7 @@ const PORTFOLIO = {
   baseCurrency: 'USD',
   benchmark: 'SPY',
   costMethod: 'fifo',
+  targets: null,
   revision: 1,
   createdAt: '2025-01-01T00:00:00Z',
   updatedAt: '2025-01-01T00:00:00Z',
@@ -42,13 +43,22 @@ function tx(patch: Json): Json {
 }
 
 /** In-memory portfolio API: one portfolio, its transactions and an empty journal. */
-async function mockPortfolio(page: Page, rows: Json[]): Promise<Json[]> {
+async function mockPortfolio(page: Page, rows: Json[], saves: Json[] = []): Promise<Json[]> {
+  const current: Json = { ...PORTFOLIO };
   const fulfill = (route: Route, json: unknown, status = 200) => route.fulfill({ status, json });
   await page.route(/\/api\/(portfolios|transactions)(\/|$|\?)/, async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname.replace(/^\/api/, '');
     const m = req.method();
-    if (path === '/portfolios' && m === 'GET') return fulfill(route, [PORTFOLIO]);
+    if (path === '/portfolios' && m === 'GET') return fulfill(route, [current]);
+    if (path === '/portfolios/p1' && m === 'PUT') {
+      const body = JSON.parse(req.postData() ?? '{}') as Json;
+      saves.push(body);
+      if ('targets' in body) current.targets = body.targets;
+      current.name = body.name;
+      current.revision = (current.revision as number) + 1;
+      return fulfill(route, current);
+    }
     if (path === '/portfolios/p1/journal' && m === 'GET') return fulfill(route, []);
     if (path === '/portfolios/p1/transactions' && m === 'GET') return fulfill(route, rows);
     if (path === '/portfolios/p1/transactions' && m === 'POST') {
@@ -255,7 +265,7 @@ test('allocation tab: warnings, grouping and the cash toggle', async ({ page }) 
     },
   });
   await openPanel(page);
-  await page.getByRole('tab', { name: 'Allocation' }).click();
+  await page.getByRole('tab', { name: 'Analysis' }).click();
 
   // AAPL 8,000, MSFT 4,200 and cash 10,200: over the 20 % holding and 40 % sector limits.
   const legend = page.getByRole('list', { name: 'Holding' });
@@ -281,6 +291,180 @@ test('allocation tab: warnings, grouping and the cash toggle', async ({ page }) 
   await page.getByRole('combobox', { name: 'Group by' }).selectOption('holding');
   await page.getByRole('checkbox', { name: 'Include cash' }).check();
   await page.locator('.pf-panel').screenshot({ path: '/tmp/alloc-after.png' });
+});
+
+test('analysis tab: income section shows received dividends and the forecast', async ({ page }) => {
+  const DAY = 86_400_000;
+  const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  const sec = (days: number) => Math.floor((Date.now() - days * DAY) / 1000);
+  // Re-mock with dividend history: AAPL paid 0.50 quarterly, MSFT never.
+  await mockMarket(page, {
+    quotes: { AAPL: quote('AAPL', 200, 196), MSFT: quote('MSFT', 420, 425) },
+    events: {
+      AAPL: {
+        dividends: [
+          { t: sec(318), amount: 0.5 },
+          { t: sec(227), amount: 0.5 },
+          { t: sec(136), amount: 0.5 },
+          { t: sec(45), amount: 0.5 },
+        ],
+        splits: [],
+        earnings: [],
+      },
+      MSFT: { dividends: [], splits: [], earnings: [] },
+    },
+  });
+  await mockPortfolio(page, [
+    tx({
+      kind: 'cashIn',
+      symbol: null,
+      amount: 20000,
+      quantity: null,
+      price: null,
+      time: '2025-01-01T10:00:00Z',
+    }),
+    tx({ symbol: 'AAPL', quantity: 40, price: 150 }),
+    tx({ symbol: 'MSFT', quantity: 10, price: 380, time: '2025-02-02T15:00:00Z' }),
+    // Six quarterly payments (18 months): the last four fall inside the trailing 12 months.
+    ...[0, 1, 2, 3, 4, 5].map((k) =>
+      tx({
+        kind: 'dividend',
+        symbol: 'AAPL',
+        amount: 20,
+        fee: 3,
+        quantity: null,
+        price: null,
+        time: ago(30 + 91 * k),
+      }),
+    ),
+  ]);
+  // The Allocation section (the default) asks for sectors before the Income section is picked.
+  await mockSnapshots(page, {
+    rows: { AAPL: { sector: 'Technology' }, MSFT: { sector: 'Technology' } },
+  });
+  await openPanel(page);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.getByRole('tab', { name: 'Analysis' }).click();
+  await page.getByRole('button', { name: 'Income' }).click();
+
+  const panel = page.locator('.pf-panel');
+  const stat = (label: string) => panel.locator('.pf-stat', { hasText: label });
+  // Four payments in the window, each 20 gross with 3 withheld; six in all.
+  // Forecast: 4 ex-dates x 0.50 x 40 shares = 80 gross.
+  await expect(stat('Last 12 months')).toContainText('$80.00');
+  await expect(stat('All time')).toContainText('$120.00');
+  await expect(stat('Withholding tax')).toContainText('$18.00');
+  await expect(stat('Next 12 months').first()).toContainText('$80.00');
+  const row = panel.locator('.pf-inc-table tbody tr', { hasText: 'AAPL' });
+  await expect(row).toContainText('1.33%');
+  await expect(panel.getByTestId('income-nodata')).toContainText('MSFT');
+  await expect(panel.getByRole('img', { name: /Dividend income bars/ })).toBeVisible();
+
+  // Year view and the persisted choice.
+  await panel.getByRole('button', { name: 'Year' }).click();
+  await expect(panel.getByRole('button', { name: 'Year' })).toHaveAttribute('aria-pressed', 'true');
+  await panel.getByRole('button', { name: 'Month' }).click();
+  await panel.screenshot({ path: '/tmp/income-after2.png' });
+
+  // Hide amounts: the chart's name carries none.
+  await page.getByRole('button', { name: 'Hide amounts' }).click();
+  await expect(
+    panel.getByRole('img', { name: 'Dividend income bars. Amounts hidden.' }),
+  ).toBeVisible();
+});
+
+test('analysis tab: gains section reports realized gains per tax year and exports CSV', async ({
+  page,
+}) => {
+  await mockPortfolio(page, [
+    tx({
+      kind: 'cashIn',
+      symbol: null,
+      amount: 50000,
+      quantity: null,
+      price: null,
+      time: '2023-01-01T10:00:00Z',
+    }),
+    tx({ symbol: 'AAPL', quantity: 10, price: 100, time: '2023-02-10T12:00:00Z' }),
+    tx({ symbol: 'MSFT', quantity: 10, price: 50, time: '2024-02-10T12:00:00Z' }),
+    // 2024: MSFT short term -100, AAPL 4 sh long term +120. 2025: AAPL 6 sh long term -60.
+    tx({ kind: 'sell', symbol: 'MSFT', quantity: 10, price: 40, time: '2024-03-15T12:00:00Z' }),
+    tx({ kind: 'sell', symbol: 'AAPL', quantity: 4, price: 130, time: '2024-05-20T12:00:00Z' }),
+    tx({ kind: 'sell', symbol: 'AAPL', quantity: 6, price: 90, time: '2025-01-20T12:00:00Z' }),
+  ]);
+  await mockSnapshots(page, {
+    rows: { AAPL: { sector: 'Technology' }, MSFT: { sector: 'Technology' } },
+  });
+  await openPanel(page);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.getByRole('tab', { name: 'Analysis' }).click();
+  await page.getByRole('button', { name: 'Gains' }).click();
+
+  const panel = page.locator('.pf-panel');
+  const totals = panel.getByTestId('gains-totals');
+  const stat = (label: string) => totals.locator('.pf-stat', { hasText: label });
+
+  // The latest year with sales (2025) opens first: 6 sh sold at 90 against a cost of 600.
+  await expect(panel.getByRole('combobox', { name: 'Tax year', exact: true })).toHaveValue('2025');
+  await expect(stat('Proceeds')).toContainText('$540.00');
+  await expect(stat('Cost')).toContainText('$600.00');
+  await expect(stat('Realized gain')).toContainText('\u2212$60.00');
+  await expect(stat('Long term')).toContainText('\u2212$60.00');
+
+  await panel.getByRole('combobox', { name: 'Tax year', exact: true }).selectOption('2024');
+  await expect(stat('Proceeds')).toContainText('$920.00');
+  await expect(stat('Cost')).toContainText('$900.00');
+  await expect(stat('Realized gain')).toContainText('+$20.00');
+  await expect(stat('Short term')).toContainText('\u2212$100.00');
+  await expect(stat('Long term')).toContainText('+$120.00');
+  await expect(panel.locator('.pf-inc-table tbody tr', { hasText: 'MSFT' })).toContainText(
+    '\u2212$100.00',
+  );
+
+  await panel.getByRole('button', { name: /Lots \(2\)/ }).click();
+  await expect(panel.getByTestId('gains-lots').locator('tbody tr')).toHaveCount(2);
+  await expect(panel.getByText('Informational only, not tax advice.')).toBeVisible();
+  await expect(stat('Sales')).toContainText('2');
+  await panel.screenshot({ path: '/tmp/gains-after2.png' });
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    panel.getByRole('button', { name: 'Export CSV' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('tickerglass-gains-Long-term-2024.csv');
+  const stream = await download.createReadStream();
+  let csv = '';
+  for await (const chunk of stream) csv += String(chunk);
+  const rows = csv.replace(/^\uFEFF/, '').split('\n');
+  expect(rows[0]).toBe(
+    'symbol,currency,acquired,sold,quantity_split_adjusted,proceeds,cost,gain,holding_days,term,proceeds_base,cost_base,gain_base,fx_flag',
+  );
+  expect(rows).toHaveLength(3);
+  expect(
+    rows.some((r) => r.startsWith('MSFT,USD,2024-02-10,2024-03-15,10,400,500,-100,34,short')),
+  ).toBe(true);
+
+  // Without the term split the short / long split is gone.
+  await panel.getByRole('button', { name: 'None' }).click();
+  await expect(stat('Short term')).toHaveCount(0);
+  await panel.getByRole('button', { name: '1 year' }).click();
+});
+
+test('a stored allocation tab opens Analysis', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'tickerglass-portfolio',
+      JSON.stringify({ state: { tab: 'allocation' }, version: 1 }),
+    );
+  });
+  await mockPortfolio(page, [tx({ symbol: 'AAPL', quantity: 40, price: 150 })]);
+  // The Allocation section (the default) asks for sectors.
+  await mockSnapshots(page, { rows: { AAPL: { sector: 'Technology' } } });
+  await openPanel(page);
+  await expect(page.getByRole('tab', { name: 'Analysis' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
 });
 
 test('performance tab: risk stats and the correlation matrix', async ({ page }) => {
@@ -351,4 +535,100 @@ test('correlation matrix with ten holdings fits the panel', async ({ page }) => 
   expect(fits).toBe(true);
   await matrix.scrollIntoViewIfNeeded();
   await page.locator('.pf-panel').screenshot({ path: '/tmp/risk-10x10.png' });
+});
+
+test('rebalance: set targets, see the trade list, draft a trade into the composer', async ({
+  page,
+}) => {
+  const saves: Json[] = [];
+  await mockPortfolio(
+    page,
+    [
+      tx({
+        kind: 'cashIn',
+        symbol: null,
+        amount: 20000,
+        quantity: null,
+        price: null,
+        time: '2025-01-01T10:00:00Z',
+      }),
+      tx({ symbol: 'AAPL', quantity: 40, price: 150 }),
+      tx({ symbol: 'MSFT', quantity: 10, price: 380, time: '2025-02-02T15:00:00Z' }),
+    ],
+    saves,
+  );
+  await mockSnapshots(page, {
+    rows: { AAPL: { sector: 'Technology' }, MSFT: { sector: 'Technology' } },
+  });
+  await openPanel(page);
+  await page.getByRole('tab', { name: 'Analysis' }).click();
+  await page.getByRole('button', { name: 'Rebalance' }).click();
+
+  const panel = page.locator('.pf-panel');
+  // No targets, no plan: just a hint. Discard puts the editor back to that.
+  await expect(panel.getByTestId('rebalance-notargets')).toBeVisible();
+  await expect(panel.locator('.pf-rb-table')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Use current weights' }).click();
+  await expect(panel.getByTestId('rebalance-unsaved')).toBeVisible();
+  await panel.getByRole('button', { name: 'Discard' }).click();
+  await expect(panel.getByTestId('rebalance-unsaved')).toBeHidden();
+  await expect(panel.getByTestId('rebalance-notargets')).toBeVisible();
+
+  // Positions 8000 + 4200, cash 10200: total 22400. Start from the current weights.
+  await panel.getByRole('button', { name: 'Use current weights' }).click();
+  await expect(panel.getByRole('spinbutton', { name: 'Target weight of AAPL' })).toHaveValue(
+    '35.7',
+  );
+  await panel.getByRole('spinbutton', { name: 'Target weight of AAPL' }).fill('50');
+
+  // A holding without a target is sold in a full rebalance: said above the table.
+  await panel.getByRole('button', { name: 'Remove MSFT' }).click();
+  await expect(panel.getByTestId('rebalance-untargeted')).toContainText('will be sold: MSFT');
+  await panel.getByRole('combobox', { name: 'Add a symbol' }).fill('msft');
+  await panel.getByRole('combobox', { name: 'Add a symbol' }).press('Enter');
+  await panel.getByRole('spinbutton', { name: 'Target weight of MSFT' }).fill('30');
+  await expect(panel.getByTestId('rebalance-untargeted')).toBeHidden();
+
+  // The draft survives switching sections.
+  await page.getByRole('button', { name: 'Income' }).click();
+  await page.getByRole('button', { name: 'Rebalance' }).click();
+  await expect(panel.getByRole('spinbutton', { name: 'Target weight of AAPL' })).toHaveValue('50');
+  await expect(panel.getByTestId('rebalance-unsaved')).toBeVisible();
+  await expect(panel.getByTestId('rebalance-sum')).toContainText('Targets 80% · cash 20%');
+  await expect(panel.getByTestId('rebalance-unsaved')).toBeVisible();
+
+  // Over 100 blocks Save.
+  await panel.getByRole('spinbutton', { name: 'Target weight of MSFT' }).fill('60');
+  await expect(panel.getByTestId('rebalance-sum')).toContainText('at most 100%');
+  await expect(panel.getByRole('button', { name: 'Save targets' })).toBeDisabled();
+  await panel.getByRole('spinbutton', { name: 'Target weight of MSFT' }).fill('30');
+
+  await panel.getByRole('button', { name: 'Save targets' }).click();
+  await expect(panel.getByTestId('rebalance-unsaved')).toBeHidden();
+  expect(saves).toHaveLength(1);
+  expect(saves[0]?.targets).toEqual({
+    level: 'holding',
+    weights: { AAPL: 50, MSFT: 30 },
+    bandPct: 0,
+  });
+
+  // AAPL 8000 -> 11200: buy 16 shares at 200. MSFT 4200 -> 6720: buy 6 at 420.
+  const trades = panel.locator('.pf-rb-trade');
+  await expect(trades.filter({ hasText: 'AAPL' })).toContainText('Buy 16 AAPL');
+  await expect(trades.filter({ hasText: 'MSFT' })).toContainText('Buy 6 MSFT');
+  await expect(page.getByText('Targets saved')).toBeHidden({ timeout: 10_000 });
+  await panel.screenshot({ path: '/tmp/rebalance-after2.png' });
+
+  // New cash only keeps the buys, never sells.
+  await panel.getByRole('button', { name: 'New cash only' }).click();
+  await expect(panel.getByTestId('rebalance-summary')).toContainText('To invest');
+  await panel.getByRole('button', { name: 'Full rebalance' }).click();
+
+  // Draft opens the composer prefilled; nothing is saved.
+  await panel.getByRole('button', { name: 'Draft Buy AAPL' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Add transaction' });
+  await expect(dlg.getByRole('combobox', { name: 'Symbol' })).toHaveValue('AAPL');
+  await expect(dlg.getByRole('textbox', { name: 'Shares' })).toHaveValue('16');
+  await expect(dlg.getByRole('textbox', { name: 'Price per share' })).toHaveValue('200');
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
 });

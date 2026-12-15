@@ -5,6 +5,13 @@ import { ApiError, requestJson, type RequestOptions } from './client';
 type Opts = Pick<RequestOptions, 'signal'>;
 const seg = encodeURIComponent;
 
+/** Rebalancing targets: weights are percents of the portfolio; cash is the implicit rest. */
+export interface Targets {
+  level: 'holding' | 'sector';
+  weights: Record<string, number>;
+  bandPct: number;
+}
+
 export interface Portfolio {
   id: string;
   name: string;
@@ -12,6 +19,8 @@ export interface Portfolio {
   /** null = no benchmark. */
   benchmark: string | null;
   costMethod: CostMethod;
+  /** null = none. */
+  targets: Targets | null;
   revision: number;
   createdAt: string;
   updatedAt: string;
@@ -22,6 +31,8 @@ export interface PortfolioIn {
   baseCurrency?: string;
   benchmark?: string | null;
   costMethod?: CostMethod;
+  /** Absent keeps the stored targets; null clears them. */
+  targets?: Targets | null;
 }
 
 /** A stored transaction (`TxIn` plus server fields). */

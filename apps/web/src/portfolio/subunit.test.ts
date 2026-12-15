@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { subunitOf, toLedgerUnit, unitFactor } from './subunit';
+import { amountUnit, subunitOf, toLedgerUnit, unitFactor } from './subunit';
 
 describe('subunitOf', () => {
   it('knows pence, cents and agorot', () => {
@@ -32,5 +32,17 @@ describe('unitFactor / toLedgerUnit', () => {
     expect(toLedgerUnit(undefined, 'GBp', 'GBP')).toBeUndefined();
     expect(toLedgerUnit(null, 'GBp', 'GBP')).toBeNull();
     expect(toLedgerUnit(Number.NaN, 'GBp', 'GBP')).toBeNaN();
+  });
+});
+
+describe('amountUnit', () => {
+  it('is pending when a sub-unit currency ledger has no quote currency yet', () => {
+    expect(amountUnit(undefined, 'GBP')).toEqual({ unit: 1, pending: true });
+    expect(amountUnit('', 'ZAR')).toEqual({ unit: 1, pending: true });
+  });
+  it('rescales pence and settles for anything else', () => {
+    expect(amountUnit('GBp', 'GBP')).toEqual({ unit: 0.01, pending: false });
+    expect(amountUnit('GBP', 'GBP')).toEqual({ unit: 1, pending: false });
+    expect(amountUnit(undefined, 'USD')).toEqual({ unit: 1, pending: false });
   });
 });

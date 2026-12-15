@@ -44,3 +44,22 @@ export function toLedgerUnit<T extends number | null | undefined>(
   const f = unitFactor(quoteCurrency, ledgerCurrency);
   return (f === 1 ? price : price * f) as T;
 }
+
+/** True when some quote currency is a sub-unit of `ledgerCurrency` (GBP, ZAR, ILS). */
+export function hasSubunit(ledgerCurrency: string | null | undefined): boolean {
+  const c = ledgerCurrency?.trim();
+  return !!c && Object.values(SUBUNITS).some((s) => s.major === c);
+}
+
+/**
+ * Multiplier for provider amounts of a symbol (dividends) into its ledger currency, or `pending`
+ * while that cannot be told: the ledger currency has a sub-unit listing (an LSE line may quote in
+ * pence) and the quote currency has not arrived yet. Using 1 then would show a 100x forecast.
+ */
+export function amountUnit(
+  quoteCurrency: string | null | undefined,
+  ledgerCurrency: string | null | undefined,
+): { unit: number; pending: boolean } {
+  if (!quoteCurrency?.trim() && hasSubunit(ledgerCurrency)) return { unit: 1, pending: true };
+  return { unit: unitFactor(quoteCurrency, ledgerCurrency), pending: false };
+}
