@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 
+from .breadthns import is_breadth
 from .localns import is_local
 from .providers.base import MarketDataProvider, ProviderError
 from .providers.guard import UpstreamGuard
@@ -326,7 +327,8 @@ class LiveHub:
 
     async def subscribe(self, client: LiveClient, symbols: list[str]) -> list[str]:
         """Add symbols for a client. Raises ValueError when the per-client cap is exceeded.
-        Imported symbols are accepted but have no live data: never streamed or polled."""
+        Imported and breadth symbols are accepted but have no live data: never streamed or
+        polled."""
         wanted = [s for s in dict.fromkeys(symbols) if s not in client.symbols]
         if len(client.symbols) + len(wanted) > self.max_symbols_per_client:
             raise ValueError(f"at most {self.max_symbols_per_client} symbols per connection")
@@ -334,7 +336,7 @@ class LiveHub:
         new_upstream: list[str] = []
         for sym in wanted:
             client.symbols.add(sym)
-            if is_local(sym):
+            if is_local(sym) or is_breadth(sym):
                 continue
             count = self._refs.get(sym, 0)
             self._refs[sym] = count + 1
@@ -362,7 +364,7 @@ class LiveHub:
             if sym not in client.symbols:
                 continue
             client.symbols.discard(sym)
-            if is_local(sym):
+            if is_local(sym) or is_breadth(sym):
                 continue
             count = self._refs.get(sym, 0) - 1
             if count > 0:

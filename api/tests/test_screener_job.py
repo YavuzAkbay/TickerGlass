@@ -8,6 +8,7 @@ scripted fake. No network.
 import asyncio
 import threading
 from collections.abc import Callable, Coroutine
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -16,21 +17,33 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from tickerglass_api.app import create_app
 from tickerglass_api.db import Base, make_engine
-from tickerglass_api.models import ScreenerRun, ScreenerSnapshot, ScreenerSymbol
+from tickerglass_api.models import (
+    Bar,
+    BreadthDaily,
+    ScreenerList,
+    ScreenerListMember,
+    ScreenerRun,
+    ScreenerSnapshot,
+    ScreenerSymbol,
+)
+from tickerglass_api.ownership import engine_system_session
 from tickerglass_api.providers.base import RateLimited, SymbolNotFound
 from tickerglass_api.providers.demo import DemoProvider
 from tickerglass_api.providers.guard import GuardedProvider, UpstreamGuard
 from tickerglass_api.services.bars import BarService
+from tickerglass_api.services.breadth.store import BreadthStore
 from tickerglass_api.services.cache_gate import CacheGate
 from tickerglass_api.services.cache_source import ensure_cache_source
 from tickerglass_api.services.screener import alerts as screen_alerts
+from tickerglass_api.services.screener import job as screener_job
 from tickerglass_api.services.screener.job import RunInProgress, ScreenerJob
 from tickerglass_api.services.screener.lease import LEASE_TTL, Lease
+from tickerglass_api.services.screener.universe import tracked_symbols_readonly
 from tickerglass_api.services.stats import CacheStats
 from tickerglass_api.settings import Settings
 
@@ -562,6 +575,173 @@ def test_evaluate_screens_called_after_snapshot_run(monkeypatch: pytest.MonkeyPa
             s.commit()
         run = await ctx.run()
         assert run.status == "done" and calls[-1]["complete"] is True
+
+    run_async(scenario)
+
+
+def add_list(ctx: "Ctx", list_id: str, name: str, members: list[str]) -> None:
+    with engine_system_session(ctx.engine) as s:
+        s.add(
+            ScreenerList(
+                owner_id=None,
+                id=list_id,
+                name=name,
+                kind="index",
+                as_of="2026-01",
+                source="bundled",
+                updated_at=ctx.clock.now(),
+            )
+        )
+        s.flush()
+        s.add_all(ScreenerListMember(list_id=list_id, symbol=m) for m in members)
+        s.commit()
+
+
+def breadth_days(ctx: "Ctx", universe: str) -> list[BreadthDaily]:
+    with Session(ctx.engine) as s:
+        rows = list(
+            s.scalars(
+                select(BreadthDaily)
+                .where(BreadthDaily.universe == universe)
+                .order_by(BreadthDaily.day)
+            )
+        )
+        s.expunge_all()
+        return rows
+
+
+def test_breadth_is_stored_per_universe_after_a_run() -> None:
+    async def scenario() -> None:
+        clock = Clock()
+        ctx = Ctx(clock, [*STOCKS, ("BTC-USD", "crypto"), ("SPY", "etfs")])
+        add_list(ctx, "sp500", "S&P 500", ["AAA", "BBB"])
+        run = await ctx.run()
+        assert run.status == "done"
+        sp = breadth_days(ctx, "SP500")
+        stocks = breadth_days(ctx, "STOCKS")
+        assert len(sp) > 200 and len(stocks) > 200
+        assert sp[-1].day == TARGET and stocks[-1].day == TARGET
+        # Members are the list's two, all the tracked stocks (not crypto, not ETFs) for STOCKS.
+        assert sp[-1].members == 2 and stocks[-1].members == 3
+        assert all(r.adv + r.dec + r.unch == r.members for r in sp)
+        assert sp[-1].n200 == 2 and sp[-1].n52 in (0, 2)
+        assert {r.universe for r in breadth_days(ctx, "SP500")} == {"SP500"}
+        # The series of a metric is derived from the rows.
+        store = BreadthStore(ctx.engine)
+        assert [u["universe"] for u in store.universes()] == ["SP500", "STOCKS"]
+        pct = store.series("SP500", "ABOVE50")
+        assert pct and all(0 <= v <= 100 for _, v in pct)
+        # A second run refreshes the same rows instead of adding any.
+        clock.t += timedelta(hours=1)
+        before = len(sp)
+        await ctx.run()
+        assert len(breadth_days(ctx, "SP500")) == before
+
+    run_async(scenario)
+
+
+def test_a_degraded_run_never_lowers_a_days_coverage() -> None:
+    async def scenario() -> None:
+        clock = Clock()
+        ctx = Ctx(clock, STOCKS[:2])
+        await ctx.run()
+        full = breadth_days(ctx, "STOCKS")
+        assert full and all(r.members == 2 for r in full)
+        with Session(ctx.engine) as s:  # BBB loses its cached bars: half the universe is left
+            s.execute(delete(Bar).where(Bar.symbol == "BBB"))
+            s.commit()
+        clock.t += timedelta(hours=1)
+        ctx.provider.not_found.add("BBB")
+        await ctx.run()
+        again = breadth_days(ctx, "STOCKS")
+        assert [(r.day, r.members, r.adv, r.above50) for r in again] == [
+            (r.day, r.members, r.adv, r.above50) for r in full
+        ]
+        # A day not stored yet is written even when it is thinly covered.
+        store = BreadthStore(ctx.engine)
+        last = store.counts("STOCKS")[-1]
+        thin = replace(last, day=TARGET + timedelta(days=3), members=1)
+        assert store.write("STOCKS", [thin, replace(last, members=1)], clock.now()) == 2
+        after = breadth_days(ctx, "STOCKS")
+        assert after[-1].day == thin.day and after[-1].members == 1
+        assert after[-2].members == 2
+        # An equal or fuller recomputation replaces the row.
+        store.write("STOCKS", [replace(last, adv=0, members=2)], clock.now())
+        assert [r for r in breadth_days(ctx, "STOCKS") if r.day == full[-1].day][0].adv == 0
+
+    run_async(scenario)
+
+
+def test_the_coverage_denominator_is_the_tracked_members() -> None:
+    async def scenario() -> None:
+        ctx = Ctx(Clock(), STOCKS, settings={"screener_max_symbols": 2})
+        add_list(ctx, "sp500", "S&P 500", ["AAA", "BBB", "CCC", "NOPE"])
+        run = await ctx.run()
+        assert run.status == "done" and run.total == 2
+        sp = breadth_days(ctx, "SP500")
+        # CCC is beyond the cap and NOPE is unknown: two members, all counted.
+        assert sp and all(r.members == 2 for r in sp)
+        assert breadth_days(ctx, "STOCKS")[-1].members == 2
+
+    run_async(scenario)
+
+
+def test_reading_the_tracked_set_for_breadth_creates_nothing() -> None:
+    ctx = Ctx(Clock(), STOCKS)
+    add_list(ctx, "sp500", "S&P 500", ["AAA", "ZZZ"])
+    with engine_system_session(ctx.engine) as s:
+        before = s.scalar(select(func.count()).select_from(ScreenerSymbol))
+        assert tracked_symbols_readonly(s, ctx.settings) == ["AAA", "BBB", "CCC"]
+        s.commit()
+    with Session(ctx.engine) as s:
+        assert s.scalar(select(func.count()).select_from(ScreenerSymbol)) == before
+
+
+def test_a_universe_without_bars_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    async def scenario() -> None:
+        ctx = Ctx(Clock(), STOCKS)
+        for sym, _ in STOCKS:
+            ctx.provider.not_found.add(sym)
+        with caplog.at_level("WARNING"):
+            run = await ctx.run()
+        assert run.status == "partial"
+        assert any("no day of STOCKS has enough members" in r.message for r in caplog.records)
+        assert breadth_days(ctx, "STOCKS") == []
+
+    run_async(scenario)
+
+
+def test_a_breadth_failure_does_not_fail_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*args: Any, **kw: Any) -> Any:
+        raise RuntimeError("breadth broke")
+
+    monkeypatch.setattr(screener_job, "counts_from_flags", boom)
+
+    async def scenario() -> None:
+        ctx = Ctx(Clock(), STOCKS)
+        run = await ctx.run()
+        assert run.status == "done" and run.done == 3
+        assert breadth_days(ctx, "STOCKS") == []
+        assert len(ctx.snapshots()) == 3
+
+    run_async(scenario)
+
+
+def test_a_broken_series_is_logged_and_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = ScreenerJob._series_of
+
+    def flaky(self: ScreenerJob, symbol: str, *args: Any) -> Any:
+        if symbol == "BBB":
+            raise ValueError("bad bars")
+        return real(self, symbol, *args)
+
+    monkeypatch.setattr(ScreenerJob, "_series_of", flaky)
+
+    async def scenario() -> None:
+        ctx = Ctx(Clock(), STOCKS)
+        run = await ctx.run()
+        assert run.status == "done" and run.done == 3
+        assert breadth_days(ctx, "STOCKS")[-1].members == 2
 
     run_async(scenario)
 

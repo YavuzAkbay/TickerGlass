@@ -183,11 +183,51 @@ Design note (2026-12-15):
 
 ## D2 Market breadth and rotation
 
-### D2a Breadth series — `todo`
+### D2a Breadth series — `done` 2026-12-16
 
 Computed from the nightly screener snapshot and stored daily: % above 20/50/200-day MA, new
 52-week highs vs lows, advancers/decliners, A/D line, McClellan oscillator, per universe. Chartable
 as `BREADTH:` symbols (like `LOCAL:`), so indicators, alerts and compare work on them.
+
+Design note (2026-12-16):
+
+- Source: `screener_snapshots` is one row per symbol, overwritten nightly, so it has no history.
+  The screener job already loads ~450 daily bars per symbol; it hands each symbol's
+  (session date, close, high, low) series to a breadth collector during the run. After a `done`
+  or `partial` run (next to the `evaluate_screens` hook) breadth is computed for every session the
+  bars cover and upserted. First run backfills ~1 year; later runs refresh the window and old rows
+  beyond it stay. Survivorship: history uses today's membership (documented).
+- Pure math in `services/breadth/compute.py` (unit-tested), no I/O. Per universe and session day,
+  over members with a bar that day and the previous one: `members`, `adv`, `dec`, `unch`;
+  `above20/50/200` with their own denominators `n20/n50/n200` (only symbols with enough history
+  for that SMA); `highs`/`lows` = close-based new 252-session high/low (needs 252 prior bars,
+  denominator `n52`). Days where under half of the universe's members have a bar are skipped.
+- Storage: table `breadth_daily` (universe, day) PK with the raw counts above plus
+  `computed_at`. Alembic migration after `d4e9b1a7c630`. Derived values are computed at read time
+  from the stored counts, so cumulative series stay consistent when the window shifts.
+- Universes: each screener list (`sp500` → `SP500`, `ndx100` → `NDX100`) plus `STOCKS` (all tracked
+  stock-class symbols). Crypto/ETF/commodity excluded.
+- Symbols: `BREADTH:<UNIVERSE>.<METRIC>`. Metrics: `ABOVE20`, `ABOVE50`, `ABOVE200` (% of
+  denominator), `HIGHS`, `LOWS`, `NHNL` (highs − lows), `ADV`, `DEC`, `NETADV` (adv − dec),
+  `ADLINE` (cumulative net advances over stored history), `MCO` (McClellan oscillator: EMA19 −
+  EMA39 of ratio-adjusted net advances, 1000 × (adv − dec) / (adv + dec), so universes of any size
+  compare). Bars: O = H = L = C = value, volume 0, daily sessions; weekly/monthly the same way
+  `LOCAL:` resamples; intraday intervals rejected like other daily-only data.
+- Backend plumbing mirrors `LOCAL:`: `breadthns.py` (prefix, parse, validate), branches in
+  `services/bars.py`, `services/symbols.py` (info + search lists all breadth symbols with
+  readable names, e.g. "S&P 500 · % above 50-day MA"), `services/market.py` (quote = last value
+  and change vs previous), route guards. Read API `GET /breadth/universes` (universes, metrics,
+  latest day) for D2b. Screener does not scan breadth symbols.
+- Frontend: watchlist symbol regex and `mapSymbol` accept `BREADTH:`, no live quote
+  subscription, options/fundamentals features disabled, expression lexer namespace works.
+  Charting, compare, indicators and alerts go through the normal bars API.
+- Docs: `docs/breadth.md` (metrics, universes, survivorship note, data from the tracked sample).
+- Built: breadth reads each member's cached daily `Bar` rows after the run (one symbol at a time,
+  per-symbol flags computed once and summed per universe); the upsert never lowers a day's
+  coverage (`excluded.members >= stored.members`); universe denominators are tracked stock-class
+  members only; `tracked_symbols_readonly` avoids side effects. Highs/lows close-based and strict;
+  EMAs SMA-seeded so `MCO` starts on the 39th stored day. Provider switch clears `breadth_daily`,
+  the manual cache clear doesn't. Migration e7a31c5b9d42 not run on Postgres locally.
 
 ### D2b Market overview — `todo`
 

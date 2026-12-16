@@ -385,6 +385,32 @@ def tracked_symbols(session: Session, settings: Settings) -> list[str]:
             rows[sym] = row
     session.flush()
 
+    return _choose(rows, listed, watched, settings)
+
+
+def tracked_symbols_readonly(session: Session, settings: Settings) -> list[str]:
+    """The tracked set of `tracked_symbols` computed from the symbols already known: no rows are
+    created, nothing needs committing. A custom symbol not yet seen by a run is missing."""
+    listed = dict.fromkeys(
+        session.scalars(
+            select(ScreenerListMember.symbol).order_by(
+                ScreenerListMember.list_id, ScreenerListMember.symbol
+            )
+        )
+    )
+    watched: dict[str, None] = {}
+    if settings.screener_include_watchlists:
+        watched = dict.fromkeys(_watchlist_symbols(session))
+    rows = {s.symbol: s for s in session.scalars(select(ScreenerSymbol))}
+    return _choose(rows, listed, watched, settings)
+
+
+def _choose(
+    rows: dict[str, ScreenerSymbol],
+    listed: dict[str, None],
+    watched: dict[str, None],
+    settings: Settings,
+) -> list[str]:
     order = {c: i for i, c in enumerate(CLASS_ORDER)}
 
     def key(s: ScreenerSymbol) -> tuple[int, int, str]:

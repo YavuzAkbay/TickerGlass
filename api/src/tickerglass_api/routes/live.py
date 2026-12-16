@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from ..accounts import CurrentUser
+from ..breadthns import is_breadth_symbol
 from ..live import KICK_FRAME, LiveClient, LiveHub
 from ..localns import is_local_symbol
 
@@ -21,7 +22,10 @@ def _parse_symbols(value: Any) -> list[str]:
     bad = [
         s
         for s in value
-        if not isinstance(s, str) or not (SYMBOL_RE.fullmatch(s) or is_local_symbol(s.upper()))
+        if not isinstance(s, str)
+        or not (
+            SYMBOL_RE.fullmatch(s) or is_local_symbol(s.upper()) or is_breadth_symbol(s.upper())
+        )
     ]
     if bad:
         shown = ", ".join(repr(s) for s in bad[:5])

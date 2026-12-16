@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ..breadthns import is_breadth
 from ..localns import is_local
 from ..providers.base import (
     FILINGS_UNAVAILABLE,
@@ -24,6 +25,7 @@ from ..providers.base import (
 )
 from ..settings import Settings
 from .bars import SessionLookup
+from .breadth.store import BreadthStore
 from .cache import BatchResult, SmartCache
 from .local import LocalStore
 from .options import select_expiries, summarize, term_structure
@@ -52,6 +54,8 @@ def _upstream_symbol(symbol: str, feature: str) -> str:
     sym = symbol.upper()
     if is_local(sym):
         raise ProviderUnsupported(feature, "local")
+    if is_breadth(sym):
+        raise ProviderUnsupported(feature, "breadth")
     return sym
 
 
@@ -112,7 +116,8 @@ class MarketService:
 
     Imported symbols (`LOCAL:...`) never reach the provider: their quotes are computed from
     `local` (omitted without it), they have no extended quotes, and the other features
-    raise `ProviderUnsupported`.
+    raise `ProviderUnsupported`. Breadth series (`BREADTH:...`) are the same, with quotes from
+    `breadth`.
     """
 
     def __init__(
@@ -129,9 +134,11 @@ class MarketService:
         utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
         quote_pacer: Callable[[], float] | None = None,
         local: LocalStore | None = None,
+        breadth: BreadthStore | None = None,
     ) -> None:
         self._provider = provider
         self._local = local
+        self._breadth = breadth
         self._quote_pacer = quote_pacer
         self._session_lookup = session_lookup
         self._metadata_max_age = metadata_max_age
@@ -227,7 +234,10 @@ class MarketService:
             if imported and self._local is not None
             else {}
         )
-        remote = [s for s in wanted if not is_local(s)]
+        series = [s for s in wanted if is_breadth(s)]
+        if series and self._breadth is not None:
+            local = {**local, **{q["symbol"]: q for q in self._breadth.quotes(series)}}
+        remote = [s for s in wanted if not is_local(s) and not is_breadth(s)]
         found: dict[str, Row] = {}
         if remote:
             try:
@@ -303,7 +313,11 @@ class MarketService:
 
         Raises `PartialQuotes` only when nothing at all can be returned.
         """
-        wanted = [s for s in dict.fromkeys(s.upper() for s in symbols) if not is_local(s)]
+        wanted = [
+            s
+            for s in dict.fromkeys(s.upper() for s in symbols)
+            if not is_local(s) and not is_breadth(s)
+        ]
         if not wanted:
             return []
         found = self._extended.get_many(wanted, self._load_extended, max_age=max_age)

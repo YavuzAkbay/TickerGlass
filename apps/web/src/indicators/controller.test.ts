@@ -891,6 +891,10 @@ describe('IndicatorController', () => {
       chart.load(bars);
       await flush();
       expect(status(oem.id)).toMatchObject({ state: 'error', message: /LOCAL/ });
+      chart.symbol = 'BREADTH:SP500.ABOVE50';
+      chart.load(bars);
+      await flush();
+      expect(status(oem.id)).toMatchObject({ state: 'error', message: /BREADTH/ });
       chart.symbol = 'AAPL/MSFT';
       chart.load(bars);
       await flush();

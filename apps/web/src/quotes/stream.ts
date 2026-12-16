@@ -7,6 +7,7 @@
 import { errorMessage, getJson, isUnsupported } from '../api/client';
 import { getCapabilities } from '../api/provider';
 import type { Quote } from '../api/types';
+import { isBreadthSymbol } from '../breadth/symbol';
 import { isLocalSymbol } from '../localdata/symbol';
 import { FRESH_EXT_TICK_MS, FRESH_TICK_MS, mergeExtended, mergeSnapshot, mergeTick } from './merge';
 import { useQuoteStore } from './store';
@@ -635,8 +636,9 @@ export class QuoteStream {
   }
 
   private async fetchExtended(requested: string[]): Promise<void> {
-    // Imported symbols have no pre/post-market: asking could only look like a provider 501.
-    const symbols = requested.filter((s) => !isLocalSymbol(s));
+    // Imported and breadth symbols have no pre/post-market: asking could only look like a
+    // provider 501.
+    const symbols = requested.filter((s) => !isLocalSymbol(s) && !isBreadthSymbol(s));
     if (!symbols.length || !this.extendedSupported) return;
     await Promise.all(
       chunks(symbols, HTTP_CHUNK).map(async (c) => {

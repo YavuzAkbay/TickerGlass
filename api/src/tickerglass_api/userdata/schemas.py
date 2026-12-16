@@ -11,6 +11,7 @@ from uuid import uuid4
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
+from ..breadthns import is_breadth_symbol
 from ..localns import is_local_symbol
 from .alerts import BundleAlert
 from .portfolio import BundleJournalEntry, BundlePortfolio, BundleTx
@@ -363,7 +364,7 @@ _WL_ID = re.compile(r"^[A-Za-z0-9_-]{1,36}$")
 
 def _check_wl_symbol(value: str) -> str:
     value = value.strip().upper()
-    if not (_WL_SYMBOL.fullmatch(value) or is_local_symbol(value)):
+    if not (_WL_SYMBOL.fullmatch(value) or is_local_symbol(value) or is_breadth_symbol(value)):
         raise ValueError(f"invalid symbol: {value!r}")
     return value
 

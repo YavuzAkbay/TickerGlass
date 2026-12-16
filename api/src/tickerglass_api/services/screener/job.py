@@ -42,7 +42,9 @@ failures), `partial` (failures, or stopped by a budget), `aborted` (rate limits,
 stopped by a provider switch or shutdown), `failed` (the job itself broke). Whoever acquires
 the lease marks `running` rows left by a process that exited mid-run `aborted`. After a `done`
 or `partial` snapshot run, `services.screener.alerts.evaluate_screens` is called (if present)
-with `complete` true for `done` only.
+with `complete` true for `done` only; then breadth is computed and stored
+(`services.breadth`, docs/breadth.md) from the cached daily bars of every tracked list member. A
+breadth failure is logged and changes nothing about the run.
 """
 
 import asyncio
@@ -53,6 +55,7 @@ import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from functools import partial
 from typing import Any, Literal, TypeVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -61,7 +64,7 @@ from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from ...intervals import INTERVALS
-from ...models import ScreenerRun, ScreenerSnapshot, ScreenerSymbol
+from ...models import Bar, ScreenerRun, ScreenerSnapshot, ScreenerSymbol
 from ...ownership import engine_system_session
 from ...providers.base import (
     Capabilities,
@@ -75,6 +78,8 @@ from ...providers.base import (
 from ...providers.guard import GuardedProvider, UpstreamGuard
 from ...settings import Settings
 from ..bars import TAIL_RETRY_AFTER, BarService
+from ..breadth.compute import SymbolSeries, counts_from_flags, symbol_flags
+from ..breadth.store import load_universes, write_rows
 from ..cache_gate import CacheGate, CacheRetired
 from ..holidays import is_trading_day
 from ..stats import CacheStats
@@ -86,7 +91,7 @@ from .technicals import (
     latest_completed_session,
     session_final_at,
 )
-from .universe import tracked_symbols
+from .universe import tracked_symbols, tracked_symbols_readonly
 
 log = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -644,6 +649,7 @@ class ScreenerJob:
             await asyncio.to_thread(self._finish, state)
             if state.kind == "snapshot" and state.status in ("done", "partial"):
                 await self._evaluate_alerts(state.target, complete=state.status == "done")
+                await self._update_breadth(state)
         finally:
             with self._lock:
                 if self._active is state:
@@ -765,6 +771,76 @@ class ScreenerJob:
         )
         await fundamentals.info_pass(ctl, self.provider, self.provider_id, info_due)
         await ctl.flush(force=True)
+
+    def _series_of(self, symbol: str, frame: pd.DataFrame, target: date) -> SymbolSeries | None:
+        """The session dates and closes of daily `frame` up to the `target` session (None when
+        nothing is left)."""
+        if frame.empty:
+            return None
+        tz = self._symbol_tz(symbol)
+        days = [bar_date(int(ts), tz) for ts in frame["ts"].tolist()]
+        closes = [float(c) for c in frame["close"].tolist()]
+        # One bar per session date, the last wins.
+        by_day = {d: c for d, c in zip(days, closes, strict=True) if d <= target}
+        if not by_day:
+            return None
+        ordered = sorted(by_day)
+        return SymbolSeries(days=ordered, close=[by_day[d] for d in ordered])
+
+    async def _update_breadth(self, state: RunState) -> None:
+        """Compute and store breadth after a `done` or `partial` snapshot run. A failure is
+        logged: it never changes the outcome of the run."""
+        try:
+            written = await asyncio.to_thread(self._breadth_work, state.target)
+        except Exception:
+            log.exception("breadth update failed")
+            return
+        log.info("breadth: %d day rows stored for %s", written, state.target)
+
+    def _breadth_work(self, target: date) -> int:
+        """Blocking part of `_update_breadth`: every member's cached daily bars (what the run
+        just synced; never upstream) become per-symbol flags once, summed per universe."""
+        with engine_system_session(self._engine) as s:
+            universes = load_universes(s, tracked_symbols_readonly(s, self._settings))
+            wanted = sorted({m for u in universes for m in u.members})
+            flags: dict[str, pd.DataFrame] = {}
+            for symbol in wanted:
+                try:
+                    found = self._cached_series(s, symbol, target)
+                    if found is not None and (part := symbol_flags(found)) is not None:
+                        flags[symbol] = part
+                except Exception:
+                    log.exception("breadth: could not read the cached bars of %s", symbol)
+        now = self.now()
+        written = 0
+        for universe in universes:
+            counts = counts_from_flags(
+                [flags[m] for m in sorted(universe.members) if m in flags], len(universe.members)
+            )
+            if not counts:
+                log.warning(
+                    "breadth: no day of %s has enough members (%d of %d have bars)",
+                    universe.code,
+                    sum(1 for m in universe.members if m in flags),
+                    len(universe.members),
+                )
+                continue
+            self.write(partial(write_rows, universe=universe.code, rows=counts, now=now))
+            written += len(counts)
+        return written
+
+    def _cached_series(self, s: Session, symbol: str, target: date) -> SymbolSeries | None:
+        """Session dates and closes of the cached daily bars up to the `target` session."""
+        rows = s.execute(
+            select(Bar.ts, Bar.close)
+            .where(Bar.symbol == symbol, Bar.interval == "1d", Bar.prepost.is_(False))
+            .order_by(Bar.ts.desc())
+            .limit(BARS_LIMIT)
+        ).all()
+        if not rows:
+            return None
+        frame = pd.DataFrame(list(reversed(rows)), columns=["ts", "close"])
+        return self._series_of(symbol, frame, target)
 
     async def _evaluate_alerts(self, as_of: date, *, complete: bool) -> None:
         try:

@@ -111,7 +111,7 @@ function lexRun(input: string, start: number, out: Token[]): number {
       i++;
       continue;
     }
-    // Both join only when more symbol follows: `BRK-B`, and a namespace as in `LOCAL:ACME`.
+    // Both join only when more symbol follows: `BRK-B`, and a namespace as in `LOCAL:ACME` or `BREADTH:SP500.ABOVE50`.
     if ((c === '-' || c === ':') && hasLetter && i + 1 < n) {
       const next = upperAscii(input.charAt(i + 1));
       if (isUpper(next) || isDigit(next)) {

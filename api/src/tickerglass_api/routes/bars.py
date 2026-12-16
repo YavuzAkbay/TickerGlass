@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
+from ..breadthns import is_breadth
 from ..deps import BarServiceDep, UpstreamGuardDep
 from ..intervals import IntervalSpec, resolve_interval
 from ..localns import is_local
@@ -92,7 +93,7 @@ def get_bars(
     )
     # Imported history changes with a re-import, however old.
     settled = end is not None and end <= time.time() - SETTLED_BARS * spec.seconds
-    if settled and not is_local(symbol):
+    if settled and not is_local(symbol) and not is_breadth(symbol):
         set_max_age(response, HISTORY_MAX_AGE_S)
     else:
         set_no_cache(response)
@@ -179,9 +180,9 @@ def get_sparklines(
     # Worker threads start with an empty context; run each in a copy of this one.
     futures = [_SPARKLINE_POOL.submit(contextvars.copy_context().run, load, s) for s in parsed]
     out = {s: f.result() for s, f in zip(parsed, futures, strict=True)}
-    if any(v is None for v in out.values()) or any(is_local(s) for s in parsed):
+    if any(v is None for v in out.values()) or any(is_local(s) or is_breadth(s) for s in parsed):
         # A null may be a transient failure (rate limit, outage): the browser must retry it.
-        # Imported bars change with a re-import.
+        # Imported bars change with a re-import, breadth series with every nightly run.
         set_no_cache(response)
     else:
         set_max_age(response, SPARKLINE_MAX_AGE_S)

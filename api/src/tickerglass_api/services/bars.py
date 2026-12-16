@@ -24,7 +24,8 @@ A series the provider has no bars for is remembered as unknown for
 unless the symbol is known (stored metadata).
 
 Imported symbols (`LOCAL:...`) are read from their own tables (`services.local`): never
-synced, cached or pruned, and the provider is never asked about them.
+synced, cached or pruned, and the provider is never asked about them. Breadth series
+(`BREADTH:...`, `services.breadth`) are read the same way from their own table.
 
 With a `session_lookup` the tail TTL follows the market session (see
 `services.sessions`): refreshes at the TTL while open, one final refresh after the
@@ -52,6 +53,7 @@ import pandas as pd
 from sqlalchemy import CursorResult, Engine, Result, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from ..breadthns import is_breadth
 from ..intervals import INTERVALS, IntervalSpec
 from ..localns import is_local
 from ..models import Bar, SeriesMeta
@@ -74,6 +76,7 @@ from .barops import (
     scaled_values,
     upsert_records,
 )
+from .breadth.store import BreadthStore
 from .cache_gate import CacheGate, CacheRetired
 from .local import LocalStore
 from .sessions import (
@@ -184,6 +187,7 @@ class BarService:
         self._engine = engine
         self._provider = provider
         self._local = LocalStore(engine)
+        self._breadth = BreadthStore(engine)
         # With a gate, commits of this service stop once its `generation` is retired.
         self._gate = gate
         self._generation = generation
@@ -272,7 +276,13 @@ class BarService:
     def effective_prepost(self, symbol: str, spec: IntervalSpec, prepost: bool) -> bool:
         """Whether a `prepost` request is served as pre/post-market bars: only intraday
         series, only when the provider has them, never for imported symbols."""
-        return prepost and spec.intraday and self._extended_history and not is_local(symbol)
+        return (
+            prepost
+            and spec.intraday
+            and self._extended_history
+            and not is_local(symbol)
+            and not is_breadth(symbol)
+        )
 
     def get_bars(
         self,
@@ -290,6 +300,9 @@ class BarService:
         symbol = symbol.upper()
         if is_local(symbol):
             df, more = self._local.bars(symbol, spec, start=start, end=end, limit=limit)
+            return BarsResult(_adjusted(df) if adjusted else df, more)
+        if is_breadth(symbol):
+            df, more = self._breadth.bars(symbol, spec, start=start, end=end, limit=limit)
             return BarsResult(_adjusted(df) if adjusted else df, more)
         prepost = self.effective_prepost(symbol, spec, prepost)
         self.sync(symbol, spec, prepost, now=now, end=end)
@@ -326,7 +339,7 @@ class BarService:
         Raises only when nothing is cached; a failed tail refresh leaves the cache as is.
         Imported symbols have nothing to sync.
         """
-        if is_local(symbol):
+        if is_local(symbol) or is_breadth(symbol):
             return
         now = (now or datetime.now(UTC)).astimezone(UTC)
         self._last_request_at = now

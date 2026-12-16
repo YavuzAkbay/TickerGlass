@@ -49,6 +49,7 @@ from .providers.registry import (
 )
 from .services.archive import HistoryArchive, SeriesArchive
 from .services.bars import BarService, TailPolicy
+from .services.breadth.store import BreadthStore
 from .services.cache_gate import CacheGate
 from .services.cache_source import clear_market_tables, ensure_cache_source
 from .services.local import LocalStore
@@ -272,6 +273,7 @@ def build_stack(
         # A quote is never refreshed faster than the polls of the open symbols may be.
         quote_pacer=lambda: pace(hub().symbol_count()),
         local=LocalStore(engine),
+        breadth=BreadthStore(engine),
     )
     return MarketStack(
         runtime=runtime,

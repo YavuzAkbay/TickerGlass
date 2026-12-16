@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from ..models import (
     AppMeta,
     Bar,
+    BreadthDaily,
     ScreenerFundamental,
     ScreenerSnapshot,
     ScreenState,
@@ -36,8 +37,9 @@ def ensure_cache_source(engine: Engine, source: str) -> bool:
     """Record `source` as the cache's provider. With no marker yet and an empty cache there
     is nothing to clear; a cache without a marker predates the marker and was filled by
     Yahoo, the only provider then. When the recorded provider differs from `source`, bars,
-    series bookkeeping, symbol metadata, screener snapshots/fundamentals and screen-alert states
-    (the next evaluation is a fresh baseline) are deleted in one transaction together with the
+    series bookkeeping, symbol metadata, screener snapshots/fundamentals, breadth counts and
+    screen-alert states (the next evaluation is a fresh baseline) are deleted in one
+    transaction together with the
     marker update. Returns True when the cache was wiped."""
     now = datetime.now(UTC)
     with Session(engine) as session, session.begin():
@@ -53,7 +55,15 @@ def ensure_cache_source(engine: Engine, source: str) -> bool:
             previous = row.value
         if previous == source:
             return False
-        tables = (Bar, SeriesMeta, SymbolMeta, ScreenerSnapshot, ScreenerFundamental, ScreenState)
+        tables = (
+            Bar,
+            SeriesMeta,
+            SymbolMeta,
+            ScreenerSnapshot,
+            ScreenerFundamental,
+            ScreenState,
+            BreadthDaily,
+        )
         for table in tables:
             session.execute(delete(table))
         row.value = source

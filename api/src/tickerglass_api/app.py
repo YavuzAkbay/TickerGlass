@@ -53,6 +53,7 @@ from .routes import (
     auth,
     backups,
     bars,
+    breadth,
     cache,
     calendar,
     drawings,
@@ -80,6 +81,7 @@ from .routes import (
 from .routes import health as health_routes
 from .routes import metrics as metrics_routes
 from .services.archive import HistoryArchive
+from .services.breadth.store import BreadthStore
 from .services.cache_gate import CacheGate, CacheRetired
 from .services.cache_source import ensure_cache_source
 from .services.local import LocalStore
@@ -160,6 +162,7 @@ def create_app(
         app.state.engine = engine
         # Imported bars: independent of the provider, so not part of the market stack.
         app.state.local_store = LocalStore(engine)
+        app.state.breadth_store = BreadthStore(engine)
         app.state.sessionmaker = sessionmaker(engine, expire_on_commit=False)
         accounts = Accounts(app.state.sessionmaker, settings)
         accounts.startup()
@@ -399,6 +402,7 @@ def create_app(
     api.include_router(symbols.router)
     api.include_router(market.router)
     api.include_router(local.router)
+    api.include_router(breadth.router)
     api.include_router(providers.router)
     api.include_router(layouts.router)
     api.include_router(drawings.router)

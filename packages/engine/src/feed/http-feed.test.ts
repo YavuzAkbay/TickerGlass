@@ -724,4 +724,23 @@ describe('HttpDataFeed and symbols without a live stream', () => {
     expect(FakeWebSocket.last().sent).toEqual([]);
     feed.dispose();
   });
+
+  it('never subscribes a BREADTH: symbol on the socket', () => {
+    FakeWebSocket.instances.length = 0;
+    const feed = makeFeed();
+    const off = feed.subscribe(
+      {
+        symbol: 'BREADTH:SP500.ABOVE50',
+        interval: parseInterval('1D'),
+        timezone: 'UTC',
+        session: null,
+      },
+      null,
+      () => undefined,
+    );
+    FakeWebSocket.last().open();
+    off();
+    expect(FakeWebSocket.last().sent).toEqual([]);
+    feed.dispose();
+  });
 });

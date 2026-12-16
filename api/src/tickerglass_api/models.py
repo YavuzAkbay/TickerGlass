@@ -583,6 +583,32 @@ class ScreenerSnapshot(Base):
     pct_vs_sma12_m: Mapped[float | None] = mapped_column(Float)
 
 
+class BreadthDaily(Base):
+    """Raw market-breadth counts of one universe on one session day (docs/breadth.md); the
+    metrics are derived from them when read (`services/breadth/compute.py`). Instance-wide
+    market data, like the screener snapshots."""
+
+    __tablename__ = "breadth_daily"
+
+    #: `SP500`, `NDX100`, ... or `STOCKS`.
+    universe: Mapped[str] = mapped_column(String(32), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    members: Mapped[int] = mapped_column(Integer)
+    adv: Mapped[int] = mapped_column(Integer)
+    dec: Mapped[int] = mapped_column(Integer)
+    unch: Mapped[int] = mapped_column(Integer)
+    above20: Mapped[int] = mapped_column(Integer)
+    above50: Mapped[int] = mapped_column(Integer)
+    above200: Mapped[int] = mapped_column(Integer)
+    n20: Mapped[int] = mapped_column(Integer)
+    n50: Mapped[int] = mapped_column(Integer)
+    n200: Mapped[int] = mapped_column(Integer)
+    highs: Mapped[int] = mapped_column(Integer)
+    lows: Mapped[int] = mapped_column(Integer)
+    n52: Mapped[int] = mapped_column(Integer)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ScreenerFundamental(Base):
     """Quote-extras (refreshed nightly) and `info` fields (weekly) of one symbol."""
 

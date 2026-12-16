@@ -303,7 +303,7 @@ describe('round-trip', () => {
   });
 });
 
-describe('namespaced symbols (LOCAL:)', () => {
+describe('namespaced symbols (LOCAL:, BREADTH:)', () => {
   it.each([
     ['local:acme', 'LOCAL:ACME'],
     ['LOCAL:BRK.B', 'LOCAL:BRK.B'],
@@ -329,6 +329,25 @@ describe('namespaced symbols (LOCAL:)', () => {
     expect(p.canonical).toBe(canonical);
     expect(p.symbols).toEqual(symbols);
     expect(canonicalSymbol(p.canonical)).toBe(canonical);
+  });
+
+  it.each([
+    ['breadth:sp500.above50', 'BREADTH:SP500.ABOVE50'],
+    ['BREADTH:NDX100.ADLINE', 'BREADTH:NDX100.ADLINE'],
+    ['"breadth:stocks.mco"', 'BREADTH:STOCKS.MCO'],
+  ])('%s is the plain breadth symbol %s', (input, symbol) => {
+    const p = parseSymbolExpression(input);
+    expect(p.plain).toBe(true);
+    expect(p.symbols).toEqual([symbol]);
+    expect(p.canonical).toBe(symbol);
+    expect(isExpressionSymbol(input)).toBe(false);
+  });
+
+  it('reads a ratio of breadth series as a formula', () => {
+    const p = parseSymbolExpression('breadth:sp500.adv/breadth:sp500.dec');
+    expect(isExpressionSymbol('breadth:sp500.adv/breadth:sp500.dec')).toBe(true);
+    expect(p.canonical).toBe('BREADTH:SP500.ADV/BREADTH:SP500.DEC');
+    expect(p.symbols).toEqual(['BREADTH:SP500.ADV', 'BREADTH:SP500.DEC']);
   });
 
   it('quotes a namespaced symbol only when it would not read back bare', () => {

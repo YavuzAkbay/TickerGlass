@@ -2,6 +2,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
 
+from ..breadthns import is_breadth
 from ..deps import SymbolServiceDep, UpstreamGuardDep
 from ..localns import is_local
 from ._cache_headers import set_max_age, set_no_cache
@@ -37,7 +38,7 @@ def info(
 ) -> dict[str, Any]:
     with guard.priority(priority):
         found = symbols.info(symbol)
-    if is_local(symbol):
+    if is_local(symbol) or is_breadth(symbol):
         set_no_cache(response)
     else:
         set_max_age(response, SYMBOL_MAX_AGE_S)

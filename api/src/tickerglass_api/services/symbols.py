@@ -12,10 +12,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
+from ..breadthns import is_breadth
 from ..localns import is_local
 from ..models import SymbolMeta
 from ..providers.base import MarketDataProvider, ProviderError, SymbolNotFound
 from ..settings import Settings
+from .breadth.store import BreadthStore
 from .cache import SmartCache
 from .cache_gate import CacheGate, CacheRetired
 from .local import LocalStore
@@ -46,7 +48,7 @@ class _Search:
 class SymbolService:
     """Symbol metadata (persisted) and search (cached in memory, see `SmartCache`).
     Imported symbols (`LOCAL:...`) are answered from their own tables; searches list them
-    beside the provider's matches."""
+    beside the provider's matches, and so are the breadth series (`BREADTH:...`)."""
 
     def __init__(
         self,
@@ -64,6 +66,7 @@ class SymbolService:
         self._engine = engine
         self._provider = provider
         self._local = LocalStore(engine)
+        self._breadth = BreadthStore(engine)
         # With a gate, commits of this service stop once its `generation` is retired.
         self._gate = gate
         self._generation = generation
@@ -102,6 +105,8 @@ class SymbolService:
         symbol = symbol.upper()
         if is_local(symbol):
             return self._local.info(symbol)
+        if is_breadth(symbol):
+            return self._breadth.info(symbol)
         now = datetime.now(UTC)
         with Session(self._engine) as s:
             row = s.get(SymbolMeta, symbol)
@@ -163,6 +168,8 @@ class SymbolService:
         never calls upstream."""
         if is_local(symbol):
             return self._local.cached_info(symbol)
+        if is_breadth(symbol):
+            return self._breadth.cached_info(symbol)
         with Session(self._engine) as s:
             row = s.get(SymbolMeta, symbol.upper())
             return None if row is None else StoredInfo(row.data, fetched_at=row.fetched_at)
@@ -173,11 +180,13 @@ class SymbolService:
         A loosely typed symbol (`btcusd`, `bitcoin`) also lists what it means, see `_widen`.
 
         Imported symbols starting with the query come before the provider's matches, those
-        merely containing it after. A `LOCAL:` query never reaches the provider, and a
+        merely containing it after. A `LOCAL:` or `BREADTH:` query never reaches the provider, and a
         failing provider search still answers with the imported matches."""
         text = query.strip()
         first, rest = self._local.search(text)
-        if is_local(text):
+        b_first, b_rest = self._breadth.search(text)
+        first, rest = [*first, *b_first], [*rest, *b_rest]
+        if is_local(text) or is_breadth(text):
             return [*first, *rest][:limit]
         try:
             found = self._widen(text, self._provider_search(text, limit), limit)

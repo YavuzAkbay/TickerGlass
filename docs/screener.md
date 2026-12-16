@@ -14,6 +14,9 @@ curated symbol universe. It has two modes:
 The same snapshot also feeds optional columns of the watchlist tables, see
 [watchlists](watchlists.md#snapshot-columns).
 
+The nightly run also stores market-breadth series (percent above moving averages, new highs and lows,
+advance/decline) as chartable `BREADTH:` symbols, see [breadth](breadth.md).
+
 ## How server mode works
 
 1. **Universe.** The API ships a curated list of symbols per asset class (stocks, ETFs, crypto, commodities)

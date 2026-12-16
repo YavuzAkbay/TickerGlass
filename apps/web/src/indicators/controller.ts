@@ -49,6 +49,7 @@ import { BRICK_MESSAGE, ExternalSymbols } from './external';
 import { MAX_SCRIPT_INSTANCES_PER_CHART, SCRIPT_INSTANCE_CAP_MESSAGE } from './sandbox/limits';
 import { userScriptProblem } from '../scripts/definitions';
 import type { EventsResponse } from '../events/api';
+import { isBreadthSymbol } from '../breadth/symbol';
 import { isLocalSymbol } from '../localdata/symbol';
 import type { LoadedOptionsTerm } from './options';
 import type { FromWorker, ToWorker } from './protocol';
@@ -181,6 +182,7 @@ export const OPTIONS_RETRY_MS = 5000;
 function optionsUnavailableReason(symbol: string, replay: boolean): string | null {
   if (replay) return 'Options data is not available in replay';
   if (isLocalSymbol(symbol)) return 'Options data is not available for imported (LOCAL:) symbols';
+  if (isBreadthSymbol(symbol)) return 'Options data is not available for breadth (BREADTH:) series';
   if (isExpressionSymbol(symbol)) return 'Options data is not available for symbol expressions';
   return null;
 }

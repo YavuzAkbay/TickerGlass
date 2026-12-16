@@ -1,4 +1,5 @@
 /** Pure watchlist helpers: rows, sorting, active list and `.txt` import/export. */
+import { isBreadthSymbol } from '../breadth/symbol';
 import { isLocalSymbol } from '../localdata/symbol';
 import type { LiveQuote } from '../quotes/types';
 import type { SnapshotRow } from '../screener/server/snapshot';
@@ -17,9 +18,12 @@ import {
 
 export const MAX_WATCHLIST_ITEMS = 1000;
 export const MAX_SECTION_TITLE = 100;
-/** Provider symbols, or an imported `LOCAL:NAME` (the only symbols with a ':'). */
+/**
+ * Provider symbols, an imported `LOCAL:NAME` or a breadth series `BREADTH:UNIVERSE.METRIC` (the
+ * only symbols with a ':').
+ */
 export const SYMBOL_RE =
-  /^(?:[A-Z0-9.\-=^/&_]{1,32}|(?=.{1,32}$)LOCAL:[A-Z0-9]+(?:[._-][A-Z0-9]+)*)$/;
+  /^(?:[A-Z0-9.\-=^/&_]{1,32}|(?=.{1,32}$)(?:LOCAL:[A-Z0-9]+(?:[._-][A-Z0-9]+)*|BREADTH:[A-Z0-9]+\.[A-Z0-9]+))$/;
 
 type Quotes = Record<string, LiveQuote | undefined>;
 /** Server-screener snapshot rows by symbol (the snapshot columns' sort values). */
@@ -234,8 +238,8 @@ function mapSymbol(raw: string): { symbol: string; mapped: boolean } {
   const i = up.indexOf(':');
   if (i < 0) return { symbol: up, mapped: true };
   const ex = up.slice(0, i);
-  // Not an exchange: the namespace of imported symbols, part of the symbol itself.
-  if (isLocalSymbol(up)) return { symbol: up, mapped: true };
+  // Not an exchange: the namespaces of imported and breadth symbols, part of the symbol itself.
+  if (isLocalSymbol(up) || isBreadthSymbol(up)) return { symbol: up, mapped: true };
   const ticker = up.slice(i + 1);
   if (!ticker) return unmapped;
   const fut = /^(.+?)[12]!$/.exec(ticker);
@@ -473,7 +477,7 @@ export function toTradingViewSymbol(yahoo: string, exchange?: string | null): Tv
   const special = TV_SPECIAL[y];
   if (special) return { symbol: special, approximate: false };
   // Imported data exists only here: written as it is, TradingView cannot resolve it.
-  if (isLocalSymbol(y)) return { symbol: y, approximate: true };
+  if (isLocalSymbol(y) || isBreadthSymbol(y)) return { symbol: y, approximate: true };
   if (y.startsWith('^')) return { symbol: y, approximate: true };
 
   const fut = /^([A-Z0-9]{1,5})=F$/.exec(y);
