@@ -229,10 +229,53 @@ Design note (2026-12-16):
   EMAs SMA-seeded so `MCO` starts on the 39th stored day. Provider switch clears `breadth_daily`,
   the manual cache clear doesn't. Migration e7a31c5b9d42 not run on Postgres locally.
 
-### D2b Market overview — `todo`
+### D2b Market overview — `done` 2026-12-16
 
 Dashboard: breadth gauges, sector performance strip (1D/1W/1M/YTD), top movers and gaps,
 index snapshot. Reuses the heatmap and hotlists.
+
+Design note (2026-12-16):
+
+- Full-window screen like Screener/Watchlists: `ScreenId` `'overview'`, lazy page in `App.tsx`,
+  `registerOverviewCommands()` with `view.overview` (Alt+Shift+O) / `view.overview.close`,
+  NavRail button, `scr-root`-style region with a back button. i18n keys in `i18n/en.ts`.
+  Code in `apps/web/src/overview/`, plain CSS `overview.css` with `ov-*` classes, Instrument Glass
+  rules (opaque docked panels, jade/coral only for direction, iris only for focus/selection,
+  numbers in `--font-num`, sentence-case faint section labels, `.wl-seg` segmented pills).
+- One universe picker in the header (S&P 500 · Nasdaq 100 · All stocks) drives breadth, movers
+  and heatmap; `list:sp500` / `list:ndx100` / `stocks` for hotlists, `SP500` / `NDX100` / `STOCKS`
+  for breadth. Universe and sector period are persisted prefs (`overview/prefs.ts`).
+- Layout, top to bottom (responsive grid, collapses to one column when narrow):
+  1. Index snapshot: tiles for `^GSPC`, `^IXIC`, `^DJI`, `^VIX` (+ `^RUT` if the alias map
+     supports it): last, change %, `Sparkline`; live via `useLiveQuotes`. Missing quote → "—".
+  2. Breadth: from `GET /breadth/universes` (`cachedJson`) plus last ~60 daily bars per shown
+     series (`/bars`, cached). Meters 0–100 % for `ABOVE20/50/200` (neutral fill, 50 % tick,
+     direction tint only on the day change), advancers vs decliners split bar, new highs vs
+     lows, McClellan value with sign colour and sparkline. Each tile has the as-of day; click
+     opens the `BREADTH:` symbol on the chart (close screen + set symbol, the way other pages
+     open a symbol). Empty state before the first screener run explains when data appears.
+  3. Sectors: 11 SPDR sector ETFs (XLK XLF XLE XLV XLI XLY XLP XLU XLB XLRE XLC) via the
+     batched `/screener/snapshot` loader; period toggle 1D / 1W / 1M / YTD (`chg1d`, `perf1w`,
+     `perf1m`, `perfYtd`; 1D overlays live quotes); horizontal diverging bars sorted by value,
+     sector names next to tickers, click opens the chart.
+  4. Movers: four compact lists via `useHotlist` + `HotlistRows`: gainers, losers, gap up, gap
+     down (10 rows each), live overlay as in the Hotlists panel; "more" opens the Hotlists
+     navigator section with that kind.
+  5. Heatmap: `HeatmapPanel` for the picked universe (All stocks → top 500 by market cap),
+     grouped by sector, colour metric follows the sector period; data from the batched snapshot
+     loader; rendered only when scrolled into view.
+- Pure logic (`overview/model.ts`: universe mapping, sector rows + sort, meter values, breadth
+  tile model from the universes payload) unit-tested; static-render component tests; e2e spec
+  `e2e/overview.spec.ts` with mocks added to `e2e/market.ts` (breadth universes, bars, snapshot,
+  hotlists) so the sandbox guard passes. No backend changes expected.
+- Docs: `docs/overview.md`.
+- Built: heatmap uses one `/screener/scan` (universe filter, top 500 by mcap) since no endpoint
+  lists members; its colour metric is local to the page (new `colorBy`/`onColorBy` props on
+  `HeatmapPanel`), size stays the shared pref; heatmap live quotes capped to what's left of
+  `MAX_WS_SYMBOLS` after indexes, sectors and movers (144); `^RUT` included; breadth tiles open
+  `NETADV` / `NHNL` for the split tiles; snapshot loader tells failed from untracked
+  (`failedSnapshots`/`retrySnapshots`). Follow-ups: movers "no snapshot" empty state still tall;
+  sector bars use a symmetric scale (asymmetric would use space better).
 
 ### D2c Relative Rotation Graph — `todo`
 

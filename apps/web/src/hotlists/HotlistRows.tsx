@@ -12,12 +12,13 @@ interface RowProps {
   kind: HotlistKind;
   quote: LiveQuote | undefined;
   current: boolean;
+  onOpen: ((symbol: string) => void) | undefined;
 }
 
 /** One ranked symbol: ticker (and name), live last, live change, the kind's metric. */
-const Row = memo(function Row({ row, kind, quote, current }: RowProps) {
+const Row = memo(function Row({ row, kind, quote, current, onOpen }: RowProps) {
   const t = useT();
-  const press = useLongPress((x, y) => hotlistRowMenu(row.symbol, x, y, t));
+  const press = useLongPress((x, y) => hotlistRowMenu(row.symbol, x, y, t, onOpen));
   const chg = liveChange(row, quote);
   return (
     <li role="presentation">
@@ -27,10 +28,12 @@ const Row = memo(function Row({ row, kind, quote, current }: RowProps) {
         data-testid={`hl-row-${row.symbol}`}
         aria-current={current ? 'true' : undefined}
         title={row.name}
-        onClick={() => commands.execute('chart.setSymbol', row.symbol)}
+        onClick={() =>
+          onOpen ? onOpen(row.symbol) : commands.execute('chart.setSymbol', row.symbol)
+        }
         onContextMenu={(e) => {
           e.preventDefault();
-          hotlistRowMenu(row.symbol, e.clientX, e.clientY, t);
+          hotlistRowMenu(row.symbol, e.clientX, e.clientY, t, onOpen);
         }}
         {...press}
       >
@@ -80,9 +83,11 @@ interface Props {
   quotes: Record<string, LiveQuote | undefined>;
   chartSymbol: string;
   label: string;
+  /** Opens a row's symbol (default: set the chart symbol; screens pass one that also leaves). */
+  onOpen?: (symbol: string) => void;
 }
 
-export function HotlistRows({ rows, kind, quotes, chartSymbol, label }: Props) {
+export function HotlistRows({ rows, kind, quotes, chartSymbol, label, onOpen }: Props) {
   return (
     <ul className="hl-list" aria-label={label} onKeyDown={onListKey}>
       {rows.map((r) => (
@@ -92,6 +97,7 @@ export function HotlistRows({ rows, kind, quotes, chartSymbol, label }: Props) {
           kind={kind}
           quote={quotes[r.symbol]}
           current={r.symbol === chartSymbol}
+          onOpen={onOpen}
         />
       ))}
     </ul>

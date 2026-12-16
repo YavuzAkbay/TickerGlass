@@ -9,13 +9,19 @@ import { useWatchlistStore } from '../watchlist/store';
 type T = (key: MessageKey, params?: MessageParams) => string;
 
 /** Context menu of a hotlist row: open, add to a watchlist, add alert, copy. */
-export function hotlistRowMenu(symbol: string, x: number, y: number, t: T): void {
+export function hotlistRowMenu(
+  symbol: string,
+  x: number,
+  y: number,
+  t: T,
+  onOpen?: (symbol: string) => void,
+): void {
   const lists = sortedLists(useWatchlistStore.getState().lists);
   openContextMenu(x, y, [
     {
       label: t('hl.menu.open'),
       icon: ChartLine,
-      onSelect: () => commands.execute('chart.setSymbol', symbol),
+      onSelect: () => (onOpen ? onOpen(symbol) : commands.execute('chart.setSymbol', symbol)),
     },
     {
       label: t('hl.menu.addWatchlist'),

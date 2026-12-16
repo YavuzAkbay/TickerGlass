@@ -1,4 +1,4 @@
-import { ScanSearch } from 'lucide-react';
+import { LayoutDashboard, ScanSearch } from 'lucide-react';
 import { Fragment, useState, type KeyboardEvent } from 'react';
 import { commands } from '../commands/registry';
 import { useAlerts } from '../alerts/store';
@@ -80,6 +80,28 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
     </button>
   );
 
+  const overviewLabel = t('nav.openOverview');
+  const overviewEntry = (
+    <button
+      type="button"
+      className="nav-tab nav-overview"
+      aria-label={overviewLabel}
+      tabIndex={0}
+      aria-describedby="nav-desc-overview"
+      data-testid="nav-open-overview"
+      onClick={() => commands.execute('view.overview')}
+    >
+      <RailLabel
+        name={t('nav.overview')}
+        description={t('nav.desc.overview')}
+        descriptionId="nav-desc-overview"
+      />
+      <span className="nav-icon">
+        <LayoutDashboard size={18} strokeWidth={1.6} />
+      </span>
+    </button>
+  );
+
   return (
     <div
       className="nav-rail"
@@ -138,6 +160,7 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
             </button>
             {/* The screener entry lands right after the watchlist tab. */}
             {s.id === 'watchlist' ? screenerEntry : null}
+            {s.id === 'watchlist' ? overviewEntry : null}
           </Fragment>
         );
       })}

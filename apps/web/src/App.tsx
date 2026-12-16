@@ -11,6 +11,7 @@ import { registerWatchlistCommands } from './watchlist/commands';
 import { registerAiCommands } from './ai/commands';
 import { registerNotesCommands } from './notes/commands';
 import { registerScreenerCommands } from './screener/commands';
+import { registerOverviewCommands } from './overview/commands';
 import { startPersistence } from './persist/bootstrap';
 import { loadProvider, refreshUsage, resetProviderStore, useProviderStore } from './api/provider';
 import { getQuoteStream } from './quotes/stream';
@@ -44,6 +45,15 @@ const WatchlistsPage = retryableLazy(() =>
 const ScreenerPage = retryableLazy(() =>
   import('./screener/page/ScreenerPage').then((m) => ({ default: m.ScreenerPage })),
 );
+const OverviewPage = retryableLazy(() =>
+  import('./overview/OverviewPage').then((m) => ({ default: m.OverviewPage })),
+);
+
+const SCREEN_NAMES: Partial<Record<string, string>> = {
+  watchlists: 'watchlists',
+  screener: 'screener',
+  overview: 'market overview',
+};
 
 /** Direct children of `.app` that belong to the chart shell (hidden while a screen is open). */
 const SHELL_PARTS = ['.app-top', '.navigator', '.center', '.inspector', '.app-rail'];
@@ -76,7 +86,9 @@ function Shell() {
       ? WatchlistsPage.get()
       : screen === 'screener'
         ? ScreenerPage.get()
-        : null;
+        : screen === 'overview'
+          ? OverviewPage.get()
+          : null;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -116,6 +128,7 @@ function Shell() {
     const unregisterGrid = registerGridCommands();
     const unregisterWatchlist = registerWatchlistCommands();
     const unregisterScreener = registerScreenerCommands();
+    const unregisterOverview = registerOverviewCommands();
     const unregisterNotes = registerNotesCommands();
     const unregisterReplay = registerReplayCommands();
     const unregisterAi = registerAiCommands();
@@ -133,6 +146,7 @@ function Shell() {
       unregisterGrid();
       unregisterWatchlist();
       unregisterScreener();
+      unregisterOverview();
       unregisterNotes();
       unregisterReplay();
       unregisterAi();
@@ -197,7 +211,7 @@ function Shell() {
           fallback={() => null}
           onError={(error) =>
             actionToast(
-              `The ${screen === 'screener' ? 'screener' : 'watchlists'} screen failed to open: ${error.message}`,
+              `The ${SCREEN_NAMES[screen] ?? 'requested'} screen failed to open: ${error.message}`,
               [],
               'error',
             )

@@ -65,7 +65,7 @@ export type DrawingToolId = string;
  * normal state; other values (watchlists, screener) cover the whole window
  * with their own surface (transient; never saved).
  */
-export type ScreenId = 'charts' | 'watchlists' | 'screener';
+export type ScreenId = 'charts' | 'watchlists' | 'screener' | 'overview';
 
 interface UiState {
   /** Interface language (messages in i18n/; only English for now). */

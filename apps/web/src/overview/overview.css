@@ -1,0 +1,411 @@
+/* Market overview screen (overview/OverviewPage.tsx). */
+.ov-root {
+  position: fixed;
+  inset: 0;
+  /* Above the shell (z-index <= 7), below modals (800) / popovers (900) / toasts (1000). */
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--font-size) / 1.4 var(--font);
+}
+.ov-root .up {
+  color: var(--up);
+}
+.ov-root .down {
+  color: var(--down);
+}
+.ov-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- header ---- */
+.ov-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 48px;
+  padding: 0 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.ov-title {
+  margin: 0 8px 0 2px;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.ov-asof {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: help;
+}
+.ov-spacer {
+  flex: 1;
+}
+.ov-seg {
+  margin: 0;
+}
+.ov-header .ov-universe {
+  flex: 0 1 auto;
+}
+.ov-header .ov-universe button {
+  flex: 0 0 auto;
+  padding: 0 12px;
+}
+
+/* ---- body ---- */
+.ov-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.ov-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 14px;
+}
+.ov-card {
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.ov-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  margin-bottom: 10px;
+}
+.ov-card-head .ov-label {
+  margin: 0;
+}
+.ov-head-note {
+  color: var(--faint);
+  font-size: 11px;
+}
+.ov-inline-error {
+  margin-top: 10px;
+}
+.ov-label,
+.ov-sublabel {
+  margin: 0 0 10px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ov-card-head .ov-seg {
+  margin: 0;
+}
+.ov-sublabel {
+  margin: 0;
+  color: var(--muted);
+}
+.ov-foot {
+  margin-top: 10px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* ---- tiles (indexes, breadth) ---- */
+.ov-index-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+.ov-breadth-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+.ov-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.ov-tile:hover:not(:disabled) {
+  background: var(--hover);
+}
+.ov-tile:disabled {
+  cursor: default;
+}
+.ov-tile:focus-visible,
+.ov-sector:focus-visible,
+.ov-more:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.ov-tile-name {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ov-tile-num {
+  color: var(--text-strong);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ov-tile-sub {
+  min-height: 17px;
+  font-size: 12px;
+}
+.ov-tile-asof {
+  margin-top: auto;
+  min-height: 15px;
+  color: var(--faint);
+  font-size: 11px;
+}
+.ov-tile-spark {
+  display: flex;
+  align-self: stretch;
+  min-height: 26px;
+  color: var(--muted);
+}
+.ov-trace {
+  display: block;
+  width: 100%;
+  color: var(--muted);
+}
+.ov-trace-empty {
+  display: inline-block;
+  width: 100%;
+  height: 26px;
+}
+
+/* ---- meters and split bars: neutral fills, direction tint only on the numbers ---- */
+.ov-meter {
+  position: relative;
+  align-self: stretch;
+  height: 8px;
+  margin: 4px 0 2px;
+  border-radius: 999px;
+  background: var(--raised);
+  overflow: hidden;
+}
+.ov-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.ov-meter-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border-strong);
+}
+.ov-split-vals {
+  display: flex;
+  align-self: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.ov-split {
+  display: flex;
+  align-self: stretch;
+  height: 8px;
+  margin: 4px 0 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--raised);
+}
+.ov-split-a {
+  height: 100%;
+  background: var(--muted);
+}
+.ov-split-b {
+  flex: 1;
+  height: 100%;
+  background: var(--raised);
+}
+.ov-split-a.dir {
+  background: var(--up);
+}
+.ov-split-b.dir {
+  background: var(--down);
+}
+
+/* ---- sectors ---- */
+.ov-sector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ov-sector {
+  display: grid;
+  grid-template-columns: 40px minmax(90px, 190px) minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ov-sector:hover {
+  background: var(--hover);
+}
+.ov-sector-sym {
+  color: var(--text-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ov-sector-text {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-track {
+  position: relative;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(var(--border-strong), var(--border-strong)) center / 1px 100%
+    no-repeat;
+}
+.ov-bar {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 2px;
+}
+.ov-bar.up {
+  background: var(--up);
+}
+.ov-bar.down {
+  background: var(--down);
+}
+.ov-sector-val {
+  font-size: 12px;
+  text-align: right;
+}
+
+/* ---- movers ---- */
+.ov-movers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+.ov-mover {
+  min-width: 0;
+}
+.ov-mover-none {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.ov-mover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.ov-more {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ov-more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ov-hl-head {
+  position: static;
+}
+.ov-mover .hl-row {
+  height: 38px;
+}
+
+/* ---- heatmap ---- */
+.ov-heat-box {
+  display: flex;
+  flex-direction: column;
+  height: 520px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* ---- empty state ---- */
+.ov-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+.ov-empty-title {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ov-empty-text {
+  max-width: 460px;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .ov-body {
+    padding: 10px;
+  }
+  .ov-header {
+    height: 44px;
+  }
+  .ov-asof {
+    display: none;
+  }
+  .ov-movers-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov-heat-box {
+    height: 420px;
+  }
+  .ov-sector {
+    grid-template-columns: 38px minmax(60px, 110px) minmax(0, 1fr) 58px;
+  }
+}

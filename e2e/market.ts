@@ -822,3 +822,108 @@ export async function mockHotlists(
   );
   return mock;
 }
+
+// ---------------------------------------------------------------------------
+// GET /api/breadth/universes and the `BREADTH:` series bars (market overview; docs/breadth.md)
+
+export interface BreadthMockOptions {
+  /** Universe codes with stored breadth (default `SP500` and `NDX100`; none = before the first run). */
+  universes?: string[];
+  /** Latest value per metric (merged over the defaults). */
+  latest?: Record<string, number | null>;
+  /** Latest session day. Default `2026-11-05`. */
+  to?: string;
+}
+
+export interface BreadthMock {
+  /** Every `BREADTH:` symbol whose bars were asked for. */
+  barRequests: string[];
+  universeRequests: number;
+}
+
+const BREADTH_METRICS: [string, string][] = [
+  ['ABOVE20', '% above 20-day MA'],
+  ['ABOVE50', '% above 50-day MA'],
+  ['ABOVE200', '% above 200-day MA'],
+  ['HIGHS', 'New 52-week highs'],
+  ['LOWS', 'New 52-week lows'],
+  ['NHNL', 'New highs - new lows'],
+  ['ADV', 'Advancers'],
+  ['DEC', 'Decliners'],
+  ['NETADV', 'Net advances'],
+  ['ADLINE', 'Advance/decline line'],
+  ['MCO', 'McClellan oscillator'],
+];
+
+const BREADTH_LATEST: Record<string, number | null> = {
+  ABOVE20: 42.5,
+  ABOVE50: 61.2,
+  ABOVE200: 70.8,
+  HIGHS: 38,
+  LOWS: 12,
+  NHNL: 26,
+  ADV: 310,
+  DEC: 180,
+  NETADV: 130,
+  ADLINE: 2400,
+  MCO: -4.1,
+};
+
+/** Answers `/api/breadth/universes` and the bars of `BREADTH:` symbols (60 sessions ending in `latest`). */
+export async function mockBreadth(page: Page, opts: BreadthMockOptions = {}): Promise<BreadthMock> {
+  const mock: BreadthMock = { barRequests: [], universeRequests: 0 };
+  const codes = opts.universes ?? ['SP500', 'NDX100'];
+  const to = opts.to ?? '2026-11-05';
+  const latest = { ...BREADTH_LATEST, ...opts.latest };
+  const names: Record<string, string> = {
+    SP500: 'S&P 500',
+    NDX100: 'Nasdaq-100',
+    STOCKS: 'All tracked stocks',
+  };
+  await page.route(
+    (url) => url.pathname === '/api/breadth/universes',
+    (route: Route) => {
+      mock.universeRequests++;
+      return route.fulfill({
+        json: {
+          universes: codes.map((code) => ({
+            universe: code,
+            name: names[code] ?? code,
+            from: '2026-01-05',
+            to,
+            days: 200,
+            members: code === 'NDX100' ? 100 : 500,
+            computedAt: 1_790_000_000,
+            latest,
+            symbols: Object.fromEntries(BREADTH_METRICS.map(([m]) => [m, `BREADTH:${code}.${m}`])),
+          })),
+          metrics: BREADTH_METRICS.map(([metric, name]) => ({ metric, name })),
+        },
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === '/api/bars',
+    (route: Route) => {
+      const q = new URL(route.request().url()).searchParams;
+      const symbol = q.get('symbol') ?? '';
+      if (!symbol.startsWith('BREADTH:')) return route.fallback();
+      mock.barRequests.push(symbol);
+      const metric = symbol.split('.').pop() ?? '';
+      const end = latest[metric] ?? 0;
+      const day = 86_400;
+      const last = Date.parse(`${to}T00:00:00Z`) / 1000;
+      const n = 60;
+      const t = Array.from({ length: n }, (_, i) => last - (n - 1 - i) * day);
+      const c = Array.from(
+        { length: n },
+        (_, i) =>
+          +(end + Math.sin(i / 5) * 3 - (n - 1 - i) * 0.05 + (i === n - 1 ? 0 : 0.8)).toFixed(2),
+      );
+      return route.fulfill({
+        json: { symbol, interval: '1d', t, o: c, h: c, l: c, c, v: c.map(() => 0) },
+      });
+    },
+  );
+  return mock;
+}

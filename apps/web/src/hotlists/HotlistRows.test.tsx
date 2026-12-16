@@ -29,4 +29,21 @@ describe('HotlistRows', () => {
     expect(html).toContain('data-testid="hl-last-AAA">110.00<');
     expect(html).toContain('data-testid="hl-chg-AAA">−2.00%<');
   });
+
+  it('renders rows whether or not a custom opener is given (default opens the chart)', () => {
+    const plain = renderToStaticMarkup(
+      <HotlistRows rows={rows} kind="gainers" quotes={{}} chartSymbol="" label="x" />,
+    );
+    const custom = renderToStaticMarkup(
+      <HotlistRows
+        rows={rows}
+        kind="gainers"
+        quotes={{}}
+        chartSymbol=""
+        label="x"
+        onOpen={() => undefined}
+      />,
+    );
+    expect(custom).toBe(plain);
+  });
 });

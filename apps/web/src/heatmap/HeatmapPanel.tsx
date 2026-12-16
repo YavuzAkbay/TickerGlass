@@ -17,6 +17,7 @@ import {
   resolveSizes,
   sizeValue,
   sizesMoved,
+  type ColorMetricId,
   type HeatSymbol,
   type SizeMetricId,
 } from './metrics';
@@ -51,6 +52,10 @@ export interface HeatmapPanelProps {
   /** Late-resolved name for the tooltip (watchlists resolve names lazily). */
   nameNode?: (symbol: string) => ReactNode;
   ariaLabel: string;
+  /** Colour metric owned by the caller (default: the shared heatmap pref). */
+  colorBy?: ColorMetricId;
+  /** Called by the colour picker instead of writing the shared pref. */
+  onColorBy?: (id: ColorMetricId) => void;
 }
 
 /** `value` held back to at most one update per `ms` while `enabled`. */
@@ -120,10 +125,13 @@ export function HeatmapPanel({
   note,
   nameNode,
   ariaLabel,
+  colorBy: colorByProp,
+  onColorBy,
 }: HeatmapPanelProps) {
   const t = useT();
   const sizeBy = useHeatmapPrefs((s) => s.sizeBy);
-  const colorBy = useHeatmapPrefs((s) => s.colorBy);
+  const prefColorBy = useHeatmapPrefs((s) => s.colorBy);
+  const colorBy = colorByProp ?? prefColorBy;
   const metric = COLOR_METRICS[colorBy];
   const [stageRef, stage] = useElementSize();
 
@@ -279,9 +287,11 @@ export function HeatmapPanel({
             className="hm-select"
             data-testid="hm-color"
             value={colorBy}
-            onChange={(e) =>
-              useHeatmapPrefs.getState().setColorBy(e.target.value as typeof colorBy)
-            }
+            onChange={(e) => {
+              const id = e.target.value as ColorMetricId;
+              if (onColorBy) onColorBy(id);
+              else useHeatmapPrefs.getState().setColorBy(id);
+            }}
           >
             {COLOR_METRIC_IDS.map((id) => (
               <option key={id} value={id}>

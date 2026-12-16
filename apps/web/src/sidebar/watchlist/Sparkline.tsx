@@ -13,6 +13,8 @@ interface Props {
   limit?: number;
   /** Live price: replaces the final close so the line ends at the current quote. */
   last?: number | null | undefined;
+  /** Stretch to the container's width (the line keeps its stroke width). */
+  fluid?: boolean;
 }
 
 /** Daily closes as a small line, green or red by the period's move. */
@@ -22,13 +24,16 @@ export const Sparkline = memo(function Sparkline({
   height: H2 = H,
   limit = 30,
   last: live,
+  fluid = false,
 }: Props) {
   const data = useSparkline(symbol, { enabled: !isExpressionSymbol(symbol), limit });
   const closes = data ? [...data] : [];
   if (closes.length >= 2 && live != null && Number.isFinite(live) && live > 0)
     closes[closes.length - 1] = live;
   if (closes.length < 2)
-    return <span className="wl-spark-empty" style={{ width: W2 }} aria-hidden="true" />;
+    return (
+      <span className="wl-spark-empty" style={{ width: fluid ? '100%' : W2 }} aria-hidden="true" />
+    );
   const min = Math.min(...closes);
   const max = Math.max(...closes);
   const span = max - min || 1;
@@ -46,9 +51,10 @@ export const Sparkline = memo(function Sparkline({
   return (
     <svg
       className={`wl-spark ${up ? 'up' : 'down'}`}
-      width={W2}
+      width={fluid ? '100%' : W2}
       height={H2}
       viewBox={`0 0 ${W2} ${H2}`}
+      {...(fluid ? { preserveAspectRatio: 'none' } : {})}
       role="img"
       aria-label={`${limit}-day trend ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`}
     >
@@ -65,6 +71,7 @@ export const Sparkline = memo(function Sparkline({
         stroke="currentColor"
         strokeWidth="1.3"
         strokeLinejoin="round"
+        {...(fluid ? { vectorEffect: 'non-scaling-stroke' } : {})}
       />
     </svg>
   );

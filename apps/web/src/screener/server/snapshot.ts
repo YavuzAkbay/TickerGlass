@@ -106,6 +106,21 @@ export function peekSnapshot(symbol: string): SnapshotRow | null | undefined {
   return hit.value;
 }
 
+/** Symbols whose last request failed (not "untracked": the server answered nothing). */
+export function failedSnapshots(symbols: readonly string[]): string[] {
+  const now = Date.now();
+  return symbols.filter((s) => {
+    const hit = cache.get(norm(s));
+    return !!hit && hit.asOf === null && hit.value === null && hit.expires > now;
+  });
+}
+
+/** Forget the failures of `symbols` so they are requested again. */
+export function retrySnapshots(symbols: readonly string[]): void {
+  for (const s of failedSnapshots(symbols)) cache.delete(norm(s));
+  bump();
+}
+
 /** Cached rows of `symbols` (absent and unknown ones left out); does not fetch. */
 export function peekSnapshots(symbols: readonly string[]): Record<string, SnapshotRow> {
   const out: Record<string, SnapshotRow> = {};
