@@ -26,6 +26,34 @@ describe('serverScreenerCsv', () => {
     expect(lines[1]).toBe('AAA,AAA Inc,61.2,,-3.5,12');
   });
 
+  it('writes the insider columns: raw values, 0 kept, null empty', () => {
+    const cols = [
+      'name',
+      'insiderNetValue90d',
+      'insiderNetShares90d',
+      'insiderBuyers90d',
+      'insiderSellers90d',
+    ];
+    const csv = serverScreenerCsv(
+      [
+        row('AAA', {
+          insiderNetValue90d: -250000,
+          insiderNetShares90d: -1000,
+          insiderBuyers90d: 0,
+          insiderSellers90d: 2,
+        }),
+        row('BBB', { insiderNetValue90d: null }),
+      ],
+      cols,
+    );
+    const lines = csv.split('\n');
+    expect(lines[0]).toBe(
+      'Symbol,Name,Insider Net Value 90d (USD),Insider Net Shares 90d,Insider Buyers 90d,Insider Sellers 90d',
+    );
+    expect(lines[1]).toBe('AAA,AAA Inc,-250000,-1000,0,2');
+    expect(lines[2]).toBe('BBB,BBB Inc,,,,');
+  });
+
   it('writes the visible columns in table order, symbol first', () => {
     const csv = serverScreenerCsv(
       [

@@ -292,7 +292,8 @@ def get_log(
             .order_by(m.AlertDelivery.id)
         )
         for d in session.scalars(dq):
-            by_log.setdefault(d.log_id, []).append(d)
+            if d.log_id is not None:
+                by_log.setdefault(d.log_id, []).append(d)
     unread = session.scalar(select(func.count()).where(m.AlertLog.read.is_(False))) or 0
     return al.LogPage(
         entries=[al.log_entry(r, by_log.get(r.id, [])) for r in rows],

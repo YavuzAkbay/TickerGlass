@@ -384,12 +384,22 @@ def _load_outbox(session: Any) -> tuple[dict[str, int], datetime | None]:
             .group_by(m.AlertDelivery.status)
         )
     }
-    oldest = session.scalar(
-        select(func.min(m.AlertLog.fired_at))
-        .join(m.AlertDelivery, m.AlertDelivery.log_id == m.AlertLog.id)
-        .where(m.AlertDelivery.status == "pending")
-    )
-    return counts, _utc(oldest) if oldest is not None else None
+    pending = m.AlertDelivery.status == "pending"
+    since = [
+        session.scalar(
+            select(func.min(m.AlertLog.fired_at))
+            .join(m.AlertDelivery, m.AlertDelivery.log_id == m.AlertLog.id)
+            .where(pending)
+        ),
+        session.scalar(
+            select(func.min(m.Digest.created_at))
+            .join(m.AlertDelivery, m.AlertDelivery.digest_id == m.Digest.id)
+            .where(pending)
+        ),
+    ]
+    found = [_utc(t) for t in since if t is not None]
+    oldest = min(found) if found else None
+    return counts, oldest
 
 
 def _load_screener(

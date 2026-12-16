@@ -2,11 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
   hotlistRow,
+  mockBars,
   mockBreadth,
   mockHotlists,
   mockMarket,
   mockSnapshots,
   quote,
+  type BarsMock,
+  type BarsMockOptions,
   type BreadthMockOptions,
   type HotlistsMockOptions,
 } from './market';
@@ -286,4 +289,148 @@ test('screenshots', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 2200 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: '/tmp/tg-overview-narrow.png' });
+});
+
+// ------------------------------------------------------------------ rotation (RRG)
+
+/** Http feed (no `?feed=`): the rotation card reads `/api/bars`, answered by `mockBars`. */
+async function bootRotation(
+  page: Page,
+  opts: { bars?: BarsMockOptions } = {},
+): Promise<{ bars: BarsMock }> {
+  await mockMarket(page, { quotes: QUOTES, screener: { mode: 'server', rows: HEAT_ROWS } });
+  await mockHotlists(page, { rows: HOT });
+  await mockSnapshots(page, { rows: SECTOR_SNAPS });
+  await mockBreadth(page);
+  const bars = await mockBars(page, opts.bars);
+  await page.goto('/');
+  await page.waitForFunction(() => window.chart?.getState() != null);
+  return { bars };
+}
+
+const SECTOR_ETFS = ['XLK', 'XLF', 'XLE', 'XLV', 'XLI', 'XLY', 'XLP', 'XLU', 'XLB', 'XLRE', 'XLC'];
+
+async function openRotation(page: Page) {
+  await open(page);
+  await page.getByTestId('ov-rotation').scrollIntoViewIfNeeded();
+}
+
+test('rotation: loads on scroll, plots the sectors against SPY, tail setting and hide/show', async ({
+  page,
+}) => {
+  const { bars } = await bootRotation(page);
+  await open(page);
+  // Not loaded before the card is seen (the page is tall enough to keep it below the fold).
+  await page.getByTestId('ov-rotation').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('rrg-chart')).toBeVisible();
+  for (const s of SECTOR_ETFS) await expect(page.getByTestId(`rrg-head-${s}`)).toBeVisible();
+  await expect.poll(() => bars.requests.filter((r) => r.startsWith('SPY:'))).toEqual(['SPY:600']);
+  await expect(page.getByTestId('rrg-bench-SPY')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('rrg-frame-weekly')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('rrg-tail-n')).toHaveText('8');
+  // Head + 8 tail points = 8 dots per series.
+  await expect(page.getByTestId('rrg-series-XLK').locator('circle')).toHaveCount(9);
+  await expect(page.getByTestId('rrg-ratio-XLK')).toHaveText(/^\d{2,3}\.\d{2}$/);
+
+  // Tail length: no new requests, one dot more per step.
+  const before = bars.requests.length;
+  await page.getByTestId('rrg-tail').fill('3');
+  await expect(page.getByTestId('rrg-tail-n')).toHaveText('3');
+  await expect(page.getByTestId('rrg-series-XLK').locator('circle')).toHaveCount(4);
+  expect(bars.requests.length).toBe(before);
+
+  // Hide and show a symbol; the choice is stored per source.
+  await page.getByTestId('rrg-toggle-XLK').click();
+  await expect(page.getByTestId('rrg-head-XLK')).toHaveCount(0);
+  // Hiding the hovered series does not leave the others dimmed.
+  await expect(page.locator('.rrg-series.dim')).toHaveCount(0);
+  await expect(page.getByTestId('rrg-row-XLK')).toBeVisible();
+  await expect(page.getByTestId('rrg-toggle-XLK')).toHaveAttribute('aria-pressed', 'false');
+  await page.reload();
+  await page.waitForFunction(() => window.chart?.getState() != null);
+  await openRotation(page);
+  await expect(page.getByTestId('rrg-head-XLE')).toBeVisible();
+  await expect(page.getByTestId('rrg-head-XLK')).toHaveCount(0);
+  await expect(page.getByTestId('rrg-tail-n')).toHaveText('3');
+  await page.getByTestId('rrg-toggle-XLK').click();
+  await expect(page.getByTestId('rrg-head-XLK')).toBeVisible();
+});
+
+test('rotation: daily timeframe, custom benchmark and a failing symbol', async ({ page }) => {
+  const { bars } = await bootRotation(page, {
+    bars: { fail: ['XLU'], short: { XLB: 40 }, offsets: { XLK: -3600, XLE: 14.5 * 3600 } },
+  });
+  await openRotation(page);
+  await expect(page.getByTestId('rrg-chart')).toBeVisible();
+  await expect(page.getByTestId('rrg-nodata')).toContainText('XLU');
+  await expect(page.getByTestId('rrg-nohistory')).toContainText('XLB');
+  await expect(page.getByTestId('rrg-head-XLB')).toHaveCount(0);
+
+  await page.getByTestId('rrg-frame-daily').click();
+  await expect(page.getByTestId('rrg-frame-daily')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('rrg-series-XLK').locator('circle')).toHaveCount(9);
+
+  // Bars stamped at other times of day (XLK 23:00 the evening before, XLE 14:30) still align.
+  await expect(page.getByTestId('rrg-head-XLK')).toBeVisible();
+  await expect(page.getByTestId('rrg-head-XLE')).toBeVisible();
+
+  await page.getByTestId('rrg-bench-QQQ').click();
+  await expect.poll(() => bars.requests.some((r) => r.startsWith('QQQ:'))).toBe(true);
+  // Custom keeps QQQ pressed until a valid symbol is committed; an empty blur closes the field.
+  await page.getByTestId('rrg-bench-custom').click();
+  await expect(page.getByTestId('rrg-bench-input')).toBeFocused();
+  await expect(page.getByTestId('rrg-bench-QQQ')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('rrg-bench-custom')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('rrg-bench-input').blur();
+  await expect(page.getByTestId('rrg-bench-input')).toHaveCount(0);
+  await page.getByTestId('rrg-bench-custom').click();
+  await page.getByTestId('rrg-bench-input').fill('iwm');
+  await page.getByTestId('rrg-bench-input').press('Enter');
+  await expect.poll(() => bars.requests.some((r) => r.startsWith('IWM:'))).toBe(true);
+  await expect(page.getByTestId('rrg-bench-custom')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('rrg-bench-QQQ')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('rotation: a watchlist as the source, and clicking a head opens it on the chart', async ({
+  page,
+  server,
+}) => {
+  const t = new Date(Date.UTC(2026, 0, 1)).toISOString();
+  server.watchlists.set('wl-mix', {
+    id: 'wl-mix',
+    name: 'Mix',
+    revision: 1,
+    createdAt: t,
+    updatedAt: t,
+    items: [
+      { type: 'symbol', symbol: 'AAPL' },
+      { type: 'section', id: 's1', title: 'Other' },
+      { type: 'symbol', symbol: 'MSFT' },
+      { type: 'symbol', symbol: 'AAPL/MSFT' },
+      { type: 'symbol', symbol: 'BREADTH:SP500.MCO' },
+    ],
+  });
+  await bootRotation(page);
+  await openRotation(page);
+  await page.getByTestId('rrg-source').selectOption('list:wl-mix');
+  await expect(page.getByTestId('rrg-head-AAPL')).toBeVisible();
+  await expect(page.getByTestId('rrg-head-MSFT')).toBeVisible();
+  await expect(page.locator('[data-testid^="rrg-head-"]')).toHaveCount(2);
+  await expect(page.getByTestId('rrg-head-XLK')).toHaveCount(0);
+
+  await page.getByTestId('rrg-head-MSFT').click();
+  await expect(page.getByTestId('ov-root')).toHaveCount(0);
+  await expect.poll(() => chartSymbol(page)).toBe('MSFT');
+});
+
+test('rotation: a legend row opens the symbol; a failing benchmark shows an error with retry', async ({
+  page,
+}) => {
+  await bootRotation(page, { bars: { fail: ['SPY'] } });
+  await openRotation(page);
+  await expect(page.getByRole('alert')).toContainText('Could not load the benchmark SPY');
+  await page.getByTestId('rrg-bench-QQQ').click();
+  await expect(page.getByTestId('rrg-chart')).toBeVisible();
+  await page.getByTestId('rrg-open-XLE').click();
+  await expect.poll(() => chartSymbol(page)).toBe('XLE');
 });

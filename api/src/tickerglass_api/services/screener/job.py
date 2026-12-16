@@ -396,6 +396,9 @@ class ScreenerJob:
         self._hub: Callable[[], Any] | None = None
         self._dispatcher: Callable[[], Any] | None = None
         self._on_fired: Callable[[int], None] | None = None
+        self._after_snapshot: Callable[[date, str], Awaitable[None]] | None = None
+        #: Running after-snapshot hooks (strong references; cancelled by `stop`).
+        self._hook_tasks: set[asyncio.Task[None]] = set()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._schedule_task: asyncio.Task[None] | None = None
         self._run_task: asyncio.Task[None] | None = None
@@ -489,12 +492,15 @@ class ScreenerJob:
         hub: Callable[[], Any] | None = None,
         dispatcher: Callable[[], Any] | None = None,
         on_fired: Callable[[int], None] | None = None,
+        after_snapshot: Callable[[date, str], Awaitable[None]] | None = None,
     ) -> None:
         """Where `evaluate_screens` gets the live hub and the dispatcher from; `on_fired` is
-        told how many screen alerts a run fired (metrics)."""
+        told how many screen alerts a run fired (metrics); `after_snapshot(target, status)` is
+        awaited after a `done` / `partial` snapshot run (the daily digest's close edition)."""
         self._hub = hub
         self._dispatcher = dispatcher
         self._on_fired = on_fired
+        self._after_snapshot = after_snapshot
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -509,10 +515,11 @@ class ScreenerJob:
     async def stop(self) -> None:
         """Cancel the scheduler and a running run (logged `aborted`, lease released)."""
         self.stopping = True
-        for task in (self._schedule_task, self._run_task):
+        hooks = list(self._hook_tasks)
+        for task in (self._schedule_task, self._run_task, *hooks):
             if task is not None:
                 task.cancel()
-        for task in (self._schedule_task, self._run_task):
+        for task in (self._schedule_task, self._run_task, *hooks):
             if task is not None:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
@@ -650,6 +657,7 @@ class ScreenerJob:
             if state.kind == "snapshot" and state.status in ("done", "partial"):
                 await self._evaluate_alerts(state.target, complete=state.status == "done")
                 await self._update_breadth(state)
+                await self._notify_snapshot(state)
         finally:
             with self._lock:
                 if self._active is state:
@@ -796,6 +804,26 @@ class ScreenerJob:
             log.exception("breadth update failed")
             return
         log.info("breadth: %d day rows stored for %s", written, state.target)
+
+    async def _notify_snapshot(self, state: RunState) -> None:
+        """Tell the digest job a snapshot run finished. Detached: the run (and its `_active`
+        slot) must not wait for the digests, and the hook's failure never changes the run."""
+        callback = self._after_snapshot
+        if callback is None:
+            return
+        target, status = state.target, state.status
+
+        async def hook() -> None:
+            try:
+                await callback(target, status)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("after-snapshot hook failed")
+
+        task = asyncio.create_task(hook(), name="screener-after-snapshot")
+        self._hook_tasks.add(task)
+        task.add_done_callback(self._hook_tasks.discard)
 
     def _breadth_work(self, target: date) -> int:
         """Blocking part of `_update_breadth`: every member's cached daily bars (what the run

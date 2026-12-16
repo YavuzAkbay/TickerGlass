@@ -7,12 +7,15 @@ export interface EventPrefs {
   dividends: boolean;
   splits: boolean;
   earnings: boolean;
+  /** Insider buys / sells (SEC Form 4); off by default, it asks the server for SEC data. */
+  insiders: boolean;
 }
 
 export const DEFAULT_EVENT_PREFS: EventPrefs = {
   dividends: true,
   splits: true,
   earnings: true,
+  insiders: false,
 };
 
 /** Validate a value from the server or an import; invalid fields are left out. */
@@ -22,6 +25,7 @@ export function parseEventPrefs(v: unknown): Partial<EventPrefs> {
   if (typeof v.dividends === 'boolean') out.dividends = v.dividends;
   if (typeof v.splits === 'boolean') out.splits = v.splits;
   if (typeof v.earnings === 'boolean') out.earnings = v.earnings;
+  if (typeof v.insiders === 'boolean') out.insiders = v.insiders;
   return out;
 }
 
@@ -33,6 +37,7 @@ const pick = (s: EventPrefs): EventPrefs => ({
   dividends: s.dividends,
   splits: s.splits,
   earnings: s.earnings,
+  insiders: s.insiders,
 });
 
 export const useEventPrefs = create<PrefsState>()(

@@ -29,7 +29,7 @@ from ..intervals import INTERVALS, resolve_interval
 from ..ownership import owner_session
 from ..routes._symbol import clean_symbol
 from ..routes.bars import MAX_TS, MIN_TS, load_bars
-from ..routes.screener import fundamentals_available, scan_payload
+from ..routes.screener import fundamentals_available, insiders_available, scan_payload
 from ..services.screener.fields import definitions
 from ..services.screener.query import ScanError
 from ..services.screener.schemas import ScanRequest
@@ -41,6 +41,9 @@ from ..userdata import store
 MAX_QUOTE_SYMBOLS = 50
 MAX_BARS = 1000
 MAX_NEWS = 30
+MAX_INSIDER_TRADES = 200
+MAX_SEC_FILINGS = 100
+MAX_HOLDERS = 50
 MAX_EVENTS_PER_KIND = 40
 MAX_SCAN_ROWS = 50
 MAX_FIELDS_LISTED = 400
@@ -277,6 +280,50 @@ def get_events(env: Env, a: SymbolArgs) -> Json:
     return {"symbol": symbol, "events": events, "truncated": truncated}
 
 
+class InsiderTradesArgs(Args):
+    symbol: str = Field(description="US ticker, e.g. 'AAPL'.")
+    days: int = Field(default=365, ge=1, le=730, description="Look back this many days.")
+
+
+def get_insider_trades(env: Env, a: InsiderTradesArgs) -> Json:
+    symbol = _symbol(a.symbol)
+    out: Json = env.app.state.insiders.get(symbol, a.days)
+    trades = out["trades"]
+    if len(trades) > MAX_INSIDER_TRADES:
+        out["trades"] = trades[:MAX_INSIDER_TRADES]
+        out["truncated"] = True
+    else:
+        out["truncated"] = False
+    return out
+
+
+class SecFilingsArgs(Args):
+    symbol: str = Field(description="US ticker, e.g. 'AAPL'.")
+    group: Literal["periodic", "current", "ownership", "proxy", "offering", "other"] | None = Field(
+        default=None,
+        description="Only this group: periodic (10-K, 10-Q), current (8-K), ownership "
+        "(13D/G), proxy, offering or other.",
+    )
+    limit: int = Field(default=20, ge=1, le=MAX_SEC_FILINGS)
+
+
+def get_sec_filings(env: Env, a: SecFilingsArgs) -> Json:
+    symbol = _symbol(a.symbol)
+    out: Json = env.app.state.filings.get(symbol, a.limit, a.group)
+    return out
+
+
+class InstitutionalHoldersArgs(Args):
+    symbol: str = Field(description="US ticker, e.g. 'AAPL'.")
+    limit: int = Field(default=15, ge=1, le=MAX_HOLDERS)
+
+
+def get_institutional_holders(env: Env, a: InstitutionalHoldersArgs) -> Json:
+    symbol = _symbol(a.symbol)
+    out: Json = env.app.state.holders.get(symbol, a.limit)
+    return out
+
+
 class GetNewsArgs(Args):
     symbol: str = Field(description="Ticker, e.g. 'AAPL'.")
     limit: int = Field(default=10, ge=1, le=MAX_NEWS)
@@ -297,13 +344,17 @@ class ScreenerFieldsArgs(Args):
     category: str | None = Field(
         default=None,
         max_length=32,
-        description="Only this category: price, performance, technical, volume, fundamental, meta.",
+        description=(
+            "Only this category: price, performance, technical, volume, fundamental, insider, meta."
+        ),
     )
 
 
 def screener_fields(env: Env, a: ScreenerFieldsArgs) -> Json:
     """One line per available field, grouped by category: `id (type, unit) ops ...; values ...`."""
-    fields = definitions(fundamentals=fundamentals_available(env.app))
+    fields = definitions(
+        fundamentals=fundamentals_available(env.app), insiders=insiders_available(env.app)
+    )
     wanted = (a.category or "").strip().lower()
     categories: dict[str, list[str]] = {}
     count = 0
@@ -619,6 +670,37 @@ TOOLS: tuple[Tool, ...] = (
         "data provider has them.",
         SymbolArgs,
         get_events,
+        True,
+    ),
+    Tool(
+        "get_insider_trades",
+        "Get insider trades",
+        "Insider transactions (SEC Form 4) of a US-listed ticker, newest first, with a 90-day "
+        "summary of open-market buys and sells. `status` says when the symbol is not a US "
+        "ticker or the server has no SEC contact configured.",
+        InsiderTradesArgs,
+        get_insider_trades,
+        True,
+    ),
+    Tool(
+        "get_sec_filings",
+        "Get SEC filings",
+        "Recent SEC filings (10-K, 10-Q, 8-K with its item numbers, ...) of a US-listed ticker, "
+        "newest first, with links. `status` says when the symbol is not a US ticker or the "
+        "server has no SEC contact configured.",
+        SecFilingsArgs,
+        get_sec_filings,
+        True,
+    ),
+    Tool(
+        "get_institutional_holders",
+        "Get institutional holders",
+        "Largest institutional holders (SEC Form 13F, quarterly) of a US-listed ticker with the "
+        "change since the previous quarter, new and closed positions. `status` says when the "
+        "symbol is not a US ticker, the 13F data is not enabled or loaded on this server, or no "
+        "CUSIP was found.",
+        InstitutionalHoldersArgs,
+        get_institutional_holders,
         True,
     ),
     Tool(

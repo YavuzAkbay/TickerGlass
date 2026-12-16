@@ -893,6 +893,48 @@ def test_trigger_async_claims_off_the_event_loop(monkeypatch: pytest.MonkeyPatch
     run_async(scenario)
 
 
+def test_after_snapshot_hook_is_detached_and_cancelled_by_stop() -> None:
+    async def scenario() -> None:
+        ctx = Ctx(Clock(), STOCKS[:1])
+        seen: list[tuple[Any, str]] = []
+        release = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def hook(target: Any, status: str) -> None:
+            seen.append((target, status))
+            try:
+                await release.wait()  # a slow digest pass
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+
+        ctx.job.bind(after_snapshot=hook)
+        run = await ctx.run()
+        # The run ended and freed its slot while the hook still waits.
+        assert run.status == "done" and ctx.job._active is None
+        await asyncio.sleep(0)
+        assert [st for _, st in seen] == ["done"] and len(ctx.job._hook_tasks) == 1
+        await ctx.job.stop()
+        assert cancelled.is_set() and not ctx.job._hook_tasks
+
+    run_async(scenario)
+
+
+def test_after_snapshot_hook_failure_does_not_touch_the_run() -> None:
+    async def scenario() -> None:
+        ctx = Ctx(Clock(), STOCKS[:1])
+
+        async def hook(target: Any, status: str) -> None:
+            raise RuntimeError("digest broke")
+
+        ctx.job.bind(after_snapshot=hook)
+        run = await ctx.run()
+        assert run.status == "done"
+        await asyncio.gather(*ctx.job._hook_tasks)
+
+    run_async(scenario)
+
+
 def test_manual_fundamentals_cooldown() -> None:
     async def scenario() -> None:
         clock = Clock()

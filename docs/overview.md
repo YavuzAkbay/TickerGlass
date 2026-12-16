@@ -9,7 +9,7 @@ Design note: [design/roadmap-v4.md](design/roadmap-v4.md#d2b-market-overview--wi
 
 One picker in the header, S&P 500, Nasdaq 100 or All stocks, drives the breadth gauges, the movers
 and the heatmap. It is remembered in this browser together with the sector period
-(`tickerglass-overview-prefs`).
+(`tickerglass-overview-prefs`, v2: the rotation card's source, benchmark, timeframe, tail and hidden symbols live there too).
 
 ## Sections
 
@@ -35,6 +35,22 @@ and the heatmap. It is remembered in this browser together with the sector perio
    screener and watchlist heatmaps. The size choice (market cap, volume, ...) is shared with them. Live
    quotes go to the largest tiles only, so indexes, sectors and the movers rows stay within the
    200-symbol socket limit.
+
+6. **Relative rotation** (Relative Rotation Graph): RS-Ratio (x) against RS-Momentum (y), both centred
+   on 100, for the 11 sector ETFs or any of your watchlists (first 20 plain symbols; expressions,
+   `BREADTH:` and `LOCAL:` symbols are skipped) against a benchmark (SPY, QQQ, ^GSPC or a symbol you
+   type). Weekly (default) or daily, tail length 1 to 20 (default 8). Quadrants: Leading (top right),
+   Weakening, Lagging, Improving (top left), with neutral tints (relative strength is not price
+   direction); iris marks only the hovered or focused symbol. Each symbol is a tail of dots ending in
+   a larger head; hover for the values and date, click the head or its legend row to open it on the
+   chart, use the dot in the legend to hide or show it (remembered per source). Loaded once the card
+   scrolls into view, from 600 daily closes per symbol (`/api/bars`, shared with the portfolio's
+   cache); weekly closes are built client-side (last close of each UTC week). Symbols with fewer than
+   2n + tail periods of history (n = 10 weekly, 14 daily) are listed as "not enough history".
+   JdK's formula is proprietary, so this is an open approximation: `rs = 100 x close / benchmark`,
+   `RS-Ratio = 100 + z(rs, n)`, `RS-Momentum = 100 + z(one-period change of RS-Ratio, n)` with z the
+   rolling z-score over n periods. Values are comparable across symbols but not equal to
+   StockCharts' or Bloomberg's. Code: `apps/web/src/rrg/`.
 
 Movers, sectors and the heatmap need a finished screener snapshot (server mode); without one they
 say so, and the indexes still work.

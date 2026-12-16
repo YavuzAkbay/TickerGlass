@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from ...models import (
     ScreenerFundamental,
+    ScreenerInsider,
     ScreenerList,
     ScreenerListMember,
     ScreenerRun,
@@ -63,6 +64,7 @@ from .technicals import session_final_at
 _sym = ScreenerSymbol.__table__
 _snap = ScreenerSnapshot.__table__
 _fund = ScreenerFundamental.__table__
+_ins = ScreenerInsider.__table__
 _member = ScreenerListMember.__table__
 _run = ScreenerRun.__table__
 
@@ -405,8 +407,10 @@ def _universe_clause(session: Session, req: ScanRequest) -> ColumnElement[bool]:
 
 
 def _joined() -> Any:
-    return _sym.outerjoin(_snap, _snap.c.symbol == _sym.c.symbol).outerjoin(
-        _fund, _fund.c.symbol == _sym.c.symbol
+    return (
+        _sym.outerjoin(_snap, _snap.c.symbol == _sym.c.symbol)
+        .outerjoin(_fund, _fund.c.symbol == _sym.c.symbol)
+        .outerjoin(_ins, _ins.c.symbol == _sym.c.symbol)
     )
 
 
@@ -663,6 +667,8 @@ def data_version(session: Session, now: datetime) -> str:
             select(func.count()).select_from(_fund).scalar_subquery(),
             select(func.max(_fund.c.quote_at)).scalar_subquery(),
             select(func.max(_fund.c.info_at)).scalar_subquery(),
+            select(func.count()).select_from(_ins).scalar_subquery(),
+            select(func.max(_ins.c.computed_at)).scalar_subquery(),
             select(func.max(_sym.c.updated_at)).scalar_subquery(),
             select(func.count()).where(_sym.c.tombstoned_at.is_not(None)).scalar_subquery(),
             select(func.max(ScreenerList.updated_at)).scalar_subquery(),

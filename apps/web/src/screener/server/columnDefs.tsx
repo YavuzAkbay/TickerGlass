@@ -24,6 +24,22 @@ const signedPct = (v: number | null) => ({
   className: changeClass(v, 2),
 });
 
+/** `+$1.2M` / `−$350K` / `$0`: net insider value with up / down tone. */
+export function signedMoney(v: number | null): { text: string; className: string } {
+  if (v === null) return { text: '', className: '' };
+  const zero = Math.abs(v) < 0.5;
+  return {
+    text: zero ? '$0' : `${v > 0 ? '+' : '−'}${fmtCap(Math.abs(v))}`,
+    className: zero ? '' : changeClass(v),
+  };
+}
+
+/** `+1.20M` / `−350.00K` / `0`: compact signed share count. */
+export function signedCompact(v: number): string {
+  if (Math.abs(v) < 0.5) return '0';
+  return `${v > 0 ? '+' : '−'}${fmtCompact(Math.abs(v))}`;
+}
+
 const col = (
   id: string,
   label: string,
@@ -150,6 +166,43 @@ export function serverColumnDefs(universe: ClassUniverse): Record<string, Server
     ({ row }) => {
       const v = num(row, 'daysToEarnings');
       return { text: v === null ? '' : `${Math.round(v)}d` };
+    },
+  );
+  out.insiderNetValue90d = col(
+    'insiderNetValue90d',
+    'Ins. net $',
+    'Insider net buying, 90 days (USD, open-market buys minus sells)',
+    'minmax(84px, 1fr)',
+    ({ row }) => signedMoney(num(row, 'insiderNetValue90d')),
+  );
+  out.insiderNetShares90d = col(
+    'insiderNetShares90d',
+    'Ins. net sh.',
+    'Insider net shares bought, 90 days',
+    'minmax(78px, 1fr)',
+    ({ row }) => {
+      const v = num(row, 'insiderNetShares90d');
+      return { text: v === null ? '' : signedCompact(v), className: changeClass(v) };
+    },
+  );
+  out.insiderBuyers90d = col(
+    'insiderBuyers90d',
+    'Ins. buyers',
+    'Distinct insiders who bought in the last 90 days',
+    'minmax(76px, 0.9fr)',
+    ({ row }) => {
+      const v = num(row, 'insiderBuyers90d');
+      return { text: v === null ? '' : String(Math.round(v)) };
+    },
+  );
+  out.insiderSellers90d = col(
+    'insiderSellers90d',
+    'Ins. sellers',
+    'Distinct insiders who sold in the last 90 days',
+    'minmax(76px, 0.9fr)',
+    ({ row }) => {
+      const v = num(row, 'insiderSellers90d');
+      return { text: v === null ? '' : String(Math.round(v)) };
     },
   );
   out.sector = col(

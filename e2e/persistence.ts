@@ -141,6 +141,8 @@ export class MockServer {
   log: string[] = [];
   /** Requests the mock does not implement, or that would leave the sandbox: fail the test. */
   unhandled: string[] = [];
+  /** `/filing-alerts` (D4b), keyed by upper-case symbol. */
+  filingAlerts = new Map<string, Json>();
   private seq = 0;
   private clock = Date.UTC(2026, 0, 1);
 
@@ -1127,6 +1129,41 @@ export async function mockPersistence(page: Page, server = new MockServer()): Pr
     // route them themselves).
     if (url.pathname === '/api/portfolios' && req.method() === 'GET')
       return route.fulfill({ status: 200, json: [] });
+    const fa = /^\/api\/filing-alerts(?:\/([^/]+))?$/.exec(url.pathname);
+    if (fa) {
+      server.log.push(`${req.method()} ${url.pathname.slice('/api'.length)}`);
+      const sym = fa[1] ? decodeURIComponent(fa[1]).toUpperCase() : null;
+      if (!sym && req.method() === 'GET')
+        return route.fulfill({ status: 200, json: { alerts: [...server.filingAlerts.values()] } });
+      if (sym && req.method() === 'PUT') {
+        const b = (req.postDataJSON() ?? {}) as Json;
+        const now = new Date().toISOString();
+        const prior = server.filingAlerts.get(sym);
+        const row = {
+          id: (prior?.id as string | undefined) ?? `fa-${server.filingAlerts.size + 1}`,
+          symbol: sym,
+          groups: b.groups,
+          notify: b.notify,
+          active: b.active ?? true,
+          createdAt: (prior?.createdAt as string | undefined) ?? now,
+          updatedAt: now,
+        };
+        server.filingAlerts.set(sym, row);
+        return route.fulfill({ status: 200, json: row });
+      }
+      if (sym && req.method() === 'PATCH') {
+        const prior = server.filingAlerts.get(sym);
+        if (!prior) return route.fulfill({ status: 404, json: { detail: 'not found' } });
+        const b = (req.postDataJSON() ?? {}) as Json;
+        const row = { ...prior, ...b, updatedAt: new Date().toISOString() };
+        server.filingAlerts.set(sym, row);
+        return route.fulfill({ status: 200, json: row });
+      }
+      if (sym && req.method() === 'DELETE') {
+        server.filingAlerts.delete(sym);
+        return route.fulfill({ status: 204 });
+      }
+    }
     if (!USER_DATA.test(url.pathname)) {
       server.unhandled.push(call);
       return route.fulfill({ status: 501, json: { detail: `e2e: unexpected API call ${call}` } });

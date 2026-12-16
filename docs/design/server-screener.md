@@ -69,6 +69,8 @@ pctOffLo52 newHi52 newLo52 atr14 atrPct smaCross daysSinceCross mcap pe fwdPe ep
 industry nextEarnings daysToEarnings
 ```
 
+Later additions (appended to the registry, ids frozen): technical W/M fields; `insiderNetValue90d` `insiderNetShares90d` `insiderBuyers90d` `insiderSellers90d` (category `insider`, from `screener_insiders`, docs/sec.md).
+
 Units: percent fields are in percent (5 = 5%). `mcap`, `avgDollarVol30` in USD. `nextEarnings` unix seconds. `smaCross` enum `'golden'|'death'|null`.
 
 ### `GET /api/screener/fields`

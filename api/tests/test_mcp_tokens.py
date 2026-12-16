@@ -209,7 +209,7 @@ def test_deleting_a_user_deletes_their_tokens(mcp_multi: Multi) -> None:
 def test_bearer_token_reaches_mcp(mcp_multi: Multi) -> None:
     token = new_token(mcp_multi.alice)
     res = rpc(mcp_multi.root, "tools/list", token=token)
-    assert res.status_code == 200 and len(res.json()["result"]["tools"]) == 12
+    assert res.status_code == 200 and len(res.json()["result"]["tools"]) == 15
     # The scheme is case-insensitive; the token is exact.
     low = rpc(mcp_multi.root, "tools/list", headers={"authorization": f"bearer {token}"})
     assert low.status_code == 200

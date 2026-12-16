@@ -15,7 +15,7 @@ from ...localns import is_local_symbol
 from .universe import SYMBOL_RE
 
 ScreenerClass = Literal["stocks", "etfs", "crypto", "commodities"]
-Category = Literal["meta", "price", "performance", "technical", "volume", "fundamental"]
+Category = Literal["meta", "price", "performance", "technical", "volume", "fundamental", "insider"]
 FieldType = Literal["number", "percent", "money", "int", "bool", "enum", "date", "string"]
 
 MAX_SYMBOLS = 1000

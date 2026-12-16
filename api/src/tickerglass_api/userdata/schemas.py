@@ -13,7 +13,7 @@ from pydantic.alias_generators import to_camel
 
 from ..breadthns import is_breadth_symbol
 from ..localns import is_local_symbol
-from .alerts import BundleAlert
+from .alerts import BundleAlert, BundleFilingAlert
 from .portfolio import BundleJournalEntry, BundlePortfolio, BundleTx
 from .screens import BundleScreen
 
@@ -565,6 +565,10 @@ class Bundle(ApiModel):
     user_scripts: list[BundleUserScript] = Field(default_factory=list, max_length=MAX_BUNDLE_ITEMS)
     #: Saved screener screens without their alert state; additive, BUNDLE_VERSION stays 1.
     screens: list[BundleScreen] = Field(default_factory=list, max_length=MAX_BUNDLE_ITEMS)
+    #: New-filing alerts (docs/sec.md), keyed by symbol; additive, BUNDLE_VERSION stays 1.
+    filing_alerts: list[BundleFilingAlert] = Field(
+        default_factory=list, max_length=MAX_BUNDLE_ITEMS
+    )
     #: Portfolios, their transactions and journal entries (screenshots inline as base64);
     #: additive, BUNDLE_VERSION stays 1.
     portfolios: list[BundlePortfolio] = Field(default_factory=list, max_length=MAX_BUNDLE_ITEMS)
@@ -582,6 +586,11 @@ class ImportCounts(ApiModel):
     deleted: int = 0
 
 
+class FilingAlertCounts(ImportCounts):
+    #: Alerts left out: a symbol that is not a US ticker, or one this instance cannot map to a CIK.
+    skipped: int = 0
+
+
 class ImportSummary(ApiModel):
     mode: Literal["merge", "replace"]
     dry_run: bool
@@ -597,6 +606,7 @@ class ImportSummary(ApiModel):
     alerts: ImportCounts = Field(default_factory=ImportCounts)
     user_scripts: ImportCounts = Field(default_factory=ImportCounts)
     screens: ImportCounts = Field(default_factory=ImportCounts)
+    filing_alerts: FilingAlertCounts = Field(default_factory=FilingAlertCounts)
     portfolios: ImportCounts = Field(default_factory=ImportCounts)
     portfolio_transactions: ImportCounts = Field(default_factory=ImportCounts)
     journal_entries: ImportCounts = Field(default_factory=ImportCounts)

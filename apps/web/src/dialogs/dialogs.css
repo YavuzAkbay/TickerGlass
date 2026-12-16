@@ -1460,3 +1460,17 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+
+.srv-spin {
+  animation: srv-spin 0.9s linear infinite;
+}
+@keyframes srv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .srv-spin {
+    animation: none;
+  }
+}

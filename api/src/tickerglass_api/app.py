@@ -56,7 +56,9 @@ from .routes import (
     breadth,
     cache,
     calendar,
+    digest,
     drawings,
+    filing_alerts,
     hotlists,
     layouts,
     live,
@@ -69,6 +71,7 @@ from .routes import (
     providers,
     screener,
     screens,
+    sec,
     server,
     symbols,
     templates,
@@ -84,10 +87,18 @@ from .services.archive import HistoryArchive
 from .services.breadth.store import BreadthStore
 from .services.cache_gate import CacheGate, CacheRetired
 from .services.cache_source import ensure_cache_source
+from .services.digest.job import DigestJob
 from .services.local import LocalStore
 from .services.provider_choice import SelectedBy, env_choice, resolve_startup_provider
 from .services.provider_config import load_into_registry
 from .services.screener.universe import seed_bundle
+from .services.sec.alert_job import FilingAlertJob
+from .services.sec.base import CikLocks
+from .services.sec.filings import FilingsService
+from .services.sec.holders import HoldersService
+from .services.sec.holders_job import HoldersJob
+from .services.sec.insider_sweep import InsiderSweepJob
+from .services.sec.insiders import InsiderService
 from .services.stats import CacheStats
 from .settings import Settings, get_settings
 from .stack import (
@@ -163,6 +174,10 @@ def create_app(
         # Imported bars: independent of the provider, so not part of the market stack.
         app.state.local_store = LocalStore(engine)
         app.state.breadth_store = BreadthStore(engine)
+        sec_locks = CikLocks()  # one refresh per issuer, whichever SEC feature asks
+        app.state.insiders = InsiderService(engine, settings, locks=sec_locks)
+        app.state.filings = FilingsService(engine, settings, locks=sec_locks)
+        app.state.holders = HoldersService(engine, settings, locks=sec_locks)
         app.state.sessionmaker = sessionmaker(engine, expire_on_commit=False)
         accounts = Accounts(app.state.sessionmaker, settings)
         accounts.startup()
@@ -225,6 +240,30 @@ def create_app(
         )
         app.state.dispatcher = dispatcher
         dispatcher.start()
+        digest_job = DigestJob(
+            engine,
+            settings,
+            dispatcher=lambda: app.state.dispatcher,
+            ai_runtime=lambda: ai.runtime_of(app.state),
+            cloud_allowed=ai.cloud_allowed,
+        )
+        app.state.digest = digest_job
+        digest_job.start()
+        filing_job = FilingAlertJob(
+            engine,
+            settings,
+            filings=lambda: app.state.filings,
+            hub=lambda: app.state.live_hub,
+            dispatcher=lambda: app.state.dispatcher,
+        )
+        app.state.filing_alerts = filing_job
+        filing_job.start()
+        holders_job = HoldersJob(engine, settings, holders=lambda: app.state.holders)
+        app.state.holders_job = holders_job
+        holders_job.start()
+        sweep_job = InsiderSweepJob(engine, settings, insiders=lambda: app.state.insiders)
+        app.state.insider_sweep = sweep_job
+        sweep_job.start()
         switcher = ProviderSwitcher(
             app,
             engine,
@@ -258,6 +297,10 @@ def create_app(
         await mcp_stack.aclose()
         await backup_scheduler.stop()
         await asyncio.to_thread(backup_service.join, 10)
+        await sweep_job.stop()
+        await holders_job.stop()
+        await filing_job.stop()
+        await digest_job.stop()
         await dispatcher.stop()
         # First: waits for a switch in progress (it holds the switcher's lock) and refuses
         # later ones, so none can hand the hub a new upstream after the hub is closed.
@@ -403,6 +446,7 @@ def create_app(
     api.include_router(market.router)
     api.include_router(local.router)
     api.include_router(breadth.router)
+    api.include_router(sec.router)
     api.include_router(providers.router)
     api.include_router(layouts.router)
     api.include_router(drawings.router)
@@ -418,6 +462,8 @@ def create_app(
     api.include_router(peers.router)
     api.include_router(screens.router)
     api.include_router(alerts.router)
+    api.include_router(digest.router)
+    api.include_router(filing_alerts.router)
     api.include_router(portfolio.router)
     api.include_router(ai.router)
     api.include_router(auth.router)

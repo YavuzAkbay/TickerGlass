@@ -41,6 +41,7 @@ describe('buildEventMarkers', () => {
       dividends: false,
       splits: false,
       earnings: false,
+      insiders: false,
       [k]: true,
     });
     expect(buildEventMarkers(DATA, only('dividends'))).toHaveLength(1);
@@ -80,6 +81,8 @@ describe('parseEventPrefs', () => {
       earnings: true,
     });
     expect(parseEventPrefs(null)).toEqual({});
+    expect(parseEventPrefs({ insiders: true })).toEqual({ insiders: true });
+    expect(DEFAULT_EVENT_PREFS.insiders).toBe(false);
   });
 });
 
@@ -91,7 +94,11 @@ describe('attachEvents', () => {
 
   const setup = (symbol: string, id = 'c1') => {
     const calls: ChartMarker[][] = [];
-    const chart = { setMarkers: (_g: string, m: ChartMarker[]) => calls.push(m) };
+    const chart = {
+      setMarkers: (g: string, m: ChartMarker[]) => {
+        if (g === 'events') calls.push(m);
+      },
+    };
     const view = createStore(() => ({ symbol }));
     const off = attachEvents({ id, chart, view } as unknown as Parameters<typeof attachEvents>[0]);
     return { calls, view, off };

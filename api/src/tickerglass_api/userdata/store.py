@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from .. import models as m
 from ..notifications import DeliveryError, webhook, webhook_allow_private
 from ..ownership import id_taken_by_other, owned_get, session_owner
+from ..services.sec.base import sec_ticker
 from ..settings import Settings
 from . import alerts as al
 from . import portfolio as pf
@@ -274,6 +275,17 @@ def export_bundle(session: Session) -> s.Bundle:
             sc.BundleScreen(**sc.screen_out(r).model_dump())
             for r in rows(m.Screen, m.Screen.created_at, m.Screen.id)
         ],
+        filing_alerts=[
+            al.BundleFilingAlert(
+                symbol=r.symbol,
+                groups=r.groups,
+                notify=al.AlertNotify.model_validate(r.notify),
+                active=r.active,
+                cik=r.cik,
+                created_at=r.created_at,
+            )
+            for r in rows(m.FilingAlert, m.FilingAlert.created_at, m.FilingAlert.id)
+        ],
         portfolios=portfolios,
         portfolio_transactions=portfolio_transactions,
         journal_entries=journal_entries,
@@ -313,6 +325,7 @@ SECTIONS: dict[str, Any] = {
     "alerts": m.Alert,
     "user_scripts": m.UserScript,
     "screens": m.Screen,
+    "filing_alerts": m.FilingAlert,
     # Children before parents. Replacing `portfolios` also replaces the two sections below
     # (their rows cannot outlive it), see `import_bundle`.
     "journal_entries": m.JournalEntry,
@@ -396,6 +409,7 @@ def import_bundle(
     _dupes([x.id for x in bundle.alerts], "alert id")
     _dupes([x.id for x in bundle.user_scripts], "user script id")
     _dupes([x.id for x in bundle.screens], "screen id")
+    _dupes([x.symbol.strip().upper() for x in bundle.filing_alerts], "filing alert symbol")
     _dupes([x.id for x in bundle.portfolios], "portfolio id")
     _dupes([x.id for x in bundle.portfolio_transactions], "portfolio transaction id")
     _dupes([x.id for x in bundle.journal_entries], "journal entry id")
@@ -682,7 +696,15 @@ def import_bundle(
         _import_alert(session, a, t, summary, touched, drawing_ids)
     for sx in bundle.screens:
         _import_screen(session, sx, t, summary)
+    for fx in bundle.filing_alerts:
+        _import_filing_alert(session, fx, t, summary)
     session.flush()
+    if (
+        bundle.filing_alerts
+        and (session.scalar(select(func.count()).select_from(m.FilingAlert)) or 0)
+        > al.MAX_FILING_ALERTS
+    ):
+        raise BundleError(f"import would exceed {al.MAX_FILING_ALERTS} filing alerts")
     if bundle.alerts and (session.scalar(select(func.count()).select_from(m.Alert)) or 0) > (
         al.MAX_ALERTS
     ):
@@ -790,6 +812,48 @@ def _import_screen(session: Session, x: sc.BundleScreen, t: Any, summary: s.Impo
     row.revision += 1
     row.updated_at = t
     summary.screens.updated += 1
+
+
+def _import_filing_alert(
+    session: Session, x: al.BundleFilingAlert, t: Any, summary: s.ImportSummary
+) -> None:
+    """Merge one filing alert by symbol. A new one needs a CIK: the SEC ticker map of this
+    instance, else the bundle's own; without either (or for a non-US symbol) it is skipped and
+    counted. New groups restart watching from now, like the API."""
+    counts = summary.filing_alerts
+    symbol = x.symbol.strip().upper()
+    ticker = sec_ticker(symbol)
+    if ticker is None:
+        counts.skipped += 1
+        return
+    notify = al.dump_notify(x.notify)
+    row = session.scalar(select(m.FilingAlert).where(m.FilingAlert.symbol == symbol))
+    if row is None:
+        mapped = session.get(m.SecTicker, ticker)
+        cik = mapped.cik if mapped is not None else x.cik
+        if cik is None:
+            counts.skipped += 1
+            return
+        session.add(
+            m.FilingAlert(
+                id=s.new_id(),
+                symbol=symbol,
+                cik=cik,
+                groups=list(x.groups),
+                notify=notify,
+                active=x.active,
+                since=t,
+                cursor=t,
+                created_at=x.created_at or t,
+                updated_at=t,
+            )
+        )
+        counts.created += 1
+        return
+    if not set(x.groups) <= set(row.groups) or (x.active and not row.active):
+        row.since = row.cursor = t
+    row.groups, row.notify, row.active, row.updated_at = list(x.groups), notify, x.active, t
+    counts.updated += 1
 
 
 def _free_id(session: Session, model: Any, wanted: str | None) -> str:

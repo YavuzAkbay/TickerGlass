@@ -10,6 +10,7 @@ export const CATEGORY_ORDER: readonly FieldCategory[] = [
   'technical',
   'volume',
   'fundamental',
+  'insider',
   'meta',
 ];
 
@@ -20,6 +21,7 @@ export const CATEGORY_KEYS: Record<FieldCategory, MessageKey> = {
   technical: 'scr.cat.technical',
   volume: 'scr.cat.volume',
   fundamental: 'scr.cat.fundamental',
+  insider: 'scr.cat.insider',
 };
 
 /** Selectable fields by category in display order; unavailable ones are left out. */

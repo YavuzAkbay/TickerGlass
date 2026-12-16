@@ -93,9 +93,17 @@ def _cloud_allowed(user_id: Any, per_min: int) -> bool:
     return _cloud_limiter.allowed(user_id, per_min)
 
 
+def cloud_allowed(user_id: str, per_min: int) -> bool:
+    return _cloud_allowed(user_id, per_min)
+
+
 def _runtime(request: Request) -> AiRuntime:
     """The AI set-up in force, resolved from the environment and the database on first use."""
-    state = request.app.state
+    return runtime_of(request.app.state)
+
+
+def runtime_of(state: Any) -> AiRuntime:
+    """`_runtime` for code that holds the app state (the daily digest)."""
     runtime: AiRuntime | None = state.ai_runtime
     if runtime is None:
         settings = state.settings

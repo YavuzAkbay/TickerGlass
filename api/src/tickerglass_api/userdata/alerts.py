@@ -576,6 +576,22 @@ class Channels(AlertModel):
 # ------------------------------------------------------------------- bundle
 
 
+FilingGroup = Literal["periodic", "current", "ownership", "proxy", "offering", "other"]
+MAX_FILING_ALERTS = 50
+
+
+class BundleFilingAlert(AlertModel):
+    """A new-filing alert (docs/sec.md) in a bundle. Keyed by symbol; `cik` is used when this
+    instance's SEC ticker map cannot resolve the symbol yet."""
+
+    symbol: SymbolStr
+    groups: Annotated[list[FilingGroup], Field(min_length=1, max_length=6)]
+    notify: AlertNotify = Field(default_factory=AlertNotify)
+    active: bool = True
+    cik: Annotated[int, Field(ge=1, le=2_147_483_647)] | None = None
+    created_at: datetime | None = None
+
+
 class BundleAlert(AlertFields):
     """`AlertIn` + status, statusReason, fireCount, lastFiredAt (no states, no log)."""
 

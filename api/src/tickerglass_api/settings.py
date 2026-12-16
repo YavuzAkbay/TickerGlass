@@ -167,6 +167,9 @@ class Settings(BaseSettings):
     cache_maintenance_enabled: bool = True
     cache_maintenance_interval_s: float = 21600
 
+    #: User-Agent for SEC EDGAR requests, e.g. "Example Co admin@example.com" (docs/sec.md); SEC
+    #: asks automated clients to name themselves with a contact. Wins over the in-app setting.
+    sec_user_agent: str | None = None
     # Alerts (docs/alerts.md §4.1). Secrets live only here, never in the browser.
     alerts_webhook_url: str | None = None
     alerts_webhook_secret: str | None = Field(default=None, repr=False)

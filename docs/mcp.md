@@ -91,6 +91,9 @@ requests win).
 | `get_bars`         | OHLCV candles of one ticker: `interval`, `count` (max 1000), optional `from` / `to` (ISO 8601 or unix seconds)                   |
 | `get_fundamentals` | Valuation and financial statements, when the data provider has them                                                              |
 | `get_events`       | Earnings, dividends and splits (the 40 most recent of each)                                                                      |
+| `get_insider_trades` | Insider transactions (SEC Form 4) of a US ticker with a 90-day summary, when SEC contact details are configured |
+| `get_sec_filings` | Recent SEC filings (10-K, 10-Q, 8-K with items, ...) of a US ticker with links, optionally one group, when SEC contact details are configured |
+| `get_institutional_holders` | Largest institutional holders (SEC 13F) of a US ticker with the change since the previous quarter, when the server has 13F data enabled and loaded |
 | `get_news`         | Recent headlines, when the data provider has news                                                                                |
 | `screener_fields`  | The screener's fields, one line each (`id (type, unit) ops ...; values ...`), grouped by category                                |
 | `screener_scan`    | A screener scan in the app's own format: `universe`, `filter`, `sort`, `limit` (max 50); returns `total` and rows                |

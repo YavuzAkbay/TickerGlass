@@ -361,3 +361,218 @@ a.si-news-title:hover {
     min-height: 36px;
   }
 }
+
+/* ---- insider trades ---- */
+.si-ins {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.si-ins-summary {
+  font-weight: 600;
+}
+.si-ins-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.si-ins-chip {
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+.si-ins-chip[aria-pressed='true'] {
+  background: var(--panel-2);
+  color: var(--text-strong);
+}
+.si-ins-chip:focus-visible,
+.si-ins-link:focus-visible {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 1px;
+}
+.si-ins-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.si-ins-table th {
+  padding: 0 4px 3px 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-align: left;
+}
+.si-ins-table td {
+  padding: 3px 4px 3px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+}
+.si-ins-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.si-ins-date {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.si-ins-who {
+  max-width: 0;
+  width: 40%;
+}
+.si-ins-owner {
+  display: block;
+  overflow: hidden;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.si-ins-sub {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.si-ins-link {
+  color: inherit;
+  text-decoration: none;
+}
+.si-ins-link:hover {
+  text-decoration: underline;
+}
+
+/* ---- SEC filings ---- */
+.si-fil-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.si-fil-form {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.si-fil-table .si-ins-who {
+  width: auto;
+}
+.si-fa-bell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.si-fa-bell:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.si-fa-bell.on {
+  color: var(--primary);
+}
+.si-fa-bell:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+.si-fa-pop {
+  width: 320px;
+  max-width: calc(100vw - 16px);
+}
+.si-fa {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 70vh;
+  padding: 10px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.si-fa-title {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.si-fa-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.si-fa-groups legend {
+  padding: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.si-fa-notify .dlg-section {
+  padding-top: 4px;
+}
+.si-fa-notify .dlg-row {
+  min-height: 28px;
+  gap: 8px;
+}
+.si-fa-hint {
+  color: var(--muted);
+}
+.si-fa-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.si-fil-table .si-ins-who {
+  width: 100%;
+}
+.si-fa-notify .dlg-row {
+  flex-wrap: wrap;
+}
+
+/* ---- institutional holders (13F) ---- */
+.si-hold-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.si-hold-approx {
+  padding: 0 5px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: 10px;
+  cursor: help;
+}
+.si-hold-approx:focus-visible {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 1px;
+}
+.si-hold-summary {
+  font-size: 11px;
+}
+.si-hold-new {
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-control);
+  font-size: 10px;
+}
+.si-hold-pct {
+  font-size: 10px;
+}
+.si-hold-note {
+  margin: 2px 0 0;
+  font-size: 10px;
+}
+.si-hold-table .si-ins-who {
+  width: auto;
+}

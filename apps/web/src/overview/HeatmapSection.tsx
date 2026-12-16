@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { HeatmapPanel } from '../heatmap/HeatmapPanel';
 import { type ColorMetricId, type HeatSymbol } from '../heatmap/metrics';
 import { liveHeatmapSymbols } from '../heatmap/ScreenerHeatmap';
@@ -9,6 +9,7 @@ import type { ScanRow } from '../screener/server/types';
 import type { UniverseSymbol } from '../screener/universe/types';
 import { useChartView } from '../store/chartView';
 import { useHeatmapScan } from './hooks';
+import { useSeen } from './useSeen';
 import {
   HEATMAP_TOP,
   PERIOD_COLOR,
@@ -16,25 +17,6 @@ import {
   type OverviewUniverse,
   type SectorPeriod,
 } from './model';
-
-/** True once `ref`'s element has been in the viewport (latched: it never goes back). */
-function useSeen(ref: React.RefObject<HTMLElement | null>): boolean {
-  // No observer (old engines): treat it as seen.
-  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || seen) return;
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        setSeen(true);
-        io.disconnect();
-      }
-    });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [ref, seen]);
-  return seen;
-}
 
 /** Heatmap of the picked universe (top 500 by market cap), grouped by sector. */
 export function HeatmapSection({

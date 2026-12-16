@@ -76,6 +76,7 @@ lists them with their type and whether the current provider can fill them.
 | Technical (W, M) | `rsi14W`, `rsi14M` (0-100), `sma10W`, `sma20W`, `sma50W`, `sma6M`, `sma12M` (price), `pctVsSma20W`, `pctVsSma50W`, `pctVsSma12M` (%)                                                                                                    |
 | 52 weeks         | `hi52`, `lo52` (price), `pctOffHi52`, `pctOffLo52` (%), `newHi52`, `newLo52` (true/false)                                                                                                                                               |
 | Fundamental      | `mcap` (USD), `pe`, `fwdPe`, `eps`, `divYield` (%), `beta`, `sector`, `industry`, `nextEarnings` (unix seconds), `daysToEarnings` (whole days, rounded down)                                                                            |
+| Insider (opt-in) | `insiderNetValue90d` (USD), `insiderNetShares90d` (shares), `insiderBuyers90d`, `insiderSellers90d` (insiders): open-market buys and sales of the last 90 days; empty until the admin turns on the sweep (Settings -> Server -> SEC EDGAR, see sec.md) and the stock has been swept |
 
 Notes on units and definitions:
 

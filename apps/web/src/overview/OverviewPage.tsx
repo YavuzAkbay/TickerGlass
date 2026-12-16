@@ -12,6 +12,7 @@ import { IndexTiles } from './IndexTiles';
 import { MoversSection } from './MoversSection';
 import { OVERVIEW_UNIVERSE_IDS, OVERVIEW_UNIVERSES } from './model';
 import { useOverviewPrefs } from './prefs';
+import { RotationSection } from './RotationSection';
 import { SectorsSection } from './SectorsSection';
 import './overview.css';
 
@@ -79,6 +80,7 @@ export function OverviewPage() {
           <IndexTiles />
           <BreadthSection universe={universe} />
           <SectorsSection period={period} onPeriod={setPeriod} server={server} />
+          <RotationSection />
           <MoversSection universe={universe} server={server} asOf={asOf} />
           <HeatmapSection universe={universe} server={server} asOf={asOf} period={period} />
         </div>

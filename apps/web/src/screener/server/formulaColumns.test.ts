@@ -27,6 +27,25 @@ describe('formula column ids', () => {
     ).toEqual(['name', 'rsi14', '=a', '=b', '=c']);
   });
 
+  it('keeps the insider columns after earnings, before sector', () => {
+    expect(
+      normalizeServerColumns([
+        'sector',
+        'insiderSellers90d',
+        'insiderNetValue90d',
+        'daysToEarnings',
+      ]),
+    ).toEqual(['daysToEarnings', 'insiderNetValue90d', 'insiderSellers90d', 'sector']);
+    expect(requestFields(['insiderBuyers90d'], 'insiderNetValue90d')).toEqual([
+      'last',
+      'chg1d',
+      'volume',
+      'insiderNetValue90d',
+      'insiderBuyers90d',
+    ]);
+    expect(columnSortField('insiderNetShares90d')).toBe('insiderNetShares90d');
+  });
+
   it('keeps the weekly and monthly technical columns in canonical order', () => {
     expect(
       normalizeServerColumns(['pctVsSma12M', 'rsi14M', 'name', 'pctVsSma200', 'rsi14W', 'rsi14']),

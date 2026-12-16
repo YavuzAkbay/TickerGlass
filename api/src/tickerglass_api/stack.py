@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any, Literal
 
 from fastapi import FastAPI
@@ -632,6 +632,12 @@ class ProviderSwitcher:
         if metrics is not None:
             metrics.fired("screener", fired)
 
+    async def _after_snapshot(self, target: date, status: str) -> None:
+        """The close edition of the daily digest (docs/digest.md)."""
+        digest = getattr(self._app.state, "digest", None)
+        if digest is not None:
+            await digest.on_snapshot(target, status)
+
     def _start(self, stack: MarketStack, *, seed: bool = True) -> None:
         """Start the background work of `stack`: cache maintenance, the screener job, and
         (`seed`) calibrating the guard from a metered upstream's own credit count."""
@@ -641,6 +647,7 @@ class ProviderSwitcher:
             hub=self._hub,
             dispatcher=lambda: getattr(self._app.state, "dispatcher", None),
             on_fired=self._count_screen_alerts,
+            after_snapshot=self._after_snapshot,
         )
         stack.screener.start()
         if seed and as_metered(stack.runtime.provider.inner) is not None:

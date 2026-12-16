@@ -1,5 +1,8 @@
 import type { LiveQuote } from '../quotes/types';
 import { useDebouncedValue } from './hooks';
+import { FilingsSection } from './FilingsSection';
+import { HoldersSection } from './HoldersSection';
+import { InsiderTrades } from './InsiderTrades';
 import { KeyStats } from './KeyStats';
 import { PerformanceStrip } from './PerformanceStrip';
 import { SymbolAlerts } from './SymbolAlerts';
@@ -28,6 +31,9 @@ export function SymbolInfo({ symbol, quote, showMarketCap = true, withAlerts = f
     <div className="si-root" data-testid="si-root" data-symbol={shown ?? ''}>
       <PerformanceStrip symbol={shown} />
       <KeyStats symbol={shown} quote={quote} showMarketCap={showMarketCap} />
+      <InsiderTrades symbol={shown} />
+      <FilingsSection symbol={shown} />
+      <HoldersSection symbol={shown} />
       <UpcomingEvents symbol={shown} />
       <SymbolNews symbol={shown} />
       {withAlerts ? <SymbolAlerts symbol={symbol} /> : null}

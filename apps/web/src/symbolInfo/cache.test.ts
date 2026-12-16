@@ -79,4 +79,20 @@ describe('createTtlCache', () => {
     await cache.get('A');
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  it('ttlFor sets the lifetime from the loaded value', async () => {
+    let time = 0;
+    const cache = createTtlCache<string>({
+      ttlMs: 1000,
+      max: 3,
+      load: async (k) => k,
+      ttlFor: (v) => (v === 'short' ? 10 : 5000),
+      now: () => time,
+    });
+    await cache.get('short');
+    await cache.get('long');
+    time = 11;
+    expect(cache.peek('short')).toBeUndefined();
+    expect(cache.peek('long')).toBe('long');
+  });
 });

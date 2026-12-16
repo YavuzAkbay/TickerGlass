@@ -32,6 +32,10 @@ export const SNAPSHOT_COLUMNS = [
   'divYield',
   'nextEarnings',
   'daysToEarnings',
+  'insiderNetValue90d',
+  'insiderNetShares90d',
+  'insiderBuyers90d',
+  'insiderSellers90d',
   'sector',
 ] as const;
 
@@ -63,6 +67,10 @@ export const SERVER_ALL_COLUMNS = [
   'divYield',
   'nextEarnings',
   'daysToEarnings',
+  'insiderNetValue90d',
+  'insiderNetShares90d',
+  'insiderBuyers90d',
+  'insiderSellers90d',
   'sector',
   'group',
   'exchange',

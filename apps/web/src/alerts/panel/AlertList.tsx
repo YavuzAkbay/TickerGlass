@@ -8,6 +8,7 @@ import { confirmDialog } from '../../ui/Prompt';
 import { deleteAlert, setAlertStatus } from '../sync';
 import { useAlerts } from '../store';
 import { AlertRow } from './AlertRow';
+import { FilingAlertsGroup } from './FilingAlertsGroup';
 
 type Filter = 'all' | 'active' | 'inactive';
 type Sort = 'created' | 'name' | 'symbol';
@@ -83,16 +84,19 @@ export function AlertList() {
 
   if (!all.length && status !== 'loading')
     return (
-      <PanelEmpty
-        icon={AlarmClock}
-        title="No alerts yet"
-        text="Get notified when a price or indicator hits a level."
-        action={{
-          label: 'Create alert',
-          icon: Plus,
-          onClick: () => commands.execute('alert.create', {}),
-        }}
-      />
+      <>
+        <PanelEmpty
+          icon={AlarmClock}
+          title="No alerts yet"
+          text="Get notified when a price or indicator hits a level."
+          action={{
+            label: 'Create alert',
+            icon: Plus,
+            onClick: () => commands.execute('alert.create', {}),
+          }}
+        />
+        <FilingAlertsGroup />
+      </>
     );
 
   return (
@@ -152,6 +156,7 @@ export function AlertList() {
       ) : (
         <PanelEmpty icon={Search} title="No alerts match" text="Try another search or filter." />
       )}
+      <FilingAlertsGroup />
     </div>
   );
 }

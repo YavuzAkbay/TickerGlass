@@ -13,6 +13,11 @@ from .services.bars import BarService
 from .services.breadth.store import BreadthStore
 from .services.local import LocalStore
 from .services.market import MarketService
+from .services.sec.filings import FilingsService
+from .services.sec.holders import HoldersService
+from .services.sec.holders_job import HoldersJob
+from .services.sec.insider_sweep import InsiderSweepJob
+from .services.sec.insiders import InsiderService
 from .services.stats import CacheStats
 from .services.symbols import SymbolService
 from .settings import Settings
@@ -43,6 +48,31 @@ def get_breadth_store(request: Request) -> BreadthStore:
     return store
 
 
+def get_insiders(request: Request) -> InsiderService:
+    svc: InsiderService = request.app.state.insiders
+    return svc
+
+
+def get_filings(request: Request) -> FilingsService:
+    svc: FilingsService = request.app.state.filings
+    return svc
+
+
+def get_holders(request: Request) -> HoldersService:
+    svc: HoldersService = request.app.state.holders
+    return svc
+
+
+def get_holders_job(request: Request) -> HoldersJob:
+    job: HoldersJob = request.app.state.holders_job
+    return job
+
+
+def get_insider_sweep(request: Request) -> InsiderSweepJob:
+    job: InsiderSweepJob = request.app.state.insider_sweep
+    return job
+
+
 def get_cache_stats(request: Request) -> CacheStats:
     stats: CacheStats = request.app.state.cache_stats
     return stats
@@ -58,6 +88,11 @@ SymbolServiceDep = Annotated[SymbolService, Depends(get_symbol_service)]
 MarketServiceDep = Annotated[MarketService, Depends(get_market_service)]
 LocalStoreDep = Annotated[LocalStore, Depends(get_local_store)]
 BreadthStoreDep = Annotated[BreadthStore, Depends(get_breadth_store)]
+InsidersDep = Annotated[InsiderService, Depends(get_insiders)]
+FilingsDep = Annotated[FilingsService, Depends(get_filings)]
+HoldersDep = Annotated[HoldersService, Depends(get_holders)]
+HoldersJobDep = Annotated[HoldersJob, Depends(get_holders_job)]
+InsiderSweepDep = Annotated[InsiderSweepJob, Depends(get_insider_sweep)]
 CacheStatsDep = Annotated[CacheStats, Depends(get_cache_stats)]
 UpstreamGuardDep = Annotated[UpstreamGuard, Depends(get_upstream_guard)]
 

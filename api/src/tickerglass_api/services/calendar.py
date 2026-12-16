@@ -5,6 +5,7 @@ Scope is the user's watchlists or a screener class (`stocks`, `etfs`, ...). Date
 provider reported at the last fundamentals run, so an earnings date may be an estimate.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -51,8 +52,10 @@ def calendar_items(
     kinds: frozenset[str],
     scope: str,
     limit: int = MAX_ITEMS,
+    symbols: Sequence[str] | None = None,
 ) -> list[CalendarItem]:
-    """Items with `start <= t < end`, soonest first (ties: larger market cap first)."""
+    """Items with `start <= t < end`, soonest first (ties: larger market cap first). `symbols`
+    (scope `watchlists` only) replaces the watchlists as the symbol set."""
     f = ScreenerFundamental
     q = (
         select(f, ScreenerSymbol.name)
@@ -60,10 +63,10 @@ def calendar_items(
         .where(ScreenerSymbol.tombstoned_at.is_(None))
     )
     if scope == "watchlists":
-        symbols = watchlist_symbols(session)
-        if not symbols:
+        wanted = list(symbols) if symbols is not None else watchlist_symbols(session)
+        if not wanted:
             return []
-        q = q.where(f.symbol.in_(symbols))
+        q = q.where(f.symbol.in_(wanted))
     else:
         q = q.where(ScreenerSymbol.cls == scope)
     out: list[CalendarItem] = []

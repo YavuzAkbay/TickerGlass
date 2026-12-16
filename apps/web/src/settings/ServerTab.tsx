@@ -22,6 +22,7 @@ import { toast } from '../ui/Toast';
 import { Section } from '../dialogs/controls';
 import { ArchiveSection } from './ArchiveSection';
 import { BackupsSection } from './BackupsSection';
+import { SecSection } from './SecSection';
 import { formatBytes } from './serverFormat';
 import { StatusRow } from './StatusRow';
 
@@ -286,6 +287,7 @@ export function ServerTab() {
           </p>
         ) : null}
       </Section>
+      {admin ? <SecSection /> : null}
       {admin ? <ArchiveSection /> : null}
       {admin ? <BackupsSection /> : null}
     </>

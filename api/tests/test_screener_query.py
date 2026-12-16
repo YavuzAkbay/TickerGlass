@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from tickerglass_api.db import make_engine, run_migrations
 from tickerglass_api.models import (
     ScreenerFundamental,
+    ScreenerInsider,
     ScreenerList,
     ScreenerListMember,
     ScreenerRun,
@@ -96,6 +97,10 @@ FROZEN_IDS = [
     "sma6M",
     "sma12M",
     "pctVsSma12M",
+    "insiderNetValue90d",
+    "insiderNetShares90d",
+    "insiderBuyers90d",
+    "insiderSellers90d",
 ]
 
 
@@ -333,6 +338,16 @@ def test_definitions_mark_fundamentals_unavailable() -> None:
         "daysToEarnings",
     }
     assert all(on[i].available for i in on)
+    insider = {i for i, s in FIELDS.items() if s.insider}
+    assert insider == {
+        "insiderNetValue90d",
+        "insiderNetShares90d",
+        "insiderBuyers90d",
+        "insiderSellers90d",
+    }
+    assert {
+        i.id for i in definitions(fundamentals=True, insiders=False) if not i.available
+    } == insider
     assert {i for i, d in off.items() if not d.available} == fundamental
     dumped = on["rsi14"].model_dump(by_alias=True)
     assert dumped == {
@@ -696,6 +711,56 @@ def test_sort_nulls_last_both_directions(session: Session) -> None:
     assert s[:2] == ["BBB", "AAA"] and set(s[2:]) == {"CCC", "DDD", "FFF"}
     b = scan(session, sort={"field": "smaCross", "dir": "desc"})
     assert b[:2] == ["AAA", "BBB"]
+
+
+def test_insider_fields_join_filter_sort_and_null(session: Session) -> None:
+    for sym, net, shares, buyers, sellers in (
+        ("AAA", 5000.0, 100.0, 2, 0),
+        ("BBB", -900.0, -9.0, 0, 3),
+    ):
+        session.add(
+            ScreenerInsider(
+                symbol=sym,
+                cik=1,
+                net_value=net,
+                net_shares=shares,
+                buyers=buyers,
+                sellers=sellers,
+                buys=buyers,
+                sells=sellers,
+                as_of=TARGET,
+                computed_at=NOW,
+            )
+        )
+    session.commit()
+    assert match(session, "insiderNetValue90d", ">", 0) == {"AAA"}
+    assert match(session, "insiderBuyers90d", "=", 0) == {"BBB"}
+    assert match(session, "insiderSellers90d", ">=", 1) == {"BBB"}
+    assert match(session, "insiderNetShares90d", "between", [-10, 10]) == {"BBB"}
+    # Symbols never swept are null: no match for any comparison, last in a sort.
+    desc = scan(session, sort={"field": "insiderNetValue90d", "dir": "desc"})
+    assert desc[:2] == ["AAA", "BBB"] and set(desc[2:]) == {"CCC", "DDD", "FFF"}
+    asc = scan(session, sort={"field": "insiderNetValue90d", "dir": "asc"})
+    assert asc[:2] == ["BBB", "AAA"]
+    out = run_scan(
+        session,
+        req(fields=["insiderNetValue90d", "insiderBuyers90d"], limit=5),
+        settings=SETTINGS,
+        now=NOW,
+        target=TARGET,
+    )
+    by = {r.symbol: r.values for r in out.rows}
+    assert by["AAA"]["insiderNetValue90d"] == 5000.0 and by["CCC"]["insiderBuyers90d"] is None
+    # Formulas work like on any column.
+    assert set(
+        scan(
+            session,
+            {
+                "op": "and",
+                "rules": [{"formula": "insiderNetValue90d / 1000", "op": ">", "value": 4}],
+            },
+        )
+    ) == {"AAA"}
 
 
 def test_pagination_and_total(session: Session) -> None:

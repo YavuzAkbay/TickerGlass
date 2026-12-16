@@ -25,6 +25,8 @@ export interface TtlCacheOptions<T> {
   /** Most keys kept. */
   max: number;
   load: (key: string) => Promise<T>;
+  /** Lifetime of a loaded value, replacing `ttlMs` (e.g. a short one for an unfinished answer). */
+  ttlFor?: (value: T) => number;
   /** Clock, for tests. */
   now?: () => number;
 }
@@ -66,6 +68,7 @@ export function createTtlCache<T>(opts: TtlCacheOptions<T>): TtlCache<T> {
           (value) => {
             entry.settled = true;
             entry.value = value;
+            if (opts.ttlFor) entry.expires = clock() + opts.ttlFor(value);
             return value;
           },
           (err: unknown) => {

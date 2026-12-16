@@ -153,7 +153,7 @@ export const ResultRow = memo(function ResultRow({
             key={id}
             role="gridcell"
             ref={isLast ? lastRef : undefined}
-            data-testid={isLast ? `scr-cell-last-${s.symbol}` : undefined}
+            data-testid={`scr-cell-${id}-${s.symbol}`}
             title={missing ? t('scr.noData') : def.title}
             className={`scr-cell rs-num${isLast ? ' scr-last' : ''}${pill ? ' scr-pill' : ''}${cell.className ? ` ${cell.className}` : ''}`}
           >

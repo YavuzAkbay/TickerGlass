@@ -2,13 +2,25 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type SectionId = 'performance' | 'keyStats' | 'moreStats' | 'events' | 'news' | 'alerts';
+export type SectionId =
+  | 'performance'
+  | 'keyStats'
+  | 'moreStats'
+  | 'insiders'
+  | 'filings'
+  | 'holders'
+  | 'events'
+  | 'news'
+  | 'alerts';
 
 /** Open by default, except "More stats": opening it is what asks for `/fundamentals`. */
 export const DEFAULT_OPEN: Record<SectionId, boolean> = {
   performance: true,
   keyStats: true,
   moreStats: false,
+  insiders: false,
+  filings: false,
+  holders: false,
   events: true,
   news: true,
   alerts: true,

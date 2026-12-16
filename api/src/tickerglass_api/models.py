@@ -443,8 +443,13 @@ class AlertDelivery(Base):
     __tablename__ = "alert_deliveries"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    log_id: Mapped[int] = mapped_column(
+    #: The log entry delivered; null for a digest delivery (`digest_id` is set instead).
+    log_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("alert_log.id", ondelete="CASCADE"), index=True
+    )
+    #: The digest delivered (docs/digest.md); null for an alert delivery.
+    digest_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("digests.id", ondelete="CASCADE"), index=True
     )
     #: webhook | telegram | email
     channel: Mapped[str] = mapped_column(String(16))
@@ -455,6 +460,31 @@ class AlertDelivery(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     last_error: Mapped[str | None] = mapped_column(String(500))
+
+
+class Digest(Base):
+    """One generated digest (docs/digest.md): unique per owner, edition and day, so a restart
+    or a re-run never sends it twice. `alert_cursor` is the newest `alert_log.id` it covered."""
+
+    __tablename__ = "digests"
+    __table_args__ = (UniqueConstraint("owner_id", "edition", "day", name="uq_digests_edition"),)
+
+    owner_id: Mapped[str] = _owner()
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    #: close | preopen
+    edition: Mapped[str] = mapped_column(String(8))
+    day: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    #: Which sections made it in, with their line counts.
+    sections: Mapped[dict[str, Any]] = mapped_column(JSON)
+    #: queued (deliveries pending) | nochannel (nowhere to send it) | empty (nothing to report;
+    #: a scheduled run stores it without sending)
+    status: Mapped[str] = mapped_column(String(10))
+    #: Built from a `partial` screener run: a later complete run may replace it.
+    partial: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+    alert_cursor: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 # ----------------------------------------------------------------- screener
@@ -609,6 +639,180 @@ class BreadthDaily(Base):
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class SecTicker(Base):
+    """SEC's ticker -> CIK map (`company_tickers.json`), refreshed daily (docs/sec.md).
+    Instance-wide, like `breadth_daily`."""
+
+    __tablename__ = "sec_tickers"
+
+    #: Upper case, SEC's spelling (`BRK-B`).
+    ticker: Mapped[str] = mapped_column(String(16), primary_key=True)
+    cik: Mapped[int] = mapped_column(Integer, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class InsiderTrade(Base):
+    """One Form 4 transaction line of an issuer (docs/sec.md). Instance-wide market data."""
+
+    __tablename__ = "insider_trades"
+    __table_args__ = (Index("ix_insider_trades_cik_trade_date", "cik", "trade_date"),)
+
+    accession: Mapped[str] = mapped_column(String(24), primary_key=True)
+    #: Line number inside the filing (non-derivative lines first).
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    #: The issuer's CIK.
+    cik: Mapped[int] = mapped_column(Integer)
+    filed: Mapped[date] = mapped_column(Date)
+    trade_date: Mapped[date] = mapped_column(Date)
+    owner: Mapped[str] = mapped_column(String(400))
+    #: Reporting owners' CIKs and the period of report: a 4/A replaces the filing sharing both.
+    owner_key: Mapped[str] = mapped_column(String(200), server_default="")
+    period: Mapped[date | None] = mapped_column(Date)
+    #: A Form 4/A: replaces the earlier filings of the same owners and period.
+    amendment: Mapped[bool] = mapped_column(Boolean, server_default=sa_false())
+    role: Mapped[str] = mapped_column(String(400))
+    code: Mapped[str] = mapped_column(String(4))
+    acquired: Mapped[bool] = mapped_column(Boolean)
+    shares: Mapped[float] = mapped_column(Float)
+    price: Mapped[float | None] = mapped_column(Float)
+    owned_after: Mapped[float | None] = mapped_column(Float)
+    derivative: Mapped[bool] = mapped_column(Boolean)
+
+
+class SecSkippedFiling(Base):
+    """A filing that cannot yield trades (unreadable, refused, no usable line), remembered so it
+    is fetched once."""
+
+    __tablename__ = "sec_skipped_filings"
+
+    accession: Mapped[str] = mapped_column(String(24), primary_key=True)
+    cik: Mapped[int] = mapped_column(Integer, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SecFetchState(Base):
+    """When the filings of one issuer were last checked at EDGAR."""
+
+    __tablename__ = "sec_fetch_state"
+
+    cik: Mapped[int] = mapped_column(Integer, primary_key=True)
+    #: None until a refresh has completed.
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_accession: Mapped[str | None] = mapped_column(String(24))
+    #: The oldest filing date the stored filings reach back to.
+    covered_since: Mapped[date | None] = mapped_column(Date)
+    #: The last failed attempt; no new one for a few minutes.
+    last_attempt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: When the filings feed (`sec_filings`) of this issuer was last refreshed.
+    filings_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SecFiling(Base):
+    """One filing of the feed (10-K, 8-K, ...; not Forms 3 / 4 / 5). Instance-wide."""
+
+    __tablename__ = "sec_filings"
+    __table_args__ = (Index("ix_sec_filings_cik_filed", "cik", "filed"),)
+
+    accession: Mapped[str] = mapped_column(String(24), primary_key=True)
+    cik: Mapped[int] = mapped_column(Integer)
+    form: Mapped[str] = mapped_column(String(20))
+    filed: Mapped[date] = mapped_column(Date)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    report_date: Mapped[date | None] = mapped_column(Date)
+    primary_doc: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str | None] = mapped_column(String(200))
+    #: 8-K item numbers as SEC lists them (`2.02,9.01`).
+    items: Mapped[str | None] = mapped_column(String(200))
+
+
+class FilingAlert(Base):
+    """A user's "new filing" alert on one symbol (docs/sec.md). Evaluated by the API's
+    `FilingAlertJob`, not by the alerts service, so apart from the price `alerts`."""
+
+    __tablename__ = "filing_alerts"
+    __table_args__ = (UniqueConstraint("owner_id", "symbol", name="uq_filing_alerts_symbol"),)
+
+    owner_id: Mapped[str] = _owner()
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(128))
+    cik: Mapped[int] = mapped_column(Integer, index=True)
+    #: Group names (`periodic`, `current`, ...).
+    groups: Mapped[list[str]] = mapped_column(JSON)
+    notify: Mapped[dict[str, Any]] = mapped_column(JSON)
+    active: Mapped[bool] = mapped_column(Boolean)
+    #: Filings accepted after this instant may fire: set at creation, on reactivation and when
+    #: groups are added (no backfill).
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    #: The newest filing announced; the job also looks one day behind it for late arrivals.
+    cursor: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class F13Filer(Base):
+    """A 13F filer (institutional manager) named in the stored holder rows (docs/sec.md)."""
+
+    __tablename__ = "f13_filers"
+
+    #: Generation of the ingest that wrote the row; readers use the one `sec_13f_state` names.
+    gen: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cik: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+
+
+class F13Security(Base):
+    """One security's 13F totals for a report period (docs/sec.md). Instance-wide; an ingest
+    writes its rows under a new `gen`, the state naming that generation is written last and the
+    other generations are deleted with it."""
+
+    __tablename__ = "f13_securities"
+
+    gen: Mapped[int] = mapped_column(Integer, primary_key=True)
+    period: Mapped[date] = mapped_column(Date)
+    cusip: Mapped[str] = mapped_column(String(9), primary_key=True)
+    issuer: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(String(100))
+    holders: Mapped[int] = mapped_column(Integer)
+    shares: Mapped[float] = mapped_column(Float)
+    value: Mapped[float] = mapped_column(Float)
+    holders_prev: Mapped[int] = mapped_column(Integer)
+    shares_prev: Mapped[float] = mapped_column(Float)
+    new: Mapped[int] = mapped_column(Integer)
+    closed: Mapped[int] = mapped_column(Integer)
+    increased: Mapped[int] = mapped_column(Integer)
+    decreased: Mapped[int] = mapped_column(Integer)
+
+
+class F13Holder(Base):
+    """The largest holders of a security in a period (top 50 by shares) and its largest closed
+    positions (shares 0, `prev_shares` > 0)."""
+
+    __tablename__ = "f13_holders"
+
+    gen: Mapped[int] = mapped_column(Integer, primary_key=True)
+    period: Mapped[date] = mapped_column(Date)
+    cusip: Mapped[str] = mapped_column(String(9), primary_key=True)
+    filer_cik: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shares: Mapped[float] = mapped_column(Float)
+    value: Mapped[float] = mapped_column(Float)
+    prev_shares: Mapped[float] = mapped_column(Float)
+    #: 1-based position among the holders (or among the closed positions) of the security.
+    rank: Mapped[int] = mapped_column(Integer)
+
+
+class SecCusip(Base):
+    """A ticker's CUSIP for the 13F lookup. `cusip` is NULL (source `none`) while unresolved."""
+
+    __tablename__ = "sec_cusips"
+
+    ticker: Mapped[str] = mapped_column(String(16), primary_key=True)
+    cusip: Mapped[str | None] = mapped_column(String(9))
+    #: `13g`, `name`, `ambiguous`, `manual` or `none`.
+    source: Mapped[str] = mapped_column(String(10))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ScreenerFundamental(Base):
     """Quote-extras (refreshed nightly) and `info` fields (weekly) of one symbol."""
 
@@ -630,6 +834,24 @@ class ScreenerFundamental(Base):
     ex_dividend_ts: Mapped[int | None] = mapped_column(BigInteger)
     quote_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     info_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ScreenerInsider(Base):
+    """The 90-day insider summary of one stock (docs/sec.md), filled by the insider sweep from
+    the stored Form 4 rows. Instance-wide; untouched by provider fundamentals wipes."""
+
+    __tablename__ = "screener_insiders"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    cik: Mapped[int] = mapped_column(Integer)
+    net_value: Mapped[float] = mapped_column(Float)
+    net_shares: Mapped[float] = mapped_column(Float)
+    buyers: Mapped[int] = mapped_column(Integer)
+    sellers: Mapped[int] = mapped_column(Integer)
+    buys: Mapped[int] = mapped_column(Integer)
+    sells: Mapped[int] = mapped_column(Integer)
+    as_of: Mapped[date] = mapped_column(Date)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class ScreenerRun(Base):
@@ -859,6 +1081,8 @@ OWNED_MODELS: tuple[type[Base], ...] = (
     Portfolio,
     ScreenerList,
     ApiToken,
+    Digest,
+    FilingAlert,
 )
 #: Owned models whose `owner_id` may be NULL: shared rows every user can read (admins write).
 SHARED_OWNED_MODELS: tuple[type[Base], ...] = (ScreenerList,)

@@ -356,3 +356,53 @@
     flex-wrap: wrap;
   }
 }
+
+/* New-filing alerts group */
+.al-filings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.al-filings-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.al-fil-row {
+  align-items: center;
+  cursor: default;
+}
+.al-fil-row.al-paused .al-main {
+  opacity: 0.6;
+}
+.al-fil-toggle {
+  flex: none;
+  margin: 0;
+}
+.al-fil-symbol {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-num);
+  font-weight: 600;
+  cursor: pointer;
+}
+.al-fil-symbol:hover {
+  text-decoration: underline;
+}
+.al-entry-link {
+  margin-left: 6px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.al-entry-link:hover {
+  text-decoration: underline;
+}

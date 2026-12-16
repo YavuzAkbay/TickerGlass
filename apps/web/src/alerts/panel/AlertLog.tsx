@@ -1,6 +1,7 @@
 import type { AlertDelivery, AlertLogEntry } from '@tickerglass/alerts';
 import { History } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { filingLogInfo, itemLabels } from '../../symbolInfo/filingsModel';
 import { PanelEmpty } from '../../ui/PanelEmpty';
 import { confirmDialog } from '../../ui/Prompt';
 import { useAlerts } from '../store';
@@ -15,12 +16,14 @@ function chip(d: AlertDelivery) {
   );
 }
 
-function Entry({ e, focused }: { e: AlertLogEntry; focused: boolean }) {
+/** Exported for tests. */
+export function Entry({ e, focused }: { e: AlertLogEntry; focused: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView?.({ block: 'nearest' });
   }, [focused]);
   const at = new Date(e.firedAt);
+  const filing = filingLogInfo(e as { kind?: unknown; values?: unknown });
   return (
     <div
       ref={ref}
@@ -35,7 +38,27 @@ function Entry({ e, focused }: { e: AlertLogEntry; focused: boolean }) {
       </div>
       <div className="al-entry-msg">{e.message}</div>
       <div className="al-entry-meta">
-        {e.symbol} · {e.interval}
+        {filing ? (
+          <>
+            {e.symbol} · {filing.form}
+            {filing.items.length ? ` · ${itemLabels(filing.items).join(', ')}` : ''}
+            {filing.url ? (
+              <a
+                className="al-entry-link"
+                href={filing.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${e.symbol} ${filing.form} filing (opens in a new tab)`}
+              >
+                View filing
+              </a>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {e.symbol} · {e.interval}
+          </>
+        )}
         {e.delayed ? ' · delayed' : ''}
         {e.final ? ' · final' : ''}
         {e.deliveries.map(chip)}

@@ -452,6 +452,19 @@ export const SCREENER_FIELDS: Json[] = [
   field('volume', { category: 'volume', type: 'int', dimension: 'volume' }),
   field('mcap', { category: 'fundamental', type: 'money', unit: 'USD', dimension: 'money' }),
   field('pe', { category: 'fundamental', available: false }),
+  field('insiderNetValue90d', {
+    category: 'insider',
+    type: 'money',
+    unit: 'USD',
+    dimension: 'money',
+  }),
+  field('insiderNetShares90d', { category: 'insider', type: 'number', dimension: 'volume' }),
+  field('insiderBuyers90d', {
+    category: 'insider',
+    type: 'int',
+    dimension: 'int',
+    ops: ['>', '<', '>=', '<=', 'between', '='],
+  }),
   field('newHi52', { type: 'bool', ops: ['='] }),
   field('smaCross', { type: 'enum', ops: ['=', 'in'], enumValues: ['golden', 'death'] }),
   field('sector', {
@@ -922,6 +935,80 @@ export async function mockBreadth(page: Page, opts: BreadthMockOptions = {}): Pr
       );
       return route.fulfill({
         json: { symbol, interval: '1d', t, o: c, h: c, l: c, c, v: c.map(() => 0) },
+      });
+    },
+  );
+  return mock;
+}
+
+export interface BarsMock {
+  /** `symbol:limit` of every `/api/bars` request this mock answered. */
+  requests: string[];
+}
+
+export interface BarsMockOptions {
+  /** Last session (UTC date), default 2026-11-05. */
+  to?: string;
+  /** Symbols answered with an error (HTTP 500). */
+  fail?: string[];
+  /** Symbols with only this many bars (too short for a rotation graph). */
+  short?: Record<string, number>;
+  /** Seconds added to every bar time of a symbol (e.g. -3600: stamped 23:00 UTC the evening before). */
+  offsets?: Record<string, number>;
+}
+
+/** Deterministic phase and drift of a symbol (a small string hash). */
+function barsSeed(symbol: string): { phase: number; period: number; drift: number } {
+  let h = 7;
+  for (const ch of symbol) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  return { phase: (h % 100) / 16, period: 18 + (h % 23), drift: ((h % 11) - 5) / 4000 };
+}
+
+/**
+ * Answers `/api/bars` for every symbol except `BREADTH:` ones (left to `mockBreadth`): weekday
+ * daily bars ending on `to`, newest `limit` of them, a seeded wave plus drift per symbol (SPY is
+ * a plain slow climb so the others rotate against it). Use without `?feed=synthetic`.
+ */
+export async function mockBars(page: Page, opts: BarsMockOptions = {}): Promise<BarsMock> {
+  const mock: BarsMock = { requests: [] };
+  const last = Date.parse(`${opts.to ?? '2026-11-05'}T00:00:00Z`) / 1000;
+  const day = 86_400;
+  await page.route(
+    (url) => url.pathname === '/api/bars',
+    (route: Route) => {
+      const q = new URL(route.request().url()).searchParams;
+      const symbol = q.get('symbol') ?? '';
+      if (symbol.startsWith('BREADTH:')) return route.fallback();
+      const limit = Math.min(Number(q.get('limit')) || 300, 1500);
+      mock.requests.push(`${symbol}:${limit}`);
+      if (opts.fail?.includes(symbol))
+        return route.fulfill({ status: 500, json: { error: 'mock failure' } });
+      const off = opts.offsets?.[symbol] ?? 0;
+      const n = Math.min(limit, opts.short?.[symbol] ?? limit);
+      const t: number[] = [];
+      for (let s = last; t.length < n; s -= day) {
+        const wd = new Date(s * 1000).getUTCDay();
+        if (wd !== 0 && wd !== 6) t.unshift(s);
+      }
+      const { phase, period, drift } =
+        symbol === 'SPY' ? { phase: 0, period: 1, drift: 0.0002 } : barsSeed(symbol);
+      const amp = symbol === 'SPY' ? 0 : 0.05;
+      const c = t.map(
+        (_, i) =>
+          +(100 * (1 + drift * i) * (1 + amp * Math.sin((i / period) * 2 + phase))).toFixed(3),
+      );
+      return route.fulfill({
+        json: {
+          symbol,
+          interval: '1d',
+          t: t.map((x) => x + off),
+          o: c,
+          h: c,
+          l: c,
+          c,
+          v: c.map(() => 1000),
+          hasMore: false,
+        },
       });
     },
   );

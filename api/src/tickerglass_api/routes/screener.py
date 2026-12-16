@@ -54,6 +54,7 @@ from ..services.screener.schemas import (
     StatusResponse,
     StatusRunning,
 )
+from ..services.sec.config import screener_insiders_enabled
 from ..settings import Settings
 from ._cache_headers import NO_CACHE, set_no_cache
 
@@ -112,6 +113,11 @@ def fundamentals_available(app: Any) -> bool:
 
 def _fundamentals_available(request: Request) -> bool:
     return fundamentals_available(request.app)
+
+
+def insiders_available(app: Any) -> bool:
+    """Whether the admin switched the insider sweep on (the insider fields have data)."""
+    return screener_insiders_enabled(app.state.engine)
 
 
 def _job_target(screener: Any) -> date | None:
@@ -242,7 +248,11 @@ def fields(request: Request, response: Response) -> FieldsResponse:
     """Every field with its operators; fundamentals are `available: false` when the provider
     cannot serve them."""
     set_no_cache(response)
-    return FieldsResponse(fields=definitions(fundamentals=_fundamentals_available(request)))
+    return FieldsResponse(
+        fields=definitions(
+            fundamentals=_fundamentals_available(request), insiders=insiders_available(request.app)
+        )
+    )
 
 
 # --------------------------------------------------------------------- scan

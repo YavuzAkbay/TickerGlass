@@ -161,7 +161,18 @@ def test_fields_lists_every_field(client: TestClient) -> None:
     assert by["rsi14"]["crossable"] is True and by["last"]["crossable"] is True
     assert by["smaCross"]["enumValues"] == ["golden", "death"]
     assert by["cls"]["enumValues"] == ["stocks", "etfs", "crypto", "commodities"]
-    assert all(f["available"] for f in body["fields"])
+    # The insider fields wait for the admin's switch (`screenerInsiders`).
+    assert {i for i, f in by.items() if not f["available"]} == {
+        "insiderNetValue90d",
+        "insiderNetShares90d",
+        "insiderBuyers90d",
+        "insiderSellers90d",
+    }
+    assert by["insiderBuyers90d"]["category"] == "insider"
+    assert (by["insiderNetValue90d"]["type"], by["insiderNetValue90d"]["unit"]) == ("money", "USD")
+    assert client.put("/api/sec/config", json={"screenerInsiders": True}).status_code == 200
+    on = client.get("/api/screener/fields").json()["fields"]
+    assert all(f["available"] for f in on)
 
 
 def test_fundamental_fields_unavailable_without_screen_info(tmp_path: Path) -> None:
@@ -179,6 +190,10 @@ def test_fundamental_fields_unavailable_without_screen_info(tmp_path: Path) -> N
             "industry",
             "nextEarnings",
             "daysToEarnings",
+            "insiderNetValue90d",
+            "insiderNetShares90d",
+            "insiderBuyers90d",
+            "insiderSellers90d",
         }
         res = c.post(SCAN, json={"universe": UNIVERSE, "filter": rule("mcap", ">", 1)})
         assert res.status_code == 422

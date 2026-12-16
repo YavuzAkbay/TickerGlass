@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE ownershipDocument [<!ENTITY xxe "boom">]>
+<ownershipDocument><documentType>4</documentType><issuer><issuerName>&xxe;</issuerName></issuer></ownershipDocument>

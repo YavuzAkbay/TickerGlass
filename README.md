@@ -485,7 +485,7 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [MCP server (AI clients)](docs/mcp.md)     | [Calendar](docs/calendar.md)               |
 | [Fundamentals](docs/fundamentals.md)       | [Options](docs/options.md)                 |
 | [Known limitations](docs/LIMITATIONS.md)   | [Imported data (CSV)](docs/local-data.md)  |
-| [Desktop app](docs/desktop.md)             |                                            |
+| [Desktop app](docs/desktop.md)             | [SEC EDGAR data](docs/sec.md)              |
 
 ## Development
 

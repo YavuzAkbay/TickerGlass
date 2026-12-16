@@ -34,15 +34,15 @@ describe('universes', () => {
   });
 
   it('validates persisted prefs', () => {
-    expect(parseOverviewPrefs({ universe: 'ndx100', period: 'YTD' })).toEqual({
+    expect(parseOverviewPrefs({ universe: 'ndx100', period: 'YTD' })).toMatchObject({
       universe: 'ndx100',
       period: 'YTD',
     });
-    expect(parseOverviewPrefs({ universe: 'dax', period: '5Y' })).toEqual({
+    expect(parseOverviewPrefs({ universe: 'dax', period: '5Y' })).toMatchObject({
       universe: 'sp500',
       period: '1D',
     });
-    expect(parseOverviewPrefs(null)).toEqual({ universe: 'sp500', period: '1D' });
+    expect(parseOverviewPrefs(null)).toMatchObject({ universe: 'sp500', period: '1D' });
   });
 });
 

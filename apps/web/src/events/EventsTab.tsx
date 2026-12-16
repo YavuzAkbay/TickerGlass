@@ -24,6 +24,11 @@ export function EventsTab() {
           label="Earnings (E), including the next expected date"
           onChange={(earnings) => prefs.set({ earnings })}
         />
+        <Setting
+          checked={prefs.insiders}
+          label="Insider buys and sells (B, S), open-market Form 4 trades of US stocks"
+          onChange={(insiders) => prefs.set({ insiders })}
+        />
       </Section>
       <Section title="Portfolio">
         <Setting

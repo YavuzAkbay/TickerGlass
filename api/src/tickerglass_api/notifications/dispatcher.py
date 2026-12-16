@@ -163,12 +163,47 @@ class Dispatcher:
                     session.rollback()
                     continue
                 changed.setdefault(entry.owner_id, []).append(entry.id)
+            tried += await self._process_digests(session, now, BATCH - len(rows))
         if self._hub is not None:
             for owner_id, ids in changed.items():
                 self._hub.publish(
                     "alerts", {"type": "alerts.log", "ids": sorted(set(ids))}, owner_id=owner_id
                 )
         return tried
+
+    async def _process_digests(self, session: Session, now: datetime, room: int) -> int:
+        """Attempt the due pending digest deliveries (same retry schedule as alerts)."""
+        rows = session.execute(
+            select(m.AlertDelivery, m.Digest)
+            .join(m.Digest, m.Digest.id == m.AlertDelivery.digest_id)
+            .where(m.AlertDelivery.status == "pending", m.AlertDelivery.next_attempt_at <= now)
+            .order_by(m.AlertDelivery.next_attempt_at, m.AlertDelivery.id)
+            .limit(max(room, 10))
+        ).all()
+        for delivery, digest in rows:
+            outcome: str
+            try:
+                await asyncio.to_thread(
+                    self._send_digest, delivery.channel, delivery.target, digest
+                )
+            except DeliveryError as exc:
+                outcome = self._record_failure(delivery, exc, now)
+            except Exception as exc:  # a transport bug must not wedge the outbox
+                log.exception("unexpected %s digest delivery error", delivery.channel)
+                outcome = self._record_failure(
+                    delivery, DeliveryError(f"unexpected error: {type(exc).__name__}"), now
+                )
+            else:
+                delivery.status, delivery.last_error = "sent", None
+                delivery.attempts += 1
+                outcome = "sent"
+            if self._metrics is not None:
+                self._metrics.delivery(delivery.channel, outcome)
+            try:
+                session.commit()
+            except SQLAlchemyError:
+                session.rollback()  # the digest was deleted while we were sending
+        return len(rows)
 
     @staticmethod
     def _record_failure(
@@ -225,6 +260,46 @@ class Dispatcher:
             PUSH_CHANNELS[channel].send(s, title, text)
         else:
             raise DeliveryError(f"unknown channel {channel!r}", retryable=False)
+
+    def _send_digest(self, channel: str, target: str | None, digest: m.Digest) -> None:
+        """Blocking; runs in a worker thread. `target` is the user's own webhook URL, which
+        (unlike the operator's global one) always passes the SSRF guard."""
+        s = self._settings
+        if channel == "webhook":
+            url = effective_webhook_url(s, target)
+            if url is None:
+                raise DeliveryError("not configured", retryable=False)
+            body = json.dumps(digest_envelope(digest)).encode()
+            webhook.send(
+                url,
+                body,
+                "application/json",
+                secret=s.alerts_webhook_secret,
+                allow_private=webhook_allow_private(s, target),
+            )
+        elif channel == "telegram":
+            if not (s.telegram_bot_token and s.telegram_chat_id):
+                raise DeliveryError("not configured", retryable=False)
+            telegram.send(
+                s.telegram_bot_token, s.telegram_chat_id, f"{digest.subject}\n\n{digest.body}"
+            )
+        elif channel == "email":
+            email.send(s, digest.subject, digest.body)
+        elif channel in PUSH_CHANNELS:
+            if not channel_configured(s, channel):
+                raise DeliveryError("not configured", retryable=False)
+            PUSH_CHANNELS[channel].send(s, digest.subject, digest.body)
+        else:
+            raise DeliveryError(f"unknown channel {channel!r}", retryable=False)
+
+
+def digest_envelope(digest: m.Digest) -> dict[str, Any]:
+    return {
+        "digest": {"edition": digest.edition, "day": digest.day.isoformat()},
+        "subject": digest.subject,
+        "message": digest.body,
+        "createdAt": iso(digest.created_at),
+    }
 
 
 def webhook_body(entry: m.AlertLog, raw: bool) -> tuple[bytes, str]:

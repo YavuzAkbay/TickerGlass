@@ -107,7 +107,7 @@ export interface ScanResponse {
 }
 
 export type FieldCategory =
-  'meta' | 'price' | 'performance' | 'technical' | 'volume' | 'fundamental';
+  'meta' | 'price' | 'performance' | 'technical' | 'volume' | 'fundamental' | 'insider';
 
 export type FieldType =
   'number' | 'percent' | 'money' | 'int' | 'bool' | 'enum' | 'date' | 'string';

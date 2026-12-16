@@ -54,7 +54,11 @@
   {"id": "rsi14M", "type": "number", "crossable": true, "fundamental": false},
   {"id": "sma6M", "type": "number", "crossable": false, "fundamental": false},
   {"id": "sma12M", "type": "number", "crossable": false, "fundamental": false},
-  {"id": "pctVsSma12M", "type": "percent", "crossable": false, "fundamental": false}
+  {"id": "pctVsSma12M", "type": "percent", "crossable": false, "fundamental": false},
+  {"id": "insiderNetValue90d", "type": "money", "crossable": false, "fundamental": false},
+  {"id": "insiderNetShares90d", "type": "number", "crossable": false, "fundamental": false},
+  {"id": "insiderBuyers90d", "type": "int", "crossable": false, "fundamental": false},
+  {"id": "insiderSellers90d", "type": "int", "crossable": false, "fundamental": false}
  ],
  "valid": [
   {"formula": "last", "sexpr": "last"},

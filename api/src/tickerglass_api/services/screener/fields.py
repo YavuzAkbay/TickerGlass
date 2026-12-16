@@ -14,12 +14,13 @@ from typing import Any
 
 from sqlalchemy import BigInteger, ColumnElement, bindparam, case
 
-from ...models import ScreenerFundamental, ScreenerSnapshot, ScreenerSymbol
+from ...models import ScreenerFundamental, ScreenerInsider, ScreenerSnapshot, ScreenerSymbol
 from .schemas import Category, FieldDef, FieldType
 
 _snap = ScreenerSnapshot.__table__.c
 _fund = ScreenerFundamental.__table__.c
 _sym = ScreenerSymbol.__table__.c
+_ins = ScreenerInsider.__table__.c
 
 #: Name of the bound parameter `run_scan` sets to the current unix time (`daysToEarnings`).
 NOW_PARAM = "now_ts"
@@ -51,6 +52,8 @@ class FieldSpec:
     fundamental: bool = False
     #: Converts a stored value for the response.
     output: Output | None = None
+    #: Comes from `screener_insiders` (filled while the admin keeps the insider sweep on).
+    insider: bool = False
 
     @property
     def crossable(self) -> bool:
@@ -60,7 +63,7 @@ class FieldSpec:
     def numeric(self) -> bool:
         return self.type in ("number", "percent", "money", "int", "date")
 
-    def definition(self, *, fundamentals: bool) -> FieldDef:
+    def definition(self, *, fundamentals: bool, insiders: bool = True) -> FieldDef:
         return FieldDef(
             id=self.id,
             category=self.category,
@@ -69,7 +72,7 @@ class FieldSpec:
             dimension=self.dimension,
             ops=list(self.ops),
             crossable=self.crossable,
-            available=fundamentals or not self.fundamental,
+            available=(fundamentals or not self.fundamental) and (insiders or not self.insider),
             enum_values=list(self.enum_values) if self.enum_values else None,
         )
 
@@ -268,6 +271,15 @@ def _build() -> dict[str, FieldSpec]:
     num("sma6M", "technical", "number", P, _snap.sma6_m, extra=PCT)
     num("sma12M", "technical", "number", P, _snap.sma12_m, extra=PCT)
     num("pctVsSma12M", "technical", "percent", PCTCH, _snap.pct_vs_sma12_m, unit="%")
+    # Insider activity of the last 90 days (open-market P / S, `services/sec/insiders.py`).
+    insider_fields: tuple[tuple[str, FieldType, str, Any, str | None, tuple[str, ...]], ...] = (
+        ("insiderNetValue90d", "money", "money", _ins.net_value, "USD", CMP + ("between",)),
+        ("insiderNetShares90d", "number", "volume", _ins.net_shares, None, CMP + ("between",)),
+        ("insiderBuyers90d", "int", "int", _ins.buyers, None, CMP + ("between", "=")),
+        ("insiderSellers90d", "int", "int", _ins.sellers, None, CMP + ("between", "=")),
+    )
+    for fid, ftype, dim, col, unit, ops in insider_fields:
+        add(FieldSpec(fid, "insider", ftype, unit, dim, ops, col, insider=True))
     return out
 
 
@@ -305,5 +317,5 @@ def provider_has_screen_info(provider: object) -> bool:
     )
 
 
-def definitions(*, fundamentals: bool) -> list[FieldDef]:
-    return [f.definition(fundamentals=fundamentals) for f in FIELDS.values()]
+def definitions(*, fundamentals: bool, insiders: bool = True) -> list[FieldDef]:
+    return [f.definition(fundamentals=fundamentals, insiders=insiders) for f in FIELDS.values()]

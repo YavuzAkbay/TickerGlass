@@ -340,6 +340,27 @@ def test_startup_applies_the_restore_then_migrates(
     older = tmp_path / "older.db"
     shutil.copyfile(template_db, older)
     con = sqlite3.connect(older)
+    # Before the digests: no `digests` table, and `alert_deliveries` as it was (log_id required).
+    con.execute("DROP TABLE alert_deliveries")
+    con.execute(
+        "CREATE TABLE alert_deliveries (id INTEGER NOT NULL, log_id INTEGER NOT NULL, "
+        "channel VARCHAR(16) NOT NULL, target VARCHAR(500), status VARCHAR(8) NOT NULL, "
+        "attempts INTEGER NOT NULL, next_attempt_at DATETIME NOT NULL, "
+        "last_error VARCHAR(500), PRIMARY KEY (id), "
+        "FOREIGN KEY(log_id) REFERENCES alert_log (id) ON DELETE CASCADE)"
+    )
+    con.execute("DROP TABLE screener_insiders")
+    con.execute("DROP TABLE f13_holders")
+    con.execute("DROP TABLE f13_securities")
+    con.execute("DROP TABLE f13_filers")
+    con.execute("DROP TABLE sec_cusips")
+    con.execute("DROP TABLE filing_alerts")
+    con.execute("DROP TABLE sec_filings")
+    con.execute("DROP TABLE sec_fetch_state")
+    con.execute("DROP TABLE sec_skipped_filings")
+    con.execute("DROP TABLE insider_trades")
+    con.execute("DROP TABLE sec_tickers")
+    con.execute("DROP TABLE digests")
     con.execute("DROP TABLE breadth_daily")
     con.execute("ALTER TABLE portfolios DROP COLUMN targets")
     con.execute("DROP TABLE archive_bars")
