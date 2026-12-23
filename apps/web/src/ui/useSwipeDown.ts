@@ -2,6 +2,12 @@ import { useRef, type PointerEvent } from 'react';
 import { releaseSheet, swipeCloses } from './swipe';
 import { prefersReducedMotion } from './usePresence';
 
+/** Without this the browser also reads the drag as a fling, and swallows the next tap (for up to
+ * a second after a flick) as "stop the fling". React's own touch listeners cannot prevent it. */
+const noFling = (e: TouchEvent) => {
+  if (e.cancelable) e.preventDefault();
+};
+
 /**
  * Handlers for a sheet's handle or header: dragging it down moves the sheet with the finger
  * and closes it past a threshold or on a flick. Only the handle starts the gesture, so
@@ -15,6 +21,7 @@ export function useSwipeDown(onClose: () => void) {
   const release = (handle: HTMLElement, close: boolean) => {
     const el = handle.parentElement;
     drag.current = null;
+    handle.removeEventListener('touchmove', noFling);
     if (el)
       settling.current = releaseSheet(el.style, close ? onClose : null, prefersReducedMotion());
   };
@@ -25,6 +32,7 @@ export function useSwipeDown(onClose: () => void) {
       clearTimeout(settling.current);
       drag.current = { id: e.pointerId, y: e.clientY, lastY: e.clientY, t: e.timeStamp, v: 0 };
       e.currentTarget.setPointerCapture(e.pointerId);
+      e.currentTarget.addEventListener('touchmove', noFling, { passive: false });
       const sheet = e.currentTarget.parentElement;
       if (sheet) sheet.style.transition = 'none';
     },
