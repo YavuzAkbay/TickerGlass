@@ -53,10 +53,20 @@ export interface ArchiveStatus {
   maxRows: number;
   full: boolean;
   series: ArchiveSeries[];
+  /** Just switched on: the bars already cached are being copied in. */
+  copying?: boolean;
 }
 
 export function fetchArchive(): Promise<ArchiveStatus> {
   return requestJson('GET', '/server/archive');
+}
+
+/** Switch the archive on or off, or set its limit; takes effect at once. */
+export function saveArchive(change: {
+  enabled?: boolean;
+  maxRows?: number;
+}): Promise<ArchiveStatus> {
+  return requestJson('PUT', '/server/archive', change);
 }
 
 /** Delete the archived bars matching every given filter; without any, the whole archive. */

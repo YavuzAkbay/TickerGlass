@@ -11,11 +11,13 @@ from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
+from fastapi import Response
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.orm import Session
@@ -28,19 +30,24 @@ from tickerglass_api.models import (
     ScreenerList,
     ScreenerListMember,
     ScreenerRun,
+    ScreenerScriptColumn,
     ScreenerSnapshot,
     ScreenerSymbol,
+    User,
+    UserScript,
 )
 from tickerglass_api.ownership import engine_system_session
 from tickerglass_api.providers.base import RateLimited, SymbolNotFound
 from tickerglass_api.providers.demo import DemoProvider
 from tickerglass_api.providers.guard import GuardedProvider, UpstreamGuard
+from tickerglass_api.routes import screener_scripts as column_routes
 from tickerglass_api.services.bars import BarService
 from tickerglass_api.services.breadth.store import BreadthStore
 from tickerglass_api.services.cache_gate import CacheGate
-from tickerglass_api.services.cache_source import ensure_cache_source
+from tickerglass_api.services.cache_source import clear_market_tables, ensure_cache_source
 from tickerglass_api.services.screener import alerts as screen_alerts
 from tickerglass_api.services.screener import job as screener_job
+from tickerglass_api.services.screener import scripts as script_columns
 from tickerglass_api.services.screener.job import RunInProgress, ScreenerJob
 from tickerglass_api.services.screener.lease import LEASE_TTL, Lease
 from tickerglass_api.services.screener.universe import tracked_symbols_readonly
@@ -327,6 +334,21 @@ def test_restart_resumes_with_stale_symbols_oldest_first() -> None:
                         bar_ts=0,
                         computed_at=computed,
                         bars_count=0,
+                    )
+                )
+            for sym in ("AAA", "BBB", "DDD"):  # their bars are stored
+                s.add(
+                    Bar(
+                        symbol=sym,
+                        interval="1d",
+                        prepost=False,
+                        ts=0,
+                        open=1.0,
+                        high=1.0,
+                        low=1.0,
+                        close=1.0,
+                        adj_close=1.0,
+                        volume=1.0,
                     )
                 )
             s.commit()
@@ -968,5 +990,89 @@ def test_schedule_and_stale_snapshots_skip_the_cooldown() -> None:
         run_id = ctx.job.trigger("snapshot", trigger="schedule")
         await ctx.job.wait()
         assert ctx.run_row(run_id).status == "done"
+
+    run_async(scenario)
+
+
+def test_cache_clear_then_run_refetches_bars_and_publishes_columns() -> None:
+    async def scenario() -> None:
+        clock = Clock()
+        ctx = Ctx(clock, STOCKS)
+        await ctx.run()
+        stamp = clock.now()
+        with engine_system_session(ctx.engine) as s:
+            s.add(User(id="u1", name="u", role="user", created_at=stamp))
+            s.flush()
+            s.add(
+                UserScript(
+                    owner_id="u1",
+                    id="s1",
+                    name="s",
+                    source="src",
+                    manifest={"inputs": {}, "outputs": [{"type": "plot", "id": "line"}]},
+                    api_version=1,
+                    revision=1,
+                    created_at=stamp,
+                    updated_at=stamp,
+                )
+            )
+            s.add(
+                ScreenerScriptColumn(
+                    owner_id="u1",
+                    id="c1",
+                    script_id="s1",
+                    output="line",
+                    inputs={},
+                    name="n",
+                    failed=0,
+                    attempts=0,
+                    created_at=stamp,
+                )
+            )
+            clear_market_tables(s)
+            s.commit()
+            assert script_columns.current_run(s, "demo") is None
+
+        clock.t += timedelta(minutes=10)
+        run = await ctx.run()  # the snapshots are current, the bars are gone
+        assert (run.status, run.total, run.done) == ("done", 3, 3)
+
+        app = SimpleNamespace(state=SimpleNamespace(market_stack=SimpleNamespace(screener=ctx.job)))
+        request: Any = SimpleNamespace(app=app)
+        with engine_system_session(ctx.engine) as s:
+            job = column_routes.work(request, Response(), s)
+            assert job is not None
+            series = script_columns.daily_series(
+                s, job["symbols"], run.target_date, clock.now(), "America/New_York"
+            )
+            assert set(series) == {"AAA", "BBB", "CCC"}
+            column_routes.results(
+                request,
+                s,
+                column_routes.ResultsIn(
+                    column_id="c1",
+                    owner_id="u1",
+                    key=job["key"],
+                    values=[
+                        column_routes.ResultValue(symbol=k, value=v["close"][-1], prev=None)
+                        for k, v in series.items()
+                    ],
+                    failed=0,
+                    done=True,
+                ),
+            )
+            row = s.get(ScreenerScriptColumn, "c1")
+            assert row is not None
+            out = script_columns.column_out(
+                s, row, script_columns.current_run(s, "demo"), clock.now()
+            )
+        assert (out["status"], out["covered"]) == ("ready", 3)
+
+        # A rerun with nothing to do leaves the column current.
+        clock.t += timedelta(minutes=10)
+        empty = await ctx.run()
+        assert (empty.status, empty.total) == ("done", 0)
+        with engine_system_session(ctx.engine) as s:
+            assert column_routes.work(request, Response(), s) is None
 
     run_async(scenario)

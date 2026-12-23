@@ -321,3 +321,25 @@ def test_log_redaction_keeps_the_access_log_args_a_tuple() -> None:
     RedactAuthToken().filter(record)
     assert record.args is not None and len(record.args) == 5
     assert TOKEN not in record.getMessage()
+
+
+def test_mcp_clients_need_a_token_not_the_cookie(desktop: TestClient) -> None:
+    call = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    accept = {"accept": "application/json, text/event-stream"}
+    assert boot(desktop).status_code == 302
+    assert desktop.put("/api/server/mcp", json={"enabled": True}).json() == {"enabled": True}
+    token = desktop.post("/api/me/mcp-tokens", json={"name": "t"}).json()["token"]
+    desktop.cookies.clear()  # another program on this computer
+
+    def status(headers: dict[str, str], path: str = "/api/mcp") -> int:
+        return desktop.post(path, json=call, headers={**accept, **headers}).status_code
+
+    good = {"authorization": f"Bearer {token}"}
+    assert status(good) == 200
+    assert status({}) == 403  # there is no sign-in here: never the owner without a token
+    assert status({"authorization": ""}) == 401
+    assert status({"authorization": "Bearer tg_mcp_nope"}) == 401
+    assert status({**good, "host": "evil.example"}) == 403
+    assert status({**good, "origin": "https://evil.example"}) == 403
+    # The token opens nothing else.
+    assert desktop.get("/api/watchlists", headers=good).status_code == 403

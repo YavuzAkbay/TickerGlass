@@ -47,3 +47,12 @@ def preopen_day(now: datetime, zone: ZoneInfo, extra: Sequence[date]) -> date:
     """The trading day a pre-open digest sent now is for: today, or the next one."""
     today = now.astimezone(zone).date()
     return today if is_trading_day(today, extra=extra) else next_trading_day(today, extra=extra)
+
+
+def next_preopen(now: datetime, at: str, zone: ZoneInfo, extra: Sequence[date]) -> datetime:
+    """The next start of a pre-open digest set for `at` after `now`, UTC."""
+    day = preopen_day(now, zone, extra)
+    start, _ = preopen_window(day, at, zone)
+    if start <= now:
+        start, _ = preopen_window(next_trading_day(day, extra=extra), at, zone)
+    return start

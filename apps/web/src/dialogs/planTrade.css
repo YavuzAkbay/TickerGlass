@@ -1,0 +1,66 @@
+/* Compact layout of the plan-trade dialog: fits without scrolling at 1400x800. */
+.dlg-plan .dlg-settings-content {
+  padding-bottom: 12px;
+}
+.dlg-plan .dlg-row {
+  min-height: 34px;
+}
+.dlg-plan .dlg-row-label {
+  width: 80px;
+}
+.dlg-plan .dlg-row-control .io-input:not(.symbol-input) {
+  width: 100%;
+}
+/* The symbol fills the row like the fields around it; the side tag sits at its end. */
+.dlg-plan .dlg-number {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.dlg-plan .dlg-number .symbol-input {
+  flex: 1;
+  min-width: 0;
+}
+.dlg-plan .pt-tag {
+  margin-left: 8px;
+  font-style: normal;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.dlg-plan .pt-levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 0;
+}
+.dlg-plan .pt-levels label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.dlg-plan .pt-levels .io-input {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--font-size);
+}
+.dlg-plan .pt-note {
+  width: 100%;
+  height: auto;
+  min-height: 56px;
+  margin: 6px 0;
+  padding: 6px 10px;
+  resize: vertical;
+  font: inherit;
+}
+.dlg-plan .dlg-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+}

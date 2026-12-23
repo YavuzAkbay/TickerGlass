@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TickerGlass: toolbar mockup</title>
+    <style>
+      @font-face {
+        font-family: 'Instrument Sans';
+        font-weight: 400 700;
+        src: url(instrument-sans-latin-wght-normal.woff2) format('woff2');
+      }
+      @font-face {
+        font-family: 'Geist Mono';
+        font-weight: 100 900;
+        src: url(geist-mono-latin-wght-normal.woff2) format('woff2');
+      }
+      /* Tokens copied from apps/web/src/theme/tokens.css */
+      :root {
+        --bg: #0f1214;
+        --surface: #171b1f;
+        --raised: #1e2328;
+        --border: #262c32;
+        --border-strong: #353d45;
+        --text: #e6eaed;
+        --muted: #8a949c;
+        --faint: #5d666e;
+        --accent: #9aa8ff;
+        --accent-soft: rgba(154, 168, 255, 0.14);
+        --accent-text: #aab6ff;
+        --hover: rgba(230, 234, 237, 0.06);
+        --up: #34c38f;
+        --down: #f2626b;
+        --star: #e6b450;
+        --popover: #1e2328;
+        --edge-hi: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+        --elev-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
+        --elev-2: 0 1px 3px rgba(0, 0, 0, 0.34), 0 14px 36px rgba(0, 0, 0, 0.38);
+        --grid-line: rgba(230, 234, 237, 0.045);
+        --tip-bg: #e6eaed;
+        --tip-text: #0f1214;
+        --glass: rgba(26, 31, 36, 0.62);
+        --glass-edge: rgba(255, 255, 255, 0.09);
+        --glass-hi: rgba(255, 255, 255, 0.1);
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+        --font: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+        --num: 'Geist Mono', ui-monospace, Menlo, monospace;
+        color-scheme: dark;
+      }
+      [data-theme='light'] {
+        --bg: #f4f6f8;
+        --surface: #fff;
+        --raised: #eef1f4;
+        --border: #e1e6ea;
+        --border-strong: #cdd4da;
+        --text: #15191d;
+        --muted: #5f6b75;
+        --faint: #8d979f;
+        --accent: #4c5bd4;
+        --accent-soft: rgba(76, 91, 212, 0.1);
+        --accent-text: #4351c4;
+        --hover: rgba(21, 25, 29, 0.05);
+        --up: #138a5e;
+        --down: #d23f4a;
+        --star: #b7841f;
+        --popover: #fff;
+        --edge-hi: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+        --elev-1: 0 1px 2px rgba(21, 25, 29, 0.08), 0 6px 18px rgba(21, 25, 29, 0.07);
+        --elev-2: 0 1px 3px rgba(21, 25, 29, 0.1), 0 14px 36px rgba(21, 25, 29, 0.13);
+        --grid-line: rgba(21, 25, 29, 0.05);
+        --tip-bg: #15191d;
+        --tip-text: #f4f6f8;
+        --glass: rgba(255, 255, 255, 0.66);
+        --glass-edge: rgba(21, 25, 29, 0.08);
+        --glass-hi: rgba(255, 255, 255, 0.85);
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        background: var(--raised);
+        color: var(--text);
+        font: 13px/1.4 var(--font);
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      svg.i {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.75;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* app frame */
+      .app {
+        container: app / inline-size;
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        overflow: hidden;
+        transition: max-width 0.28s var(--ease-out);
+      }
+      .top {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        height: 48px;
+        padding: 0 10px 0 14px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      .side {
+        flex: 1 1 0;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .side.r {
+        justify-content: flex-end;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        margin-right: 8px;
+        font-size: 14px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+      .mark {
+        width: 20px;
+        height: 20px;
+        background: var(--accent);
+        -webkit-mask: url(favicon.svg) center/contain no-repeat;
+        mask: url(favicon.svg) center/contain no-repeat;
+      }
+      .b {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 32px;
+        min-width: 32px;
+        padding: 0 7px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .b:hover,
+      .b.open {
+        background: var(--hover);
+        color: var(--text);
+      }
+      .b.name {
+        color: var(--text);
+        padding: 0 8px;
+      }
+      .b.iv {
+        min-width: 32px;
+        padding: 0 6px;
+        font-weight: 550;
+        font-size: 12.5px;
+      }
+      .b.iv.on {
+        background: var(--raised);
+        color: var(--text);
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .b.chev {
+        min-width: 22px;
+        padding: 0 3px;
+      }
+      .b.chev svg,
+      .ivnow svg,
+      .name svg:last-child {
+        width: 14px;
+        height: 14px;
+      }
+      .ivnow {
+        display: none;
+      }
+      .sep {
+        flex: none;
+        width: 1px;
+        height: 18px;
+        margin: 0 5px;
+        background: var(--border);
+      }
+      [data-tip]:hover::after {
+        content: attr(data-tip);
+        position: absolute;
+        z-index: 40;
+        top: calc(100% + 7px);
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: var(--tip-bg);
+        color: var(--tip-text);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      .side.r [data-tip]:last-child:hover::after {
+        left: auto;
+        right: 0;
+        transform: none;
+      }
+      [data-tip].open::after {
+        display: none;
+      }
+
+      /* the labelled Indicators button */
+      .b.ind {
+        gap: 7px;
+        padding: 0 10px 0 8px;
+        color: var(--text);
+        font-weight: 550;
+      }
+      .cnt {
+        min-width: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: var(--hover);
+        color: var(--muted);
+        font: 500 11px/18px var(--num);
+        text-align: center;
+      }
+      .cnt:empty {
+        display: none;
+      }
+      .cnt.bump {
+        animation: bump 0.28s var(--ease-out);
+      }
+      @keyframes bump {
+        from {
+          transform: scale(1.35);
+        }
+      }
+
+      /* search */
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex: 0 1 420px;
+        min-width: 0;
+        height: 32px;
+        padding: 0 6px 0 11px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--raised);
+        color: var(--faint);
+        text-align: left;
+      }
+      .search:hover {
+        border-color: var(--border-strong);
+      }
+      .search svg {
+        width: 15px;
+        height: 15px;
+        color: var(--muted);
+      }
+      .search span {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      kbd {
+        flex: none;
+        padding: 0 6px;
+        border: 1px solid var(--border-strong);
+        border-radius: 5px;
+        background: var(--surface);
+        color: var(--muted);
+        font: 500 11px/18px var(--font);
+      }
+      /* C: search and indicators share one body */
+      .deck {
+        display: flex;
+        flex: 0 1 560px;
+        min-width: 0;
+        height: 34px;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        background: var(--raised);
+      }
+      .deck:hover {
+        border-color: var(--border-strong);
+      }
+      .deck .search {
+        flex: 1;
+        height: 100%;
+        border: 0;
+        background: transparent;
+      }
+      .deck .b.ind {
+        height: 26px;
+        margin: 3px;
+        border-radius: 8px;
+        background: var(--surface);
+        box-shadow:
+          0 0 0 1px var(--border),
+          0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+      .deck .b.ind:hover,
+      .deck .b.ind.open {
+        box-shadow:
+          0 0 0 1px var(--border-strong),
+          0 1px 3px rgba(0, 0, 0, 0.12);
+      }
+      /* B: the symbol is the search field */
+      .symb {
+        flex: 0 0 190px;
+        margin: 0 6px;
+        color: var(--text);
+      }
+      .symb b {
+        font-weight: 650;
+      }
+      .symb span {
+        color: var(--muted);
+      }
+
+      /* chart area */
+      .main {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .glass {
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(18px) saturate(170%);
+        backdrop-filter: blur(18px) saturate(170%);
+        border: 1px solid var(--glass-edge);
+        box-shadow: var(--edge-hi), var(--elev-1);
+        border-radius: 14px;
+      }
+      .island {
+        position: absolute;
+        z-index: 8;
+        top: 10px;
+        right: 76px;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 4px;
+      }
+      .island:empty {
+        display: none;
+      }
+      .island .b {
+        height: 28px;
+        min-width: 28px;
+        padding: 0 6px;
+        border-radius: 9px;
+      }
+      .island .b.iv {
+        min-width: 32px;
+      }
+      .island .b.iv.on {
+        background: var(--glass-hi);
+        box-shadow: inset 0 0 0 1px var(--glass-edge);
+      }
+      .island .sep {
+        height: 16px;
+        margin: 0 4px;
+        background: var(--glass-edge);
+      }
+      .island .b.ind {
+        padding: 0 9px 0 8px;
+        background: var(--glass-hi);
+        box-shadow: inset 0 0 0 1px var(--glass-edge);
+      }
+      .card {
+        position: absolute;
+        z-index: 7;
+        top: 8px;
+        left: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 10px 14px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .n {
+        font-family: var(--num);
+        letter-spacing: -0.03em;
+        font-variant-numeric: tabular-nums;
+      }
+      .card .m {
+        color: var(--muted);
+      }
+      .card .up {
+        color: var(--up);
+      }
+      .card .dn {
+        color: var(--down);
+      }
+      .card .hr {
+        margin-top: 4px;
+        padding-top: 7px;
+        border-top: 1px solid var(--border);
+      }
+      .tag {
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: var(--raised);
+        font-weight: 500;
+      }
+      .chips {
+        flex-wrap: wrap;
+        gap: 5px;
+        max-width: 360px;
+        margin-top: 4px;
+      }
+      .app:not(.chips-on) .chips,
+      .app.today .chips {
+        display: none;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid var(--glass-edge);
+        border-radius: 999px;
+        background: var(--glass-hi);
+        font-size: 11.5px;
+      }
+      .chip i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+      }
+      .chip:hover {
+        border-color: var(--border-strong);
+      }
+      .chip.add {
+        border-style: dashed;
+        border-color: var(--border-strong);
+        background: transparent;
+        color: var(--muted);
+      }
+      .chip.add:hover {
+        color: var(--text);
+      }
+      .chip svg {
+        width: 12px;
+        height: 12px;
+      }
+
+      /* popover */
+      .pop {
+        position: absolute;
+        z-index: 30;
+        width: 340px;
+        padding: 6px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: var(--popover);
+        box-shadow: var(--elev-2);
+        animation: in 0.16s var(--ease-out);
+      }
+      .pop[hidden] {
+        display: none;
+      }
+      @keyframes in {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+      }
+      .pop.small {
+        width: 120px;
+      }
+      .find {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        height: 36px;
+        padding: 0 10px;
+        margin-bottom: 4px;
+        border-radius: 9px;
+        background: var(--hover);
+      }
+      .find svg {
+        width: 15px;
+        height: 15px;
+        color: var(--muted);
+      }
+      .find input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+      }
+      .find:focus-within {
+        box-shadow:
+          0 0 0 2px var(--accent-soft),
+          inset 0 0 0 1px var(--accent);
+      }
+      .lab {
+        padding: 7px 10px 4px;
+        color: var(--faint);
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .it {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        text-align: left;
+      }
+      .it:hover {
+        background: var(--hover);
+      }
+      .tile {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--hover);
+        color: var(--muted);
+        font: 600 10px var(--num);
+      }
+      .it.on .tile {
+        background: var(--accent-soft);
+        color: var(--accent-text);
+      }
+      .it div {
+        flex: 1;
+        min-width: 0;
+      }
+      .it b {
+        display: block;
+        font-weight: 550;
+      }
+      .it small {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .it > svg {
+        width: 16px;
+        height: 16px;
+        color: var(--faint);
+      }
+      .it.on > svg {
+        color: var(--accent-text);
+      }
+      .none {
+        padding: 14px 10px;
+        color: var(--muted);
+      }
+
+      /* narrow windows */
+      @container app (max-width:1180px) {
+        .ivs {
+          display: none;
+        }
+        .ivnow {
+          display: inline-flex;
+        }
+        .ivnow.b {
+          color: var(--text);
+          font-weight: 550;
+        }
+      }
+      @container app (max-width:1080px) {
+        .brand em {
+          display: none;
+        }
+        .symb {
+          flex-basis: 150px;
+        }
+      }
+      .brand em {
+        font-style: normal;
+      }
+
+      /* mockup controls: not part of the design */
+      .ctl {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 9px 14px;
+        border-top: 1px solid var(--border-strong);
+        background: var(--raised);
+      }
+      .seg {
+        display: flex;
+        flex: none;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 10px;
+        background: var(--hover);
+      }
+      .seg button {
+        height: 26px;
+        padding: 0 11px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+        font-weight: 550;
+        white-space: nowrap;
+      }
+      .seg button.on {
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: var(--elev-1);
+      }
+      .why {
+        flex: 1;
+        min-width: 0;
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .chk {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .chk input {
+        accent-color: var(--accent);
+      }
+      @media (max-width: 1250px) {
+        .ctl {
+          flex-wrap: wrap;
+          gap: 8px 12px;
+        }
+        .why {
+          order: 9;
+          flex-basis: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="square-function" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+        <path d="M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3" />
+        <path d="M9 11.2h5.7" />
+      </symbol>
+      <symbol id="search" viewBox="0 0 24 24">
+        <path d="m21 21-4.34-4.34" />
+        <circle cx="11" cy="11" r="8" />
+      </symbol>
+      <symbol id="chart-candlestick" viewBox="0 0 24 24">
+        <path d="M9 5v4" />
+        <rect width="4" height="6" x="7" y="9" rx="1" />
+        <path d="M9 15v2" />
+        <path d="M17 3v2" />
+        <rect width="4" height="8" x="15" y="5" rx="1" />
+        <path d="M17 13v3" />
+        <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+      </symbol>
+      <symbol id="layout-template" viewBox="0 0 24 24">
+        <rect width="18" height="7" x="3" y="3" rx="1" />
+        <rect width="9" height="7" x="3" y="14" rx="1" />
+        <rect width="5" height="7" x="16" y="14" rx="1" />
+      </symbol>
+      <symbol id="rewind" viewBox="0 0 24 24">
+        <path d="M12 6a2 2 0 0 0-3.414-1.414l-6 6a2 2 0 0 0 0 2.828l6 6A2 2 0 0 0 12 18z" />
+        <path d="M22 6a2 2 0 0 0-3.414-1.414l-6 6a2 2 0 0 0 0 2.828l6 6A2 2 0 0 0 22 18z" />
+      </symbol>
+      <symbol id="cloud" viewBox="0 0 24 24">
+        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+      </symbol>
+      <symbol id="layout-grid" viewBox="0 0 24 24">
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </symbol>
+      <symbol id="undo-2" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+      </symbol>
+      <symbol id="redo-2" viewBox="0 0 24 24">
+        <path d="m15 14 5-5-5-5" />
+        <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24">
+        <path
+          d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+        />
+      </symbol>
+      <symbol id="ellipsis" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+        <circle cx="5" cy="12" r="1" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="M12 5v14" />
+      </symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+    </svg>
+
+    <div class="app chips-on" id="app">
+      <div class="top" id="top" role="toolbar" aria-label="Main toolbar"></div>
+      <div class="main" id="main">
+        <canvas id="cv"></canvas>
+        <div class="card glass">
+          <div class="row">
+            <b style="font-size: 14px">CAG</b><span class="m">Conagra Brands, Inc.</span>
+          </div>
+          <div class="row">
+            <b class="n" style="font-size: 20px" id="last"></b><span class="n" id="chg"></span>
+          </div>
+          <div class="row hr" id="ohlc"></div>
+          <div class="row chips" id="chips"></div>
+        </div>
+        <div class="island glass" id="island" role="toolbar" aria-label="Chart controls"></div>
+      </div>
+      <div class="pop" id="pop" hidden></div>
+    </div>
+
+    <div class="ctl">
+      <div class="seg" id="segC">
+        <button data-c="today">Today</button><button data-c="a">A · Labelled island</button
+        ><button data-c="b">B · One bar</button><button data-c="c">C · Search deck</button>
+      </div>
+      <div class="why" id="why"></div>
+      <label class="chk"
+        ><input type="checkbox" id="chipToggle" checked /> Chips in symbol card</label
+      >
+      <div class="seg" id="segW">
+        <button data-w="" class="on">Full</button><button data-w="1280">1280</button
+        ><button data-w="1024">1024</button>
+      </div>
+      <div class="seg"><button id="theme">Dark</button></div>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const ic = (n) => `<svg class="i" aria-hidden="true"><use href="#${n}"/></svg>`;
+      const app = $('app'),
+        pop = $('pop');
+      const IVS = ['1m', '5m', '15m', '1h', '4h', '1D', '1W'];
+      const INDS = [
+        { id: 'ema', s: 'EMA', n: 'EMA 50', d: 'Trend, reacts fast', c: '#d08a2e' },
+        { id: 'sma', s: 'SMA', n: 'SMA 20', d: 'Trend, simple average', c: '#5b7fe0' },
+        {
+          id: 'bb',
+          s: 'BB',
+          n: 'Bollinger Bands',
+          d: 'Volatility around the average',
+          c: '#8a6fd1',
+        },
+        { id: 'vol', s: 'VOL', n: 'Volume', d: 'Shares traded per bar', c: '#7d8a94' },
+        { id: 'rsi', s: 'RSI', n: 'RSI 14', d: 'Momentum, overbought or oversold', c: '#a05fc0' },
+        { id: 'macd', s: 'MACD', n: 'MACD', d: 'Momentum shifts', c: '#3c93b8' },
+      ];
+      const WHY = {
+        today: 'Indicators is one grey icon among four, with no label.',
+        a: 'Island stays in place. Indicators gets a name, a count and the first slot.',
+        b: 'Everything in the top bar and the ticker is the search field. Chart stays clear, island goes away.',
+        c: 'Indicators joins the search box, where people already look. Island keeps timeframe, chart type, sets and replay.',
+      };
+      const st = { c: 'c', iv: '1W', on: new Set(['ema', 'vol']) };
+      const h = new URLSearchParams(location.hash.slice(1));
+      if (WHY[h.get('c')]) st.c = h.get('c');
+      if (h.get('t') === 'dark') document.documentElement.dataset.theme = 'dark';
+
+      const btn = (icon, tip) =>
+        `<button class="b" data-tip="${tip}" aria-label="${tip}">${ic(icon)}</button>`;
+      const intervals =
+        () => `<span class="ivs">${IVS.map((v) => `<button class="b iv${v === st.iv ? ' on' : ''}" data-iv="${v}">${v}</button>`).join('')}</span>
+  <button class="b ivnow" data-open="iv" aria-label="Timeframe">${st.iv}${ic('chevron-down')}</button>`;
+      const indBtn = () =>
+        `<button class="b ind" data-open="ind" aria-haspopup="dialog">${ic('square-function')}Indicators<span class="cnt">${st.on.size || ''}</span></button>`;
+      const search = () =>
+        `<button class="search" data-open="all" aria-label="Search">${ic('search')}<span>Type a command, ticker or indicator…</span><kbd>⌘K</kbd></button>`;
+      const rest = () => btn('chart-candlestick', 'Chart type: Candles');
+      const sets = () => btn('layout-template', 'Indicator sets') + btn('rewind', 'Playback');
+      const sep = '<span class="sep"></span>';
+
+      function render() {
+        const c = st.c;
+        app.classList.toggle('today', c === 'today');
+        const left = `<div class="brand"><span class="mark"></span>${c === 'b' ? '' : '<em>TickerGlass</em>'}</div><button class="b name">${ic('cloud')}Untitled${ic('chevron-down')}</button>`;
+        const right = `${btn('layout-grid', 'Layout')}${sep}${btn('undo-2', 'Undo')}${btn('redo-2', 'Redo')}${btn('moon', 'Theme')}${btn('ellipsis', 'More')}`;
+        $('top').innerHTML =
+          c === 'b'
+            ? `${left}<button class="search symb" data-open="all" aria-label="Search symbol">${ic('search')}<b>CAG</b><span>Conagra</span><kbd>⌘K</kbd></button>${intervals()}${sep}${rest()}${indBtn()}${sets()}<div class="side r">${right}</div>`
+            : `<div class="side">${left}</div>${c === 'c' ? `<div class="deck">${search()}${indBtn()}</div>` : search()}<div class="side r">${right}</div>`;
+        $('island').innerHTML = {
+          today: () =>
+            intervals() +
+            sep +
+            rest() +
+            `<button class="b" data-open="ind" data-tip="Indicators" aria-label="Indicators">${ic('square-function')}</button>` +
+            sets(),
+          a: () => indBtn() + sep + intervals() + sep + rest() + sets(),
+          b: () => '',
+          c: () => intervals() + sep + rest() + sets(),
+        }[c]();
+        document
+          .querySelectorAll('#segC button')
+          .forEach((b) => b.classList.toggle('on', b.dataset.c === c));
+        $('why').textContent = WHY[c];
+        chips();
+      }
+      function chips() {
+        $('chips').innerHTML =
+          INDS.filter((i) => st.on.has(i.id))
+            .map(
+              (i) =>
+                `<button class="chip" data-open="ind"><i style="background:${i.c}"></i>${i.n}</button>`,
+            )
+            .join('') + `<button class="chip add" data-open="ind">${ic('plus')}Indicator</button>`;
+      }
+
+      /* popovers */
+      let anchor = null,
+        mode = null;
+      function close(focus) {
+        if (pop.hidden) return;
+        pop.hidden = true;
+        anchor?.classList.remove('open');
+        if (focus && anchor?.isConnected) anchor.focus();
+        anchor = null;
+      }
+      function open(el, m) {
+        const same = anchor === el;
+        close();
+        if (same) return;
+        anchor = el;
+        mode = m;
+        el.classList.add('open');
+        pop.className = 'pop' + (m === 'iv' ? ' small' : '');
+        pop.hidden = false;
+        if (m === 'iv')
+          pop.innerHTML = IVS.map(
+            (v) =>
+              `<button class="it${v === st.iv ? ' on' : ''}" data-iv="${v}"><div>${v}</div>${v === st.iv ? ic('check') : ''}</button>`,
+          ).join('');
+        else {
+          pop.innerHTML = `<div class="find">${ic('search')}<input id="q" placeholder="${m === 'ind' ? 'Search indicators' : 'Ticker or indicator'}" autocomplete="off" /></div><div id="list"></div>`;
+          list('');
+          $('q').oninput = (e) => list(e.target.value);
+        }
+        const a = el.getBoundingClientRect(),
+          f = app.getBoundingClientRect();
+        const x = Math.max(8, Math.min(a.left - f.left, f.width - pop.offsetWidth - 8));
+        pop.style.left = x + 'px';
+        pop.style.top = a.bottom - f.top + 8 + 'px';
+        $('q')?.focus();
+      }
+      function list(q) {
+        q = q.trim().toLowerCase();
+        const inds = INDS.filter((i) => (i.n + i.d + i.s).toLowerCase().includes(q));
+        const row = (i) =>
+          `<button class="it${st.on.has(i.id) ? ' on' : ''}" data-ind="${i.id}" aria-pressed="${st.on.has(i.id)}"><span class="tile">${i.s}</span><div><b>${i.n}</b><small>${i.d}</small></div>${ic(st.on.has(i.id) ? 'check' : 'plus')}</button>`;
+        const ticks =
+          mode === 'all'
+            ? [
+                ['CAG', 'Conagra Brands'],
+                ['AAPL', 'Apple'],
+                ['MSFT', 'Microsoft'],
+              ].filter((t) => t.join(' ').toLowerCase().includes(q))
+            : [];
+        const on = inds.filter((i) => st.on.has(i.id)),
+          off = inds.filter((i) => !st.on.has(i.id));
+        $('list').innerHTML =
+          (ticks.length
+            ? '<div class="lab">Tickers</div>' +
+              ticks
+                .map(
+                  (t) =>
+                    `<button class="it"><span class="tile">${t[0][0]}</span><div><b>${t[0]}</b><small>${t[1]}</small></div></button>`,
+                )
+                .join('')
+            : '') +
+          (on.length ? '<div class="lab">On this chart</div>' + on.map(row).join('') : '') +
+          (off.length ? '<div class="lab">Add</div>' + off.map(row).join('') : '') +
+          (ticks.length || inds.length
+            ? ''
+            : '<div class="none">Nothing found. Try “RSI” or “volume”.</div>');
+      }
+      document.addEventListener('click', (e) => {
+        const t = e.target.closest('button');
+        if (t?.dataset.ind) {
+          const id = t.dataset.ind;
+          st.on.has(id) ? st.on.delete(id) : st.on.add(id);
+          list($('q').value);
+          chips();
+          draw();
+          pop.querySelector(`[data-ind="${id}"]`)?.focus({ preventScroll: true });
+          document.querySelectorAll('.cnt').forEach((n) => {
+            n.textContent = st.on.size || '';
+            n.classList.remove('bump');
+            void n.offsetWidth;
+            n.classList.add('bump');
+          });
+        } else if (t?.dataset.iv) {
+          st.iv = t.dataset.iv;
+          close();
+          seed();
+          render();
+          draw();
+        } else if (t?.dataset.open) open(t, t.dataset.open);
+        else if (t?.dataset.c) {
+          close();
+          st.c = t.dataset.c;
+          location.hash = 'c=' + st.c;
+          render();
+        } else if (!e.target.closest('.pop')) close();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') close(true);
+        if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+          e.preventDefault();
+          const s = document.querySelector('.search');
+          if (anchor !== s) open(s, 'all');
+        }
+      });
+      $('segW').onclick = (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        close();
+        app.style.maxWidth = b.dataset.w ? b.dataset.w + 'px' : '';
+        [...$('segW').children].forEach((x) => x.classList.toggle('on', x === b));
+      };
+      $('chipToggle').onchange = (e) => app.classList.toggle('chips-on', e.target.checked);
+      const themeLabel = () => {
+        $('theme').textContent =
+          document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark';
+      };
+      $('theme').onclick = () => {
+        const r = document.documentElement;
+        r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+        themeLabel();
+        draw();
+      };
+
+      /* sample chart: made-up prices */
+      let bars = [];
+      function seed() {
+        let s = 7 + IVS.indexOf(st.iv) * 31;
+        const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 20; i++) r();
+        let p = 0;
+        bars = [];
+        for (let i = 0; i < 260; i++) {
+          const o = p,
+            c = o + (r() - 0.5) * 1.1 + Math.sin(i / 23) * 0.09;
+          bars.push({
+            o,
+            c,
+            h: Math.max(o, c) + r() * 0.4,
+            l: Math.min(o, c) - r() * 0.4,
+            v: 0.25 + r() * 0.75,
+          });
+          p = c;
+        }
+        const lo = Math.min(...bars.map((b) => b.l)),
+          hi = Math.max(...bars.map((b) => b.h));
+        const f = (v) => 11 + ((v - lo) / (hi - lo)) * 9;
+        bars.forEach((b) => ['o', 'h', 'l', 'c'].forEach((k) => (b[k] = f(b[k]))));
+        const b = bars.at(-1),
+          d = b.c - bars.at(-2).c,
+          u = d >= 0,
+          k = u ? 'up' : 'dn';
+        $('last').textContent = b.c.toFixed(2);
+        $('chg').className = 'n ' + k;
+        $('chg').textContent =
+          `${u ? '▲ +' : '▼ −'}${Math.abs(d).toFixed(2)} (${((Math.abs(d) / b.c) * 100).toFixed(2)}%)`;
+        $('ohlc').innerHTML =
+          `<span class="tag">${st.iv}</span>` +
+          ['o', 'h', 'l', 'c']
+            .map(
+              (x) =>
+                `<span><span class="m">${x.toUpperCase()}</span> <span class="n ${k}">${b[x].toFixed(2)}</span></span>`,
+            )
+            .join('');
+      }
+      const ema = (a, n) => {
+        let e = a[0];
+        return a.map((v) => (e += (v - e) * (2 / (n + 1))));
+      };
+      const sma = (a, n) =>
+        a.map((_, i) => {
+          const w = a.slice(Math.max(0, i - n + 1), i + 1);
+          return w.reduce((x, y) => x + y, 0) / w.length;
+        });
+      function draw() {
+        const cv = $('cv'),
+          W = cv.clientWidth,
+          H = cv.clientHeight,
+          g = cv.getContext('2d'),
+          dpr = devicePixelRatio || 1;
+        if (!W || !H) return;
+        cv.width = W * dpr;
+        cv.height = H * dpr;
+        g.scale(dpr, dpr);
+        const css = getComputedStyle(document.documentElement),
+          v = (n) => css.getPropertyValue(n).trim();
+        const panes = ['rsi', 'macd'].filter((x) => st.on.has(x)),
+          ph = Math.min(110, H * 0.18),
+          ch = H - 26 - panes.length * ph,
+          X = W - 64;
+        const step = 9,
+          n = Math.min(bars.length, Math.floor(X / step)),
+          off = bars.length - n,
+          vis = bars.slice(off),
+          x = (i) => X - (n - i) * step + step / 2;
+        const top = 150,
+          lo = Math.min(...vis.map((b) => b.l)),
+          hi = Math.max(...vis.map((b) => b.h)),
+          y = (p) => top + ((hi - p) / (hi - lo)) * (ch - top - 40);
+        g.font = '11px "Geist Mono"';
+        g.strokeStyle = v('--grid-line');
+        g.fillStyle = v('--muted');
+        g.lineWidth = 1;
+        for (let p = Math.ceil(lo); y(p) > 10; p++) {
+          const Y = Math.round(y(p)) + 0.5;
+          g.beginPath();
+          g.moveTo(0, Y);
+          g.lineTo(X, Y);
+          g.stroke();
+          g.fillText(p.toFixed(2), X + 10, Y + 4);
+        }
+        for (let i = n % 12; i < n; i += 12) {
+          const q = Math.round(x(i)) + 0.5;
+          g.beginPath();
+          g.moveTo(q, 0);
+          g.lineTo(q, H - 26);
+          g.stroke();
+        }
+        const line = (a, c, fy, w = 1.5) => {
+          g.strokeStyle = c;
+          g.lineWidth = w;
+          g.beginPath();
+          a.slice(off).forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](x(i), fy(p)));
+          g.stroke();
+        };
+        const cl = bars.map((b) => b.c),
+          col = (id) => INDS.find((i) => i.id === id).c;
+        if (st.on.has('vol')) {
+          g.globalAlpha = 0.25;
+          vis.forEach((b, i) => {
+            g.fillStyle = v(b.c >= b.o ? '--up' : '--down');
+            g.fillRect(x(i) - 3, ch - b.v * 60, 6, b.v * 60);
+          });
+          g.globalAlpha = 1;
+        }
+        vis.forEach((b, i) => {
+          g.fillStyle = v(b.c >= b.o ? '--up' : '--down');
+          g.fillRect(x(i) - 0.5, y(b.h), 1, y(b.l) - y(b.h));
+          g.fillRect(x(i) - 3, y(Math.max(b.o, b.c)), 6, Math.max(1, Math.abs(y(b.o) - y(b.c))));
+        });
+        if (st.on.has('ema')) line(ema(cl, 50), col('ema'), y);
+        if (st.on.has('sma')) line(sma(cl, 20), col('sma'), y);
+        if (st.on.has('bb')) {
+          const m = sma(cl, 20),
+            sd = cl.map((_, i) => {
+              const w = cl.slice(Math.max(0, i - 19), i + 1);
+              return Math.sqrt(w.reduce((a, q) => a + (q - m[i]) ** 2, 0) / w.length);
+            });
+          [2, -2].forEach((k) =>
+            line(
+              m.map((q, i) => q + k * sd[i]),
+              col('bb'),
+              y,
+              1,
+            ),
+          );
+        }
+        panes.forEach((id, k) => {
+          const t = ch + k * ph;
+          g.fillStyle = v('--border');
+          g.fillRect(0, t, W, 1);
+          g.fillStyle = v('--muted');
+          g.fillText(id.toUpperCase(), 14, t + 18);
+          let a;
+          if (id === 'rsi') {
+            const d = cl.map((c, i) => (i ? c - cl[i - 1] : 0)),
+              up = ema(
+                d.map((q) => Math.max(q, 0)),
+                27,
+              ),
+              dn = ema(
+                d.map((q) => Math.max(-q, 0)),
+                27,
+              );
+            a = up.map((u, i) => (100 * u) / (u + dn[i] || 1));
+          } else {
+            const s = ema(cl, 26);
+            a = ema(cl, 12).map((q, i) => q - s[i]);
+          }
+          const s = a.slice(off),
+            l = Math.min(...s),
+            m = Math.max(...s);
+          line(a, col(id), (q) => t + 12 + ((m - q) / (m - l)) * (ph - 24));
+        });
+        g.fillStyle = v('--border');
+        g.fillRect(X, 0, 1, H);
+        g.fillRect(0, H - 26, W, 1);
+      }
+      new ResizeObserver(draw).observe($('main'));
+      themeLabel();
+      seed();
+      render();
+      document.fonts.ready.then(draw);
+    </script>
+  </body>
+</html>

@@ -284,6 +284,26 @@ def _build() -> dict[str, FieldSpec]:
 
 
 FIELDS: dict[str, FieldSpec] = _build()
+#: Prefix of a script column's field id, `script:<columnId>` (docs/screener.md).
+SCRIPT_PREFIX = "script:"
+#: A script value has no unit: it compares with any number field, whatever its dimension.
+SCRIPT_DIMENSION = "script"
+
+
+def script_field(column_id: str, value: ColumnElement[Any], prev: ColumnElement[Any]) -> FieldSpec:
+    """The field of one script column, bound to the columns of its joined values."""
+    return FieldSpec(
+        SCRIPT_PREFIX + column_id,
+        "script",
+        "number",
+        None,
+        SCRIPT_DIMENSION,
+        CMP + ("between",) + CROSS,
+        value,
+        prev,
+    )
+
+
 #: Default columns of a scan that names no `fields`.
 DEFAULT_FIELDS = (
     "last",

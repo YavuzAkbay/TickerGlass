@@ -7,7 +7,10 @@ import { useIsAdmin } from '../auth/access';
 import { useReplayStore } from '../replay/store';
 import { MAX_NAV_WIDTH, MIN_NAV_WIDTH, useUiStore, type NavSection } from '../store/ui';
 import { IconButton } from '../ui/IconButton';
+import { useBackLayer } from '../ui/useBackLayer';
+import { useCloseOnPick } from '../ui/useCloseOnPick';
 import { useIsCoarsePointer, useIsMobile } from '../ui/useMediaQuery';
+import { useSwipeDown } from '../ui/useSwipeDown';
 import '../sidebar/sidebar.css';
 import { DeskButton } from '../desk/DeskButton';
 import { NavRail } from './NavRail';
@@ -52,6 +55,11 @@ export function Navigator() {
   const def = sections.find((s) => s.id === navSection) ?? sections[0];
   const open = navOpen && !!def;
   const sheet = mobile && open;
+  // The sheet's state, not `sheet`: it keeps its place in the Back order across widths.
+  const navSheet = useUiStore((s) => s.navSheet);
+  useBackLayer(navSheet, closeSheet);
+  useCloseOnPick(sheet, closeSheet);
+  const swipe = useSwipeDown(closeSheet);
   const width = def ? (navWidths[def.id] ?? def.defaultWidth) : 0;
   const setWidth = (w: number) => {
     if (def) useUiStore.getState().setNavWidth(def.id, w);
@@ -135,10 +143,12 @@ export function Navigator() {
           className={`nav-panel${sheet ? ' sheet' : ''}`}
           id="nav-panel"
           role="tabpanel"
-          aria-labelledby={`nav-tab-${def.id}`}
+          // Phones: a section under "More" has no tab to be labelled by.
+          aria-labelledby={mobile ? undefined : `nav-tab-${def.id}`}
+          aria-label={mobile ? t(def.title) : undefined}
           style={mobile ? undefined : { width }}
         >
-          <header className="nav-head">
+          <header className="nav-head" {...(mobile ? swipe : {})}>
             <h2 key={def.id} className={`nav-title${switched ? ' nav-entering' : ''}`}>
               {t(def.title)}
             </h2>

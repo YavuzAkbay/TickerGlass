@@ -14,6 +14,7 @@ import { useT } from '../i18n';
 import { downloadBlob } from '../persist/layouts';
 import { formatLocale } from '../sidebar/format';
 import { PanelEmpty } from '../ui/PanelEmpty';
+import { Reveal } from '../ui/Reveal';
 import { toast } from '../ui/Toast';
 import { fmtMoney, fmtMoneySigned, fmtQty, moneyDigits, tone } from './fmt';
 import { gainsCsv, gainsCsvFilename } from './gainsCsv';
@@ -185,11 +186,11 @@ export function GainsSection({ portfolio, ledger, valuation, fx, fxState }: Prop
         </button>
       </div>
 
-      {fxLoading ? (
+      <Reveal open={fxLoading}>
         <p className="pf-muted pf-note" data-testid="gains-fx-loading">
           {t('portfolio.gains.fxLoading')}
         </p>
-      ) : null}
+      </Reveal>
       <div className="pf-stats" data-testid="gains-totals">
         <Stat label={t('portfolio.gains.proceeds')} value={money(sum.base.proceeds)} />
         <Stat label={t('portfolio.gains.cost')} value={money(sum.base.cost)} />
@@ -281,7 +282,7 @@ export function GainsSection({ portfolio, ledger, valuation, fx, fxState }: Prop
         <ChevronRight size={13} aria-hidden="true" />
         {t('portfolio.gains.lots', { n: String(lines.length) })}
       </button>
-      {lotsOpen ? (
+      <Reveal open={lotsOpen}>
         <table className="pf-inc-table" data-testid="gains-lots">
           <thead>
             <tr>
@@ -315,7 +316,7 @@ export function GainsSection({ portfolio, ledger, valuation, fx, fxState }: Prop
             ))}
           </tbody>
         </table>
-      ) : null}
+      </Reveal>
 
       <div className="pf-section">{t('portfolio.gains.settings')}</div>
       <div className="pf-gains-opts">

@@ -1,6 +1,6 @@
 /**
- * Ask AI state: synced preferences (setting `ai.prefs`), the server status, and one in-memory
- * conversation per chart (never saved).
+ * Ask AI state: synced preferences (setting `ai.prefs`), the server status, and one active
+ * conversation per chart (saved per symbol by `conversations.ts` unless the user turned it off).
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -21,6 +21,8 @@ export interface AiPrefs {
   allowActions: boolean;
   /** Context window in tokens for this user's questions; 0 = the server's default. */
   numCtx: number;
+  /** Keep Ask AI threads on the server (per symbol) so they survive a reload. */
+  saveConversations: boolean;
 }
 
 /** Context windows offered in the panel (the server accepts 2K–128K). */
@@ -31,6 +33,7 @@ export const DEFAULT_AI_PREFS: AiPrefs = {
   includeImage: true,
   allowActions: true,
   numCtx: 0,
+  saveConversations: true,
 };
 
 export function parseAiPrefs(v: unknown): Partial<AiPrefs> {
@@ -39,6 +42,7 @@ export function parseAiPrefs(v: unknown): Partial<AiPrefs> {
   if (typeof v.model === 'string' && v.model.length <= 200) out.model = v.model;
   if (typeof v.includeImage === 'boolean') out.includeImage = v.includeImage;
   if (typeof v.allowActions === 'boolean') out.allowActions = v.allowActions;
+  if (typeof v.saveConversations === 'boolean') out.saveConversations = v.saveConversations;
   if (
     typeof v.numCtx === 'number' &&
     Number.isInteger(v.numCtx) &&
@@ -57,6 +61,7 @@ const pickPrefs = (s: AiPrefs): AiPrefs => ({
   includeImage: s.includeImage,
   allowActions: s.allowActions,
   numCtx: s.numCtx,
+  saveConversations: s.saveConversations,
 });
 
 export const useAiPrefs = create<PrefsState>()(
@@ -155,6 +160,14 @@ export interface UiMessage {
 }
 
 export interface Conversation {
+  /** Id of the thread (also its id on the server); set when the first question is asked. */
+  id?: string;
+  /** Symbol the thread is about. */
+  symbol?: string;
+  /** Title once renamed or opened from history; else derived from the first question. */
+  title?: string;
+  /** Last successful save (ms). */
+  savedAt?: number;
   messages: UiMessage[];
   /** Key of the context last sent (symbol, interval, range); a change sends a new brief. */
   contextKey: string | null;

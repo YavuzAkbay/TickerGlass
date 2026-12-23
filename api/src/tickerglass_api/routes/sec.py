@@ -175,10 +175,15 @@ async def put_config(
 @router.post("/sec/holders/ingest", status_code=202)
 async def ingest_holders(request: Request, _: AdminDep, job: HoldersJobDep) -> dict[str, bool]:
     """Ingest the newest 13F data set now, in the background. `started` is false when an ingest
-    is already running; 409 while holders are off or SEC is not configured."""
+    is already running; 409 while holders are off, SEC is not configured or the data was
+    downloaded less than an hour ago."""
     reason = await run_in_threadpool(job.unavailable)
     if reason is not None:
         raise HTTPException(409, reason)
+    if not await run_in_threadpool(job.active):
+        reason = await run_in_threadpool(job.cooldown)
+        if reason is not None:
+            raise HTTPException(409, reason)
     return {"started": await job.run_now()}
 
 

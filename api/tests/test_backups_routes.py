@@ -71,6 +71,7 @@ def run_backup(client: TestClient) -> dict[str, Any]:
 
 ROUTES: list[tuple[str, str, dict[str, Any]]] = [
     ("GET", "/api/backups", {}),
+    ("PUT", "/api/backups/config", {"json": {"enabled": False}}),
     ("POST", "/api/backups/run", {}),
     ("GET", "/api/backups/runs/1", {}),
     ("POST", "/api/backups/test", {}),

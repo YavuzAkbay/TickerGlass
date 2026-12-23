@@ -1,7 +1,12 @@
 import { changeClass, fmtCap, fmtCompact, fmtPrice, fmtSigned, isNum } from '../../sidebar/format';
 import { scrColumns, type ScrCellCtx, type ScrColumnDef } from '../page/pageColumns';
 import type { Universe as ClassUniverse } from '../universe/types';
-import { formulaOfColumn, SERVER_ALL_COLUMNS, type FormulaColumnId } from './columns';
+import {
+  formulaOfColumn,
+  SERVER_ALL_COLUMNS,
+  type FormulaColumnId,
+  type ScriptColumnId,
+} from './columns';
 import type { ScanRow } from './types';
 
 /** What a server-table cell sees: the page row's snapshot values next to the live quote. */
@@ -11,6 +16,8 @@ export interface ServerCellCtx extends ScrCellCtx {
 
 export interface ServerColumnDef extends Omit<ScrColumnDef, 'id' | 'render'> {
   id: string;
+  /** Note on the column's values, shown as a mark in the header. */
+  mark?: string | undefined;
   render: (ctx: ServerCellCtx) => ReturnType<ScrColumnDef['render']>;
 }
 
@@ -238,4 +245,12 @@ export function formulaColumnDef(id: FormulaColumnId, label: string): ServerColu
     })),
     sortable: false,
   };
+}
+
+/** A script column (`"script:<id>"`): a numeric server field, sortable like the built-ins. */
+export function scriptColumnDef(id: ScriptColumnId, label: string): ServerColumnDef {
+  return col(id, label, label, 'minmax(70px, 0.9fr)', ({ row }) => {
+    const v = num(row, id);
+    return { text: v === null ? '—' : formulaText(v) };
+  });
 }

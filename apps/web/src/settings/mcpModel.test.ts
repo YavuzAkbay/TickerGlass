@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
-import { parseCreated, parseToken, parseTokens, probeMcp, type McpToken } from '../api/mcpTokens';
+import {
+  fetchMcpStatus,
+  parseCreated,
+  parseToken,
+  parseTokens,
+  type McpToken,
+} from '../api/mcpTokens';
 import {
   activeCount,
   claudeCommand,
@@ -164,23 +170,18 @@ describe('connection snippets', () => {
   });
 });
 
-describe('probeMcp', () => {
-  it('404 means MCP is off; any other answer means it is served', async () => {
-    for (const [status, want] of [
-      [404, 'off'],
-      [401, 'on'],
-      [405, 'on'],
-      [200, 'on'],
+describe('fetchMcpStatus', () => {
+  it('says on or off, and unknown when the server does not', async () => {
+    for (const [answer, want] of [
+      [new Response('{"enabled":true}'), 'on'],
+      [new Response('{"enabled":false}'), 'off'],
+      [new Response('{}'), 'unknown'],
+      [new Response('{}', { status: 404 }), 'unknown'],
     ] as const) {
-      const fetchMock = vi.fn().mockResolvedValue({ status });
-      vi.stubGlobal('fetch', fetchMock);
-      expect(await probeMcp()).toBe(want);
-      expect(fetchMock).toHaveBeenCalledWith('/api/mcp', { method: 'GET', credentials: 'omit' });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer));
+      expect(await fetchMcpStatus()).toBe(want);
     }
-  });
-
-  it('an unreachable server is unknown, not off', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('failed')));
-    expect(await probeMcp()).toBe('unknown');
+    expect(await fetchMcpStatus()).toBe('unknown');
   });
 });

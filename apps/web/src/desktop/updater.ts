@@ -1,3 +1,4 @@
+import type { useT } from '../i18n';
 import { isLocalDesktop } from './index';
 
 /**
@@ -60,6 +61,14 @@ export function parseInstallEvent(raw: unknown, downloaded = 0): InstallProgress
     default:
       return null;
   }
+}
+
+/** One line saying how far an install is. */
+export function progressText(t: ReturnType<typeof useT>, p: InstallProgress): string {
+  if (p.phase === 'installing') return t('srv.desktopInstalling');
+  if (p.phase === 'restarting') return t('srv.desktopRestarting');
+  const pct = p.total ? ` ${Math.min(100, Math.floor((p.downloaded / p.total) * 100))}%` : '';
+  return `${t('srv.desktopDownloading')}${pct}`;
 }
 
 export async function checkForDesktopUpdate(): Promise<UpdateStatus> {

@@ -57,6 +57,16 @@ def _check_webhook(settings: Settings, alert: sc.ScreenAlert | None) -> None:
         raise HTTPException(422, f"webhookUrl: {exc}") from None
 
 
+def _check_alert_fields(spec: dict[str, Any], alert: dict[str, Any] | None) -> None:
+    """422 for an alert on a screen that filters or sorts by a script column (not supported)."""
+    if sc.alert_enabled(alert) and sc.uses_script_fields(spec):
+        raise HTTPException(
+            422,
+            "screen alerts cannot use script columns: remove them from the filter and the sort, "
+            "or turn the alert off",
+        )
+
+
 def _reset_state(session: SessionDep, screen_id: str) -> None:
     """Forget the last members: the next evaluation is a baseline (no alert burst)."""
     session.execute(delete(m.ScreenState).where(m.ScreenState.screen_id == screen_id))
@@ -88,13 +98,15 @@ def create_screen(session: OwnedSessionDep, settings: SettingsDep, body: sc.Scre
         raise HTTPException(409, "id in use")
     if (session.scalar(select(func.count()).select_from(m.Screen)) or 0) >= sc.MAX_SCREENS:
         raise HTTPException(422, f"at most {sc.MAX_SCREENS} screens")
+    spec, alert = sc.dump_spec(body.spec), sc.dump_alert(body.alert)
+    _check_alert_fields(spec, alert)
     t = s.now()
     row = m.Screen(
         id=sid,
         name=body.name,
-        spec=sc.dump_spec(body.spec),
+        spec=spec,
         schema_version=sc.SCREEN_SCHEMA_VERSION,
-        alert=sc.dump_alert(body.alert),
+        alert=alert,
         revision=1,
         created_at=t,
         updated_at=t,
@@ -159,6 +171,7 @@ def update_screen(
     old = _get(session, screen_id)
     spec = sc.dump_spec(body.spec)
     alert = sc.dump_alert(body.alert)
+    _check_alert_fields(spec, alert)
     return _write(
         session,
         screen_id,
@@ -193,6 +206,8 @@ def patch_screen(
     if "alert" in given:
         alert = sc.dump_alert(body.alert)
         values["alert"] = alert
+    if body.spec is not None or "alert" in given:
+        _check_alert_fields(spec, alert)
     return _write(
         session,
         screen_id,

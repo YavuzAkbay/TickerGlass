@@ -4,11 +4,14 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from './useBackLayer';
 import { useIsMobile } from './useMediaQuery';
 import { usePresence } from './usePresence';
+import { useSwipeDown } from './useSwipeDown';
 
 export type Placement = 'bottom-start' | 'bottom-end' | 'right-start' | 'left-start' | 'top-start';
 
@@ -70,6 +73,28 @@ export function Popover({
   if (open && anchor && (last.children !== children || last.anchor !== anchor))
     setLast({ children, anchor });
   const shown = open && anchor ? { children, anchor } : last;
+  useBackLayer(open && !!anchor, onClose);
+  const swipe = useSwipeDown(onClose);
+
+  // A long press opens a menu under the finger: the release must not pick from it (or hit the
+  // backdrop). Pointer clicks count only after a press that started while this was open.
+  const pressed = useRef(false);
+  useLayoutEffect(() => {
+    if (!open || !anchor) return;
+    pressed.current = false;
+    if (ref.current) ref.current.style.translate = '';
+    const down = () => {
+      pressed.current = true;
+    };
+    window.addEventListener('pointerdown', down, true);
+    return () => window.removeEventListener('pointerdown', down, true);
+  }, [open, anchor]);
+  const swallowStaleClick = (e: MouseEvent) => {
+    // Keyboard and scripted clicks have no press to wait for (detail 0).
+    if (pressed.current || e.detail === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   useLayoutEffect(() => {
     if (!open || !anchor || !ref.current || asSheet) return;
@@ -166,6 +191,7 @@ export function Popover({
         <div
           className="io-popover-backdrop"
           data-state={state}
+          onClickCapture={swallowStaleClick}
           onClick={live ? onClose : undefined}
         />
       ) : null}
@@ -174,6 +200,7 @@ export function Popover({
         className={`io-popover ${asSheet ? 'io-sheet ' : ''}${className ?? ''}`}
         data-state={state}
         inert={!live}
+        onClickCapture={swallowStaleClick}
         style={
           asSheet
             ? undefined
@@ -182,6 +209,7 @@ export function Popover({
               : { left: -9999, top: -9999 }
         }
       >
+        {asSheet ? <div className="io-sheet-grab" aria-hidden="true" {...swipe} /> : null}
         {shown.children}
       </div>
     </>,

@@ -488,7 +488,7 @@
     height: 36px;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .wl-head,
   .wl-row {
     gap: 4px;
@@ -510,5 +510,11 @@
   }
   .wl-menu-search input {
     font-size: 16px;
+  }
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .wl-seg button {
+    height: 40px;
   }
 }

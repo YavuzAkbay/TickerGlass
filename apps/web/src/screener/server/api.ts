@@ -111,7 +111,7 @@ async function etagJson<T>(
 
 let fieldsPromise: Promise<FieldsResponse> | null = null;
 
-/** The field catalog (immutable per session, shared by all callers so not abortable; a failure is not cached). */
+/** The field catalog (shared by all callers so not abortable; a failure is not cached; see `refreshFields`). */
 export function getFields(): Promise<FieldsResponse> {
   if (!fieldsPromise) {
     const p = requestJson<FieldsResponse>('GET', '/screener/fields');
@@ -121,6 +121,20 @@ export function getFields(): Promise<FieldsResponse> {
     });
   }
   return fieldsPromise;
+}
+
+const fieldsListeners = new Set<() => void>();
+
+/** Told when the catalog was dropped and must be read again; returns the unsubscribe. */
+export function onFieldsRefresh(listener: () => void): () => void {
+  fieldsListeners.add(listener);
+  return () => void fieldsListeners.delete(listener);
+}
+
+/** The caller's script columns are part of the catalog: drop it when they may have changed. */
+export function refreshFields(): void {
+  fieldsPromise = null;
+  for (const l of [...fieldsListeners]) l();
 }
 
 /** Canonical request body (stable key order) so equal scans share one ETag cache slot. */

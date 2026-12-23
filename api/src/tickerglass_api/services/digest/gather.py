@@ -17,8 +17,11 @@ from ...settings import Settings
 from ..breadth.compute import derive
 from ..breadth.store import BreadthStore
 from ..calendar import calendar_items
-from ..holidays import next_trading_day, previous_trading_day
-from .build import BreadthLine, DigestData, Move
+from ..holidays import US_TZ, next_trading_day, previous_trading_day
+from ..macro.bls_schedule import COVERED_UNTIL
+from ..macro.store import day_start, events_between
+from ..screener.universe import guess_class
+from .build import BreadthLine, DigestData, Move, SymbolInfo
 from .prefs import DigestPrefs, Edition
 
 BREADTH_UNIVERSE = "SP500"
@@ -28,6 +31,7 @@ GAP_MIN_PCT = 1.0
 FIRST_ALERT_WINDOW = timedelta(hours=24)
 ALERT_LINES = 10
 _CHUNK = 500
+MAX_NAME = 40
 
 
 def watched_symbols(session: Session, list_ids: Sequence[str]) -> list[str]:
@@ -69,17 +73,30 @@ def held_symbols(session: Session) -> list[str]:
 def _snapshots(
     session: Session, symbols: Iterable[str], session_day: date
 ) -> dict[str, m.ScreenerSnapshot]:
+    """Snapshots of the session. Crypto days end at midnight UTC, after the nightly run, so in
+    the evening the newest finished one is the day before: that one counts too (all crypto of a
+    digest is of one day, see `_crypto_day`)."""
     wanted = sorted(set(symbols))
     out: dict[str, m.ScreenerSnapshot] = {}
+    before = session_day - timedelta(days=1)
     for i in range(0, len(wanted), _CHUNK):
         part = wanted[i : i + _CHUNK]
         for row in session.scalars(
             select(m.ScreenerSnapshot).where(
-                m.ScreenerSnapshot.symbol.in_(part), m.ScreenerSnapshot.as_of_date == session_day
+                m.ScreenerSnapshot.symbol.in_(part),
+                m.ScreenerSnapshot.as_of_date.in_((session_day, before)),
             )
         ):
-            out[row.symbol] = row
-    return out
+            if row.as_of_date == session_day or guess_class(row.symbol) == "crypto":
+                out[row.symbol] = row
+    newest = max((r.as_of_date for s, r in out.items() if guess_class(s) == "crypto"), default=None)
+    return {s: r for s, r in out.items() if guess_class(s) != "crypto" or r.as_of_date == newest}
+
+
+def _crypto_day(snaps: dict[str, m.ScreenerSnapshot], session_day: date) -> date | None:
+    """The day the crypto moves are of, when it is not the session itself."""
+    days = {r.as_of_date for s, r in snaps.items() if guess_class(s) == "crypto"}
+    return next((d for d in days if d != session_day), None)
 
 
 def _moves_of(
@@ -91,7 +108,24 @@ def _moves_of(
         snap = snaps.get(symbol)
         value = getattr(snap, attr) if snap is not None else None
         if value is not None:
-            out.append(Move(symbol, float(value)))
+            out.append(Move(symbol, float(value), snap.last if snap else None))
+    return out
+
+
+def symbol_info(session: Session, symbols: Iterable[str]) -> dict[str, SymbolInfo]:
+    """Name and asset class per symbol. A symbol outside the bundled universe is stored with
+    itself as its name, which counts as no name."""
+    wanted = sorted(set(symbols))
+    out = {s: SymbolInfo(None, guess_class(s)) for s in wanted}
+    for i in range(0, len(wanted), _CHUNK):
+        part = wanted[i : i + _CHUNK]
+        for row in session.scalars(
+            select(m.ScreenerSymbol).where(m.ScreenerSymbol.symbol.in_(part))
+        ):
+            name = " ".join((row.name or "").split())
+            if len(name) > MAX_NAME:
+                name = name[: MAX_NAME - 1].rstrip() + "…"
+            out[row.symbol] = SymbolInfo(name if name != row.symbol else None, row.cls)
     return out
 
 
@@ -149,6 +183,38 @@ def _earnings(
     return [i.symbol for i in items], target
 
 
+def _macro(session: Session, data: DigestData, extra: Sequence[date]) -> None:
+    """Releases of medium and high impact, by New York date: today (pre-open), or from tomorrow
+    to the next trading day (close), so those on an exchange holiday are not lost."""
+    first = target = data.day
+    if data.edition == "close":
+        first = data.day + timedelta(days=1)
+        target = next_trading_day(data.day, extra=extra)
+    rows = events_between(
+        session, day_start(first), day_start(target + timedelta(days=1)), "medium"
+    )
+    data.macro_day = target
+    data.macro_no_bls = target > COVERED_UNTIL
+    if not rows:
+        return
+    times = [datetime.fromtimestamp(row.t, US_TZ) for row in rows]
+    data.macro_span = (times[0].date(), times[-1].date())
+    several = times[0].date() != times[-1].date()
+    for row, at in zip(rows, times, strict=True):
+        day = f"{at:%a %d %b} " if several else ""
+        period = f", {row.period}" if row.period else ""
+        data.macro.append(f"{day}{at:%H:%M} ET {row.title}{period}")
+
+
+def _alert_line(row: m.AlertLog) -> str:
+    """`name: message`, with the symbol in front unless one of them already has it."""
+    text = f"{row.alert_name}: {row.message}" if row.alert_name else row.message
+    if row.symbol and row.symbol not in text:
+        text = f"{row.symbol} · {text}"
+    text = " ".join(text.split())
+    return text if len(text) <= 160 else text[:159].rstrip() + "…"
+
+
 def alerts_since(session: Session, cursor: int | None, now: datetime) -> tuple[int, list[str], int]:
     """(count, up to `ALERT_LINES` newest lines, newest log id) of the owner's alert-log
     entries after `cursor` (a first digest looks back `FIRST_ALERT_WINDOW`)."""
@@ -160,7 +226,7 @@ def alerts_since(session: Session, cursor: int | None, now: datetime) -> tuple[i
     total = session.scalar(select(func.count()).select_from(q.subquery())) or 0
     rows = list(session.scalars(q.order_by(m.AlertLog.id.desc()).limit(ALERT_LINES)))
     newest = session.scalar(select(func.max(m.AlertLog.id))) or 0
-    lines = [f"{r.alert_name} · {r.symbol}: {r.message}".replace("\n", " ")[:160] for r in rows]
+    lines = [_alert_line(r) for r in rows]
     return total, lines, int(newest)
 
 
@@ -200,6 +266,7 @@ def gather(
         snaps = _snapshots(session, INDEX_SYMBOLS, session_day)
         data.indexes = _moves_of(snaps, INDEX_SYMBOLS, "chg1d_pct")
     snaps = _snapshots(session, [*watched, *held], session_day)
+    data.crypto_day = _crypto_day(snaps, session_day)
     if on.movers:
         moves = _moves_of(snaps, watched, "chg1d_pct")
         data.up = sorted((mv for mv in moves if mv.pct > 0), key=lambda mv: -mv.pct)
@@ -217,6 +284,8 @@ def gather(
         data.earnings, data.earnings_day = _earnings(
             session, list(dict.fromkeys([*watched, *held])), edition, day, zone, extra
         )
+    if on.macro and settings.macro_calendar:
+        _macro(session, data, extra)
     cursor = previous_cursor(session, edition, day)
     total, lines, newest = alerts_since(session, cursor, now)
     if on.alerts:
@@ -224,4 +293,5 @@ def gather(
     if on.holdings:
         moves = _moves_of(snaps, held, "chg1d_pct")
         data.holdings = sorted(moves, key=lambda mv: -abs(mv.pct))
+    data.info = symbol_info(session, [*watched, *held])
     return data, max(newest, cursor or 0)

@@ -54,7 +54,7 @@ services:
   alerts:
     image: ghcr.io/yavuzakbay/tickerglass-alerts:latest
     restart: unless-stopped
-    mem_limit: 1280m
+    mem_limit: 1536m
     depends_on:
       api:
         condition: service_healthy

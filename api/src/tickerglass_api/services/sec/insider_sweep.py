@@ -42,7 +42,7 @@ STOP_WAIT_S = 10.0
 #: A symbol is swept again when its filings were last checked longer ago than this.
 STALE_AFTER = timedelta(hours=20)
 #: SEC requests per second the sweep spends (SEC's limit is 10; the process limiter 8).
-SWEEP_RATE = 5.0
+SWEEP_RATE = 3.0
 #: This many upstream failures in a row end a pass (a single bad symbol does not).
 MAX_CONSECUTIVE_FAILURES = 3
 

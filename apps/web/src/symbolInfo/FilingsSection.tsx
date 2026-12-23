@@ -59,6 +59,8 @@ export function FilingsBody({
   const admin = useIsAdmin();
   const [chip, setChip] = useState<FilingChip>('all');
   const [all, setAll] = useState(false);
+  // Only a group the user picked replays the entrance of the table.
+  const [picked, setPicked] = useState(false);
   if (res.unsupported) return <Empty>{t('si.filingsUnsupported')}</Empty>;
   if (!symbol || res.loading) return <Skeleton lines={3} />;
   if (res.error)
@@ -82,7 +84,7 @@ export function FilingsBody({
   const rows = filterFilings(list, active);
   const shown = all ? rows : rows.slice(0, ROWS);
   return (
-    <div className="si-ins si-fil" data-testid="si-filings-body">
+    <div className="si-ins si-fil io-enter" data-testid="si-filings-body">
       {chips.length > 1 || data.stale ? (
         <div className="si-ins-tools">
           {chips.length > 1 ? (
@@ -102,6 +104,7 @@ export function FilingsBody({
                   onClick={() => {
                     setChip(c);
                     setAll(false);
+                    setPicked(true);
                   }}
                 >
                   {groupLabel(c)}
@@ -121,7 +124,8 @@ export function FilingsBody({
       ) : (
         <>
           <table
-            className="si-ins-table si-fil-table"
+            key={active}
+            className={`si-ins-table si-fil-table${picked ? ' io-enter' : ''}`}
             data-testid="si-filings-table"
             aria-label={t('si.filingsTable')}
           >
@@ -133,8 +137,8 @@ export function FilingsBody({
               </tr>
             </thead>
             <tbody>
-              {shown.map((f) => (
-                <FilingRow key={f.accession} row={f} />
+              {shown.map((f, i) => (
+                <FilingRow key={f.accession} row={f} extra={i >= ROWS} />
               ))}
             </tbody>
           </table>
@@ -149,7 +153,7 @@ export function FilingsBody({
   );
 }
 
-function FilingRow({ row }: { row: Filing }) {
+function FilingRow({ row, extra }: { row: Filing; extra: boolean }) {
   const t = useT();
   const doc = safeUrl(row.doc_url);
   const index = safeUrl(row.url);
@@ -157,7 +161,12 @@ function FilingRow({ row }: { row: Filing }) {
   const main = doc ?? index;
   const newTab = t('si.opensNewTab');
   return (
-    <tr data-testid="si-filings-row" data-form={row.form} data-group={row.group}>
+    <tr
+      className={extra ? 'io-enter' : undefined}
+      data-testid="si-filings-row"
+      data-form={row.form}
+      data-group={row.group}
+    >
       <td className="rs-num si-ins-date">{fmtEventDate(filedTime(row.filed))}</td>
       <td className="si-fil-form">
         {main ? (
@@ -174,7 +183,7 @@ function FilingRow({ row }: { row: Filing }) {
           row.form
         )}
       </td>
-      <td className="si-ins-who">
+      <td className="si-ins-who si-fil-what">
         <span className="si-ins-owner" title={what || undefined}>
           {what || '—'}
         </span>

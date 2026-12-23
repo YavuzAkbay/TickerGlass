@@ -74,6 +74,8 @@ USAGE_COST = 1
 FOREGROUND_MAX_WAIT_S = 2.0
 #: Seconds of waiting below which the snapshot state stays "ok" (not worth a notice).
 THROTTLED_AFTER_S = 5
+#: Longest `retry_after` of an upstream the rate-limit breaker honours.
+MAX_RETRY_AFTER_S = 24 * 3600.0
 # Yahoo's costs (`CostModel` defaults): symbols per v7 quote request, and upstream requests
 # per `fundamentals` call (summary info plus six statements).
 V7_CHUNK = CostModel().quote_batch
@@ -87,7 +89,9 @@ class UpstreamGuard:
       the number of upstream requests it makes; a cost above `burst` waits for a full
       bucket and leaves it in debt, which later calls pay back.
     - Rate-limit breaker: after the upstream refuses, nothing is sent for
-      max(retry_after, backoff) seconds, capped at `cooldown_max_s`. The backoff starts
+      max(retry_after, backoff) seconds. The backoff is capped at `cooldown_max_s`, the
+      upstream's own `retry_after` at `MAX_RETRY_AFTER_S` (calling a service again during a
+      ban prolongs it); `cooldown_max_s` 0 turns this breaker off. The backoff starts
       at `cooldown_initial_s`, doubles on every refusal and resets on a success. Each
       opening starts a new epoch; `acquire` returns the epoch a request was sent in, and
       outcomes of requests sent before the latest opening neither escalate nor reset
@@ -143,6 +147,8 @@ class UpstreamGuard:
         self._refilled_at = clock()
         self._backoff = self._cooldown_initial
         self._epoch = 0
+        #: Told how long the rate-limit breaker opened for (keeps it across restarts).
+        self.on_hold: Callable[[float], None] | None = None
         self._rate_limited_until: float | None = None
         self._unavailable_until: float | None = None
         self._refused: dict[str, int] = {
@@ -251,13 +257,24 @@ class UpstreamGuard:
             now = self._clock()
             if epoch is not None and epoch != self._epoch:
                 return _remaining(self._rate_limited_until, now)
-            duration = min(max(retry_after or 0, self._backoff), self._cooldown_max)
+            hint = min(retry_after or 0, MAX_RETRY_AFTER_S if self._cooldown_max > 0 else 0)
+            duration = max(hint, self._backoff)
             self._rate_limited_until = now + duration
             self._backoff = min(self._backoff * 2, self._cooldown_max)
             self._epoch += 1
         if duration > 0:
             log.warning("upstream rate limited; pausing upstream calls for %.0fs", duration)
+            if self.on_hold is not None:
+                self.on_hold(duration)
         return duration
+
+    def hold(self, seconds: float) -> None:
+        """Send nothing for `seconds`: a refusal from before a restart still counts."""
+        if seconds <= 0 or self._cooldown_max <= 0:
+            return
+        with self._lock:
+            until = self._clock() + min(seconds, MAX_RETRY_AFTER_S)
+            self._rate_limited_until = max(self._rate_limited_until or 0.0, until)
 
     def on_unavailable(self) -> float:
         """Open the unavailable breaker; returns how long it stays open, in seconds."""

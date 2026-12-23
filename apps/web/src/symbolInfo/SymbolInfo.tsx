@@ -1,5 +1,6 @@
 import type { LiveQuote } from '../quotes/types';
 import { useDebouncedValue } from './hooks';
+import { EarningsRecap } from './EarningsRecap';
 import { FilingsSection } from './FilingsSection';
 import { HoldersSection } from './HoldersSection';
 import { InsiderTrades } from './InsiderTrades';
@@ -33,6 +34,7 @@ export function SymbolInfo({ symbol, quote, showMarketCap = true, withAlerts = f
       <KeyStats symbol={shown} quote={quote} showMarketCap={showMarketCap} />
       <InsiderTrades symbol={shown} />
       <FilingsSection symbol={shown} />
+      <EarningsRecap symbol={shown} />
       <HoldersSection symbol={shown} />
       <UpcomingEvents symbol={shown} />
       <SymbolNews symbol={shown} />

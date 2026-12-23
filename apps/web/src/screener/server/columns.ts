@@ -10,6 +10,7 @@ import {
   formulaSyntaxOk,
   MAX_FORMULA_FIELDS,
 } from '../rules/formula';
+import { isScriptFieldId, MAX_SCRIPT_COLUMNS } from './scriptColumns';
 
 /** Snapshot-backed columns (id = server field id). */
 export const SNAPSHOT_COLUMNS = [
@@ -95,7 +96,10 @@ export const DEFAULT_SERVER_COLUMNS: ServerColumnId[] = [
 export type FormulaColumnId = `=${string}`;
 
 /** Any column of the server table. */
-export type ServerColumn = ServerColumnId | FormulaColumnId;
+export type ServerColumn = ServerColumnId | FormulaColumnId | ScriptColumnId;
+
+/** A script column: its field id. */
+export type ScriptColumnId = `script:${string}`;
 
 /** Most formula columns at once (the server's `fields` limit). */
 export const MAX_FORMULA_COLUMNS = MAX_FORMULA_FIELDS;
@@ -119,20 +123,23 @@ export const formulaOfColumn = (id: FormulaColumnId): string =>
 
 export const isServerColumn = (v: unknown): v is ServerColumn =>
   (typeof v === 'string' && (SERVER_ALL_COLUMNS as readonly string[]).includes(v)) ||
+  isScriptFieldId(v) ||
   isFormulaColumn(v);
 
 /**
- * Stored or loaded columns, cleaned: the fixed ones in canonical order, then the valid formula
- * columns in their own order (deduplicated, at most `MAX_FORMULA_COLUMNS`).
+ * Stored or loaded columns, cleaned: the fixed ones in canonical order, then the script columns
+ * and the valid formula columns, each in their own order (deduplicated and capped). Whether a
+ * script column still exists is only known once the field catalog is loaded.
  */
 export function normalizeServerColumns(v: readonly unknown[]): ServerColumn[] {
   const set = new Set(v);
   const fixed = SERVER_ALL_COLUMNS.filter((c) => set.has(c));
+  const scripts = [...set].filter(isScriptFieldId).slice(0, MAX_SCRIPT_COLUMNS);
   const formulas: FormulaColumnId[] = [];
   for (const c of v)
     if (isFormulaColumn(c) && !formulas.includes(c) && formulas.length < MAX_FORMULA_COLUMNS)
       formulas.push(c);
-  return [...fixed, ...formulas];
+  return [...fixed, ...scripts, ...formulas];
 }
 
 /**
@@ -156,7 +163,9 @@ export function columnSortField(id: string): string | null {
     case 'trend':
       return null;
     default:
-      return (SNAPSHOT_COLUMNS as readonly string[]).includes(id) ? id : null;
+      return (SNAPSHOT_COLUMNS as readonly string[]).includes(id) || isScriptFieldId(id)
+        ? id
+        : null;
   }
 }
 
@@ -171,7 +180,7 @@ export const LIVE_SORT_FIELDS: Record<string, 'last' | 'changePercent' | 'volume
 export function requestFields(columns: readonly string[], sortField: string): string[] {
   const out = new Set<string>(['last', 'chg1d', 'volume', sortField]);
   for (const c of columns) {
-    if (isFormulaColumn(c)) {
+    if (isFormulaColumn(c) || isScriptFieldId(c)) {
       out.add(c);
       continue;
     }

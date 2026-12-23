@@ -222,6 +222,7 @@ test('filings section: collapsed until opened, chips, labels, safe links, show a
 
 test('bell: create, pause, remove', async ({ page, server }) => {
   await market(page);
+  (server.alertChannels as { telegram: unknown }).telegram = { configured: true };
   await mockFilings(page, { AAPL });
   await seedWatchlist(page, server);
   await openWatchlists(page);

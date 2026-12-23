@@ -157,6 +157,8 @@ def test_fields_lists_every_field(client: TestClient) -> None:
         "crossable",
         "available",
         "enumValues",
+        "label",
+        "stale",
     }
     assert by["rsi14"]["crossable"] is True and by["last"]["crossable"] is True
     assert by["smaCross"]["enumValues"] == ["golden", "death"]

@@ -50,6 +50,12 @@ services:
       CRYPTO_EXCHANGE: ${CRYPTO_EXCHANGE:-kraken}
       CRYPTO_BASE_URL: ${CRYPTO_BASE_URL:-}
       CRYPTO_STREAM_URL: ${CRYPTO_STREAM_URL:-}
+      MACRO_CALENDAR: ${MACRO_CALENDAR:-true}
+      # SEC EDGAR contact (docs/sec.md); empty = no SEC requests unless set in the app.
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      # Read-only broker sync (docs/portfolio.md section 3).
+      BROKER_SECRET_KEY: ${BROKER_SECRET_KEY:-}
+      BROKER_SYNC_INTERVAL_HOURS: ${BROKER_SYNC_INTERVAL_HOURS:-12}
       # Alert notifications (docs/alerts.md section 4.1); all optional, empty = unset.
       ALERTS_WEBHOOK_URL: ${ALERTS_WEBHOOK_URL:-}
       ALERTS_WEBHOOK_SECRET: ${ALERTS_WEBHOOK_SECRET:-}
@@ -196,13 +202,15 @@ services:
       args:
         TICKERGLASS_VERSION: ${TICKERGLASS_VERSION:-}
     restart: unless-stopped
-    # Hard cap for the whole container: the service (~150 MB) plus its script process, which runs
-    # the script isolates and is killed by the service when it passes ALERTS_SCRIPT_PROCESS_MB
-    # (so a script that makes V8 abort or leaks outside the heap limits ends that process, not the
-    # service). Keep mem_limit above ALERTS_SCRIPT_PROCESS_MB + about 300 MB, and size
-    # ALERTS_SCRIPT_PROCESS_MB at about 100 MB + 25 MB per script in use (an isolate with a 5000-bar
-    # series is roughly 18 MB); past 85 % of it new scripts wait with "too many scripts in use".
-    mem_limit: 1280m
+    # Hard cap for the whole container: the service (~150 MB) plus its script processes, which run
+    # the script isolates and are killed by the service when they pass their cap (so a script that
+    # makes V8 abort or leaks outside the heap limits ends that process, not the service): the
+    # alerts' one (ALERTS_SCRIPT_PROCESS_MB) and, while screener script columns run, the
+    # screener's (ALERTS_SCREENER_PROCESS_MB). Keep mem_limit above the two together + about
+    # 300 MB, and size ALERTS_SCRIPT_PROCESS_MB at about 100 MB + 25 MB per script in use (an
+    # isolate with a 5000-bar series is roughly 18 MB); past 85 % of it new scripts wait with
+    # "too many scripts in use".
+    mem_limit: 1536m
     depends_on:
       api:
         condition: service_healthy
@@ -221,6 +229,8 @@ services:
       ALERTS_SCRIPT_CPU_PCT: ${ALERTS_SCRIPT_CPU_PCT:-20}
       ALERTS_SCRIPT_CPU_TOTAL_PCT: ${ALERTS_SCRIPT_CPU_TOTAL_PCT:-50}
       ALERTS_SCRIPT_PROCESS_MB: ${ALERTS_SCRIPT_PROCESS_MB:-768}
+      ALERTS_SCREENER: ${ALERTS_SCREENER:-true}
+      ALERTS_SCREENER_PROCESS_MB: ${ALERTS_SCREENER_PROCESS_MB:-256}
       ALERTS_LOG_LEVEL: ${ALERTS_LOG_LEVEL:-info}
 
   # Optional: `docker compose --profile postgres up` and set DATABASE_URL in .env.

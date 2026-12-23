@@ -744,3 +744,322 @@
   border: 1px solid var(--border);
   text-align: left;
 }
+
+/* Resume chip, history popover */
+.ai-resume {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  margin: 0 0 12px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ai-resume > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ai-resume {
+  transition: background var(--dur-1) var(--ease-out);
+}
+.ai-resume:hover {
+  background: var(--hover);
+}
+.ai-resume > svg {
+  flex: none;
+}
+.ai-resume-wrap {
+  flex: none;
+  align-self: flex-start;
+  max-width: 100%;
+}
+.ai-resume:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+/* On phones it is a sheet and keeps the sheet's full width. */
+.ai-history-pop:not(.io-sheet) {
+  width: 320px;
+  max-width: calc(100vw - 24px);
+}
+.ai-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 60vh;
+  padding: 8px;
+  overflow: auto;
+}
+.ai-history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ai-history-scope {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--input-bg);
+}
+.ai-history-scope button {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
+}
+.ai-history-scope button:hover {
+  color: var(--text);
+}
+.ai-history-scope button.on {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text);
+}
+.ai-history-scope button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.ai-history-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ai-history-empty {
+  padding: 6px 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ai-history-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-history-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  border-radius: 10px;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.ai-history-list li:hover {
+  background: var(--hover);
+}
+.ai-history-list li.on {
+  background: var(--accent-soft);
+}
+.ai-history-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.ai-history-open:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ai-history-open:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -1px;
+}
+.ai-history-title,
+.ai-history-meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ai-history-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+.ai-history-clear {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.ai-history-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ai-history-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ai-history-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+.ai-history-note {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* Brief card (journal coach, earnings recap, watchlist review) */
+.ai-brief {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 12px;
+}
+.ai-brief-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.ai-brief-model {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.ai-brief-note,
+.ai-brief-cloud,
+.ai-brief-stale,
+.ai-brief-error {
+  margin: 0;
+  line-height: 1.45;
+}
+.ai-brief-cloud {
+  color: var(--text);
+}
+.ai-brief-stale {
+  color: var(--muted);
+}
+.ai-brief-error {
+  color: var(--down, #e5484d);
+}
+.ai-brief-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ai-brief-q {
+  color: var(--muted);
+}
+.ai-brief-form {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.ai-brief-form .io-input {
+  flex: 1;
+  min-width: 0;
+}
+.ai-brief-turn {
+  width: 100%;
+}
+.ai-brief-muted {
+  color: var(--muted);
+}
+.ai-brief-btn {
+  font-size: 12px;
+}
+.ai-brief-wide {
+  align-self: stretch;
+}
+.ai-brief .rs-skel-block {
+  padding: 2px 0;
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .ai-panel textarea,
+  .ai-panel input,
+  .ai-panel select,
+  .ai-panel .ai-input,
+  .ai-panel .ai-model-wrap .ai-model,
+  .ai-panel .ai-ctx select {
+    font-size: 16px;
+  }
+  .ai-panel .ai-model-wrap .ai-model,
+  .ai-panel .ai-ctx select,
+  .ai-toggle,
+  .ai-scope .ai-link,
+  .ai-action .ai-undo,
+  .ai-open-screen {
+    min-height: 40px;
+    height: 40px;
+  }
+  .ai-send {
+    width: 40px;
+    height: 40px;
+  }
+  .ai-hero .ai-link {
+    position: relative;
+  }
+  .ai-hero .ai-link::before {
+    content: '';
+    position: absolute;
+    inset: -11px -2px;
+  }
+  .ai-context summary {
+    padding-block: 12px;
+  }
+  .ai-meta,
+  .ai-disclaimer {
+    font-size: 11px;
+  }
+}
+@media (pointer: coarse) {
+  .ai-resume,
+  .ai-history-scope button,
+  .ai-history-save,
+  .ai-history-clear {
+    min-height: 40px;
+  }
+  .ai-resume,
+  .ai-history-scope button {
+    height: 40px;
+  }
+  .ai-history-btn {
+    width: 40px;
+    height: 40px;
+  }
+}

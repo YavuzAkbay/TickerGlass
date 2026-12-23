@@ -1,0 +1,285 @@
+/* ======== Settings > Channels, and the channel picker of alerts, screens and the digest ======== */
+
+/* ---- picker: one pill per connected channel ---- */
+.chn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chn-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--input-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.chn-chip > svg {
+  flex: none;
+}
+/* The whole pill is the checkbox; the native one only carries state and focus. */
+.chn-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.chn-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.chn-chip:has(input:checked),
+.chn-chip[aria-checked='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.chn-chip:has(input:focus-visible),
+.chn-chip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.chn-chip-missing,
+.chn-chip-missing:has(input:checked) {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: none;
+  color: var(--muted);
+}
+.chn-chip-add {
+  border-color: transparent;
+  background: none;
+}
+.chn-chip-add:hover {
+  border-color: transparent;
+  background: var(--hover);
+}
+.chn-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+}
+.chn-none > span {
+  flex: 1 1 200px;
+}
+
+.chn-webhook {
+  padding-top: 10px;
+}
+.chn-webhook .chn-webhook-url {
+  flex: 1;
+  min-width: 0;
+}
+
+.chn-names {
+  flex: 1;
+  color: var(--muted);
+}
+
+/* ---- the settings tab ---- */
+.chn-intro {
+  margin: 8px 0 16px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.chn-dialog {
+  max-height: min(600px, calc(100vh - 160px));
+  overflow-y: auto;
+  padding: 4px 20px 20px;
+}
+.chn-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+}
+.chn-row .srv-lead-text {
+  flex: 1 1 0;
+}
+.chn-row .srv-lead-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.chn-row .io-btn {
+  height: 30px;
+  padding: 0 13px;
+  font-size: 12.5px;
+}
+.chn-detail {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.srv-tile.chn-tile-off {
+  background: var(--hover);
+  color: var(--muted);
+}
+.chn-panel {
+  position: relative;
+  padding: 4px 14px 14px 60px;
+}
+.chn-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.srv-card .chn-form p {
+  margin: 0;
+}
+.chn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chn-field > label {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.chn-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.chn-input .io-input {
+  flex: 1;
+  min-width: 0;
+}
+.chn-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  color: var(--accent-text);
+  font-size: 12px;
+  text-decoration: none;
+}
+.chn-link:hover {
+  text-decoration: underline;
+}
+.chn-more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chn-more:hover {
+  color: var(--text);
+}
+.chn-more:focus-visible,
+.chn-remove:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.chn-more svg {
+  transition: rotate var(--dur-2) var(--ease-out);
+}
+.chn-more[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.chn-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.chn-error {
+  color: color-mix(in srgb, var(--down) 80%, var(--text));
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.chn-actions {
+  padding-top: 4px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* On the buttons' line, at its other end. */
+.chn-remove {
+  position: absolute;
+  bottom: 14px;
+  left: 60px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--down);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chn-remove:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.chn-finder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chn-finder-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chn-finder-line .srv-hint {
+  flex: 1;
+}
+.chn-finder-line .io-btn {
+  flex: none;
+}
+
+@media (pointer: coarse) {
+  .chn-chip,
+  .chn-row .io-btn,
+  .chn-remove {
+    height: 40px;
+  }
+  .chn-more {
+    min-height: 40px;
+  }
+}
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .chn-panel {
+    padding-left: 14px;
+  }
+  .chn-remove {
+    left: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chn-chip,
+  .chn-more svg {
+    transition: none;
+  }
+}

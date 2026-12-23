@@ -59,3 +59,8 @@ export async function pickTool(page: Page, category: string, name: string) {
     .filter({ has: page.locator('.lt-fly-name').getByText(name, { exact: true }) })
     .click();
 }
+
+/** Open the indicator picker from the top bar. */
+export async function openIndicatorPicker(page: Page) {
+  await page.getByRole('button', { name: 'Indicators', exact: true }).click();
+}

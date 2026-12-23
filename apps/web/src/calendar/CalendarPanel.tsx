@@ -1,6 +1,5 @@
 import { CalendarDays } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { errorMessage } from '../api/client';
+import { useMemo } from 'react';
 import { commands } from '../commands/registry';
 import { Skeleton } from '../ui/Skeleton';
 import { useT, type MessageKey } from '../i18n';
@@ -12,14 +11,16 @@ import {
   CALENDAR_KINDS,
   CALENDAR_RANGES,
   CALENDAR_SCOPES,
-  cachedCalendar,
-  fetchCalendar,
+  calendarCache,
+  calendarQuery,
   type CalendarKind,
-  type CalendarResponse,
   type CalendarScope,
 } from './api';
+import { useDayLabel } from './dayLabel';
 import { groupByDay, type DayGroup } from './days';
-import { useCalendarPrefs } from './prefs';
+import { MacroCalendar } from './MacroCalendar';
+import { CALENDAR_VIEWS, useCalendarPrefs, type CalendarView } from './prefs';
+import { useCachedRequest } from './requestCache';
 import './calendar.css';
 
 const SCOPE_KEYS: Record<CalendarScope, MessageKey> = {
@@ -35,60 +36,12 @@ const KIND_KEYS: Record<CalendarKind, MessageKey> = {
   dividend: 'calendar.kind.dividend',
 };
 
+const VIEW_KEYS: Record<CalendarView, MessageKey> = {
+  companies: 'calendar.view.companies',
+  economic: 'calendar.view.economic',
+};
+
 const LIMIT = 500;
-
-interface State {
-  key: string;
-  data?: CalendarResponse;
-  error?: string;
-}
-
-/** Earnings and ex-dividend dates of the chosen scope; refetches when the filters change. */
-function useCalendar(scope: CalendarScope, kinds: CalendarKind[], days: number) {
-  const [nonce, setNonce] = useState(0);
-  const [res, setRes] = useState<State | null>(null);
-  const kindsKey = kinds.join(',');
-  const key = `${scope}|${kindsKey}|${days}|${nonce}`;
-
-  useEffect(() => {
-    const ctl = new AbortController();
-    const params = { scope, kinds: kindsKey.split(',') as CalendarKind[], days, limit: LIMIT };
-    fetchCalendar(params, ctl.signal).then(
-      (data) => !ctl.signal.aborted && setRes({ key, data }),
-      (e: unknown) => !ctl.signal.aborted && setRes({ key, error: errorMessage(e) }),
-    );
-    return () => ctl.abort();
-  }, [scope, kindsKey, days, key]);
-
-  const current = res && res.key === key ? res : null;
-  // Within the cache window the previous answer for these filters shows at once.
-  const warm =
-    nonce === 0
-      ? cachedCalendar({ scope, kinds: kindsKey.split(',') as CalendarKind[], days, limit: LIMIT })
-      : undefined;
-  const data = current?.data ?? warm;
-  return {
-    data,
-    error: current?.error ?? null,
-    loading: !data && !current,
-    retry: () => setNonce((n) => n + 1),
-  };
-}
-
-/** "Today", "Tomorrow", else "Wed, Dec 3" (UTC date). */
-function useDayLabel() {
-  const t = useT();
-  return (g: DayGroup): string => {
-    if (g.offset === 0) return t('calendar.today');
-    if (g.offset === 1) return t('calendar.tomorrow');
-    return new Date(g.t * 1000).toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    });
-  };
-}
 
 /** The day groups as lists of rows; a click opens the symbol on the chart. */
 export function CalendarList({ groups, chartSymbol }: { groups: DayGroup[]; chartSymbol: string }) {
@@ -138,12 +91,43 @@ export function CalendarList({ groups, chartSymbol }: { groups: DayGroup[]; char
 
 export function CalendarPanel() {
   const t = useT();
+  const view = useCalendarPrefs((s) => s.view);
+  return (
+    <div className="cal-panel" data-testid="cal-panel">
+      <div className="wl-seg cal-view" role="group" aria-label={t('calendar.view')}>
+        {CALENDAR_VIEWS.map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={view === v}
+            data-testid={`cal-view-${v}`}
+            onClick={() => useCalendarPrefs.getState().setView(v)}
+          >
+            {t(VIEW_KEYS[v])}
+          </button>
+        ))}
+      </div>
+      <div key={view} className="cal-view-body io-enter">
+        {view === 'economic' ? <MacroCalendar /> : <CompanyCalendar />}
+      </div>
+    </div>
+  );
+}
+
+/** Earnings and ex-dividend dates of the chosen scope. */
+function CompanyCalendar() {
+  const t = useT();
   const scope = useCalendarPrefs((s) => s.scope);
   const kinds = useCalendarPrefs((s) => s.kinds);
   const days = useCalendarPrefs((s) => s.days);
   const chartSymbol = useChartView((s) => s.symbol);
   const now = useNow(60_000);
-  const { data, error, loading, retry } = useCalendar(scope, kinds, days);
+  const { data, error, loading, retry } = useCachedRequest(
+    calendarCache,
+    calendarQuery({ scope, kinds, days, limit: LIMIT }),
+    // Company dates are UTC dates: a new one refetches an open panel.
+    new Date(now).toISOString().slice(0, 10),
+  );
   const groups = useMemo(
     () => (data ? groupByDay(data.items, Math.floor(now / 1000)) : []),
     [data, now],
@@ -175,7 +159,7 @@ export function CalendarPanel() {
   }
 
   return (
-    <div className="cal-panel" data-testid="cal-panel">
+    <>
       <div className="cal-tools">
         <select
           className="io-input cal-select"
@@ -220,8 +204,10 @@ export function CalendarPanel() {
           </button>
         ))}
       </div>
-      <div className="cal-body">{body}</div>
+      <div key={loading ? 'wait' : 'ready'} className={`cal-body${loading ? '' : ' io-enter'}`}>
+        {body}
+      </div>
       <p className="cal-note">{t('calendar.note')}</p>
-    </div>
+    </>
   );
 }

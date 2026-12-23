@@ -43,7 +43,7 @@ from ..ai.config import (
 )
 from ..ai.multi import MultiBackend
 from ..ai.openai_compat import CloudModel
-from ..ai.prompt import assemble
+from ..ai.prompt import PURPOSE_PROMPTS, assemble
 from ..ai.tiers import TIER_TOOLS, Tier, tool_names, with_tiers
 from ..deps import AdminDep, SettingsDep, UserDep
 from ..ratelimit import SlidingWindowLimiter
@@ -83,6 +83,9 @@ class ChatRequest(BaseModel):
     tools: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_TOOLS)
     #: The user's context window for this request (tokens); None = the server's.
     numCtx: int | None = Field(default=None, ge=NUM_CTX_MIN, le=NUM_CTX_MAX)
+    #: "chart": the chart analyst; the others are fixed-prompt briefs built by the app
+    #: (journal coach, earnings recap, watchlist review) and use no tools.
+    purpose: Literal["chart", "coach", "earnings", "watchlist"] = "chart"
 
 
 _cloud_limiter = SlidingWindowLimiter()
@@ -221,6 +224,8 @@ async def chat(
         raise HTTPException(404, "AI is not configured")
     if body.messages[-1].role not in ("user", "tool"):
         raise HTTPException(422, "the last message must be from the user or a tool")
+    if body.purpose != "chart" and body.tools:
+        raise HTTPException(422, "this request type does not use tools")
     if body.tools and len(json.dumps(body.tools)) > MAX_TOOLS_JSON:
         raise HTTPException(413, "tool definitions too large")
     if sum(len(m.content) for m in body.messages) > settings.ai_max_chars:
@@ -251,7 +256,10 @@ async def chat(
     answer = _Answer(active, who.id)
     try:
         messages = assemble(
-            [_ollama_message(m) for m in body.messages], tools=bool(body.tools), tier=tier
+            [_ollama_message(m) for m in body.messages],
+            tools=bool(body.tools),
+            tier=tier,
+            system=PURPOSE_PROMPTS.get(body.purpose),
         )
 
         def open_stream() -> ChatStream:

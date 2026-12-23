@@ -2,12 +2,16 @@
 
 import gzip
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from pathlib import Path
 
 import pytest
+from sqlalchemy import Engine, create_engine
 
 from tickerglass_api.metrics import upstream
+from tickerglass_api.models import AppMeta
 from tickerglass_api.providers.base import ProviderError, UpstreamUnavailable
+from tickerglass_api.services.holds import MAX_HOLD_S, UpstreamHold
 from tickerglass_api.services.sec import client as sec_client
 from tickerglass_api.services.sec.client import SecClient, _Limiter
 
@@ -41,6 +45,14 @@ class Clock:
     def sleep(self, seconds: float) -> None:
         self.slept.append(seconds)
         self.now += seconds
+
+
+@pytest.fixture
+def engine(tmp_path: Path) -> Iterator[Engine]:
+    eng = create_engine(f"sqlite:///{tmp_path}/t.db")
+    AppMeta.__table__.create(eng)  # type: ignore[attr-defined]
+    yield eng
+    eng.dispose()
 
 
 def make(send: FakeSend, clock: Clock | None = None, agent: str | None = UA) -> SecClient:
@@ -121,37 +133,37 @@ def test_requests_are_spaced_to_eight_per_second() -> None:
 @pytest.mark.parametrize("status", [429, 403])
 def test_rate_limit_backs_off_and_respects_retry_after(status: int) -> None:
     clock = Clock()
-    send = FakeSend((status, {"Retry-After": "120"}, b""), (200, {}, b"ok"))
+    send = FakeSend((status, {"Retry-After": "1200"}, b""), (200, {}, b"ok"))
     c = make(send, clock)
-    with pytest.raises(UpstreamUnavailable, match="backing off 120s"):
+    with pytest.raises(UpstreamUnavailable, match="backing off 1200s"):
         c.get_bytes(URL)
-    clock.now += 60
+    clock.now += 600
     with pytest.raises(UpstreamUnavailable):  # still backed off: no request goes out
         c.get_bytes(URL)
     assert len(send.calls) == 1
-    clock.now += 61
+    clock.now += 601
     assert c.get_bytes(URL) == b"ok"
 
 
-def test_retry_after_is_clamped_to_fifteen_minutes(caplog: pytest.LogCaptureFixture) -> None:
+def test_retry_after_is_clamped_to_a_day(caplog: pytest.LogCaptureFixture) -> None:
     clock = Clock()
-    send = FakeSend((429, {"Retry-After": "86400"}, b""), (200, {}, b"ok"))
+    send = FakeSend((429, {"Retry-After": "999999"}, b""), (200, {}, b"ok"))
     c = make(send, clock)
-    with caplog.at_level("WARNING"), pytest.raises(UpstreamUnavailable, match="900s"):
+    with caplog.at_level("WARNING"), pytest.raises(UpstreamUnavailable, match="86400s"):
         c.get_bytes(URL)
     assert "HTTP 429" in caplog.text and "data.sec.gov" in caplog.text
     assert "CIK0000320193" not in caplog.text and UA not in caplog.text
-    clock.now += 901
+    clock.now += 86401
     assert c.get_bytes(URL) == b"ok"
 
 
-def test_rate_limit_without_retry_after_waits_a_minute() -> None:
+def test_rate_limit_without_retry_after_waits_ten_minutes() -> None:
     clock = Clock()
     send = FakeSend((429, {}, b""), (200, {}, b"ok"))
     c = make(send, clock)
-    with pytest.raises(UpstreamUnavailable, match="60s"):
+    with pytest.raises(UpstreamUnavailable, match="600s"):
         c.get_bytes(URL)
-    clock.now += 59
+    clock.now += 599
     with pytest.raises(UpstreamUnavailable):
         c.get_bytes(URL)
     clock.now += 2
@@ -180,3 +192,63 @@ def test_failures_map_to_the_provider_errors_and_are_counted() -> None:
 def test_non_json_body_is_a_provider_error() -> None:
     with pytest.raises(ProviderError, match="not JSON"):
         make(FakeSend((200, {}, b"<html>"))).get_json(URL)
+
+
+def test_the_pause_doubles_while_refused_and_resets_after_a_success() -> None:
+    clock = Clock()
+    send = FakeSend(*[(403, {}, b"")] * 6, (200, {}, b"ok"), (429, {}, b""))
+    c = make(send, clock)
+    for wait in (600, 1200, 2400, 4800, 7200, 7200):
+        with pytest.raises(UpstreamUnavailable, match=f"backing off {wait}s"):
+            c.get_bytes(URL)
+        clock.now += wait + 1
+    c.get_bytes(URL)
+    with pytest.raises(UpstreamUnavailable, match="backing off 600s"):
+        c.get_bytes(URL)
+
+
+def test_a_request_waiting_its_turn_is_dropped_when_sec_refuses_another() -> None:
+    clock = Clock()
+
+    def sleep(seconds: float) -> None:
+        clock.sleep(seconds)
+        limiter.refused(0)  # another thread's answer arrives meanwhile
+
+    limiter = _Limiter(8, clock, sleep)
+    send = FakeSend((200, {}, b"a"))
+    c = SecClient(lambda: UA, send=send, limiter=limiter)
+    c.get_bytes(URL)
+    with pytest.raises(UpstreamUnavailable):
+        c.get_bytes(URL)
+    assert len(send.calls) == 1
+
+
+def test_the_pause_survives_a_restart(engine: Engine) -> None:
+    wall = Clock()
+
+    def client(send: FakeSend) -> SecClient:  # a new process: a fresh limiter
+        limiter = _Limiter(8, Clock(), lambda _s: None)
+        return SecClient(
+            lambda: UA, send=send, limiter=limiter, hold=UpstreamHold(engine, "sec", wall)
+        )
+
+    with pytest.raises(UpstreamUnavailable):
+        client(FakeSend((429, {}, b""))).get_bytes(URL)
+    again = FakeSend((200, {}, b"ok"))
+    with pytest.raises(UpstreamUnavailable):
+        client(again).get_bytes(URL)
+    assert again.calls == []
+    wall.now += 601
+    assert client(again).get_bytes(URL) == b"ok"
+
+
+def test_a_stored_hold_keeps_the_longer_time_and_is_bounded(engine: Engine) -> None:
+    wall = Clock()
+    hold = UpstreamHold(engine, "x", wall)
+    assert hold.left() == 0
+    hold.extend(500)
+    hold.extend(100)
+    assert hold.left() == 500
+    hold.extend(10**9)
+    assert hold.left() == MAX_HOLD_S
+    assert UpstreamHold(engine, "y", wall).left() == 0

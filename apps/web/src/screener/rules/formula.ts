@@ -429,7 +429,11 @@ export function suggest(
   const inPrev = /(^|[^A-Za-z0-9_])prev\s*\($/.test(before);
   const q = word.toLowerCase();
   const usable = fields.filter(
-    (f) => f.available && FORMULA_TYPES.includes(f.type) && (!inPrev || f.crossable),
+    (f) =>
+      f.available &&
+      !f.id.startsWith('script:') && // not part of the formula grammar
+      FORMULA_TYPES.includes(f.type) &&
+      (!inPrev || f.crossable),
   );
   const items: FormulaSuggestion[] = [
     ...(inPrev

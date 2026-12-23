@@ -54,10 +54,12 @@ interface Props {
   initial: TxFormState;
   /** Open positions, for the "Max" chip and the currency of a held symbol. */
   ledger?: Ledger;
+  /** Called with the first row this dialog adds. */
+  onCreated?: (tx: Transaction) => void;
   onClose: () => void;
 }
 
-export function TxFormDialog({ portfolio, editing, initial, ledger, onClose }: Props) {
+export function TxFormDialog({ portfolio, editing, initial, ledger, onCreated, onClose }: Props) {
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<TxFormErrors>({});
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +72,7 @@ export function TxFormDialog({ portfolio, editing, initial, ledger, onClose }: P
   const [moreAnchor, setMoreAnchor] = useState<HTMLButtonElement | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const qtyRef = useRef<HTMLInputElement>(null);
+  const created = useRef(false);
   const uid = useId();
   const [noteOpen, setNoteOpen] = useState(false);
   const rules = KIND_RULES[form.kind];
@@ -160,7 +163,13 @@ export function TxFormDialog({ portfolio, editing, initial, ledger, onClose }: P
     setError(null);
     try {
       if (editing) await saveTransaction(editing, res.tx);
-      else await addTransaction(portfolio.id, res.tx);
+      else {
+        const row = await addTransaction(portfolio.id, res.tx);
+        if (!created.current) {
+          created.current = true;
+          onCreated?.(row);
+        }
+      }
       if (again && !editing) {
         setForm(nextForm(form));
         setNoteOpen(false);

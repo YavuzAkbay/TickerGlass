@@ -107,7 +107,7 @@ function BenchmarkPicker({
       {open ? (
         <input
           ref={input}
-          className="io-input rrg-bench-input ov-num"
+          className="io-input rrg-bench-input io-enter ov-num"
           aria-label={t('rrg.benchmark.input')}
           aria-invalid={invalid}
           placeholder={t('rrg.benchmark.placeholder')}
@@ -217,7 +217,12 @@ export function RotationSection() {
   ];
 
   let body;
-  if (data.loading || !seen) body = <Skeleton />;
+  if (data.loading || !seen)
+    body = (
+      <div className="ov-wait ov-wait-rrg">
+        <Skeleton />
+      </div>
+    );
   else if (benchFailed)
     body = (
       <ErrorBox
@@ -237,7 +242,7 @@ export function RotationSection() {
     );
   else
     body = (
-      <>
+      <div className="io-enter">
         <div className="rrg-body">
           <div className="rrg-plot">
             {series.length > 0 ? (
@@ -333,7 +338,7 @@ export function RotationSection() {
         ) : null}
         {capped ? <p className="ov-foot">{t('rrg.capped', { n: members.length })}</p> : null}
         <p className="ov-foot">{t('rrg.foot', { n: WINDOW[frame] })}</p>
-      </>
+      </div>
     );
 
   return (

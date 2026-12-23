@@ -12,6 +12,7 @@ import { registerAiCommands } from './ai/commands';
 import { registerNotesCommands } from './notes/commands';
 import { registerScreenerCommands } from './screener/commands';
 import { registerOverviewCommands } from './overview/commands';
+import { registerSizingCommands } from './sizing/commands';
 import { startPersistence } from './persist/bootstrap';
 import { loadProvider, refreshUsage, resetProviderStore, useProviderStore } from './api/provider';
 import { getQuoteStream } from './quotes/stream';
@@ -30,9 +31,11 @@ import { ChartIsland, TopBar } from './topbar/TopBar';
 import { ContextMenuHost } from './ui/ContextMenu';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { retryableLazy } from './ui/lazyRetry';
+import { startUpdateReminder } from './desktop/updateReminder';
 import { installShareLinkHandler } from './share/linkHandler';
 import { ShareHost } from './share/ShareHost';
 import { PromptHost } from './ui/Prompt';
+import { useBackLayer, useBackStackSync } from './ui/useBackLayer';
 import { ToastHost, actionToast } from './ui/Toast';
 import { MOBILE_QUERY, useIsMobile } from './ui/useMediaQuery';
 import './ui/ui.css';
@@ -78,6 +81,8 @@ function Shell() {
   const inspectorDocked = useUiStore((s) => s.inspector?.view === 'symbol');
   const screen = useUiStore((s) => s.screen);
   const screenOpen = screen !== 'charts';
+  useBackStackSync();
+  useBackLayer(screenOpen, () => useUiStore.getState().closeScreen());
   const appRef = useRef<HTMLDivElement>(null);
   // Pane legends that fall under the floating drawing dock move right of it.
   useRailClearance(appRef);
@@ -129,6 +134,7 @@ function Shell() {
     const unregisterWatchlist = registerWatchlistCommands();
     const unregisterScreener = registerScreenerCommands();
     const unregisterOverview = registerOverviewCommands();
+    const unregisterSizing = registerSizingCommands();
     const unregisterNotes = registerNotesCommands();
     const unregisterReplay = registerReplayCommands();
     const unregisterAi = registerAiCommands();
@@ -147,6 +153,7 @@ function Shell() {
       unregisterWatchlist();
       unregisterScreener();
       unregisterOverview();
+      unregisterSizing();
       unregisterNotes();
       unregisterReplay();
       unregisterAi();
@@ -181,6 +188,8 @@ function Shell() {
   );
   // First visit: which data source this instance runs on, and whether it answers.
   useEffect(() => startFirstRun(), []);
+  // Desktop app: offer new versions in a window (off in Settings → Desktop).
+  useEffect(() => startUpdateReminder(), []);
   // A share link (#tg-import=...) opens the import preview; nothing is imported unasked.
   useEffect(() => installShareLinkHandler(), []);
 

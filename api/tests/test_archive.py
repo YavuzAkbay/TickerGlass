@@ -2,6 +2,7 @@
 rescaling, the row budget, startup seeding and the admin routes."""
 
 import gzip
+import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -642,6 +643,7 @@ def test_enabling_the_archive_seeds_it_at_startup(start: Callable[..., TestClien
         "maxRows": 20_000_000,
         "full": False,
         "series": [],
+        "copying": False,
     }
     client = start(archive_enabled=True)
     on = archive_of(client)
@@ -650,6 +652,58 @@ def test_enabling_the_archive_seeds_it_at_startup(start: Callable[..., TestClien
     assert (series["source"], series["symbol"], series["interval"]) == ("fakeone", "AAPL", "1d")
     # Disabled again: the rows stay and can still be seen.
     assert archive_of(start())["rows"] == on["rows"]
+
+
+def put_archive(client: TestClient, **body: Any) -> dict[str, Any]:
+    res = client.put("/api/server/archive", json=body)
+    assert res.status_code == 200, res.text
+    view: dict[str, Any] = res.json()
+    return view
+
+
+def copied(client: TestClient) -> dict[str, Any]:
+    """The archive once the copy of the cached bars has ended."""
+    for _ in range(200):
+        view = archive_of(client)
+        if not view["copying"]:
+            return view
+        time.sleep(0.02)
+    raise AssertionError("still copying")
+
+
+def test_switching_on_in_the_app_needs_no_restart(start: Callable[..., TestClient]) -> None:
+    client = start()
+    fetch(client)
+    assert put_archive(client, enabled=True)["enabled"]
+    seeded = copied(client)
+    assert [r["symbol"] for r in seeded["series"]] == ["AAPL"]
+    fetch(client, "MSFT")  # new fetches are archived too
+    assert [r["symbol"] for r in archive_of(client)["series"]] == ["AAPL", "MSFT"]
+    # Off: nothing new is stored, the rows stay.
+    rows = archive_of(client)["rows"]
+    assert not put_archive(client, enabled=False)["enabled"]
+    fetch(client, "TSLA")
+    assert archive_of(client)["rows"] == rows
+
+
+def test_the_app_setting_outlives_restarts_and_wins_over_the_environment(
+    start: Callable[..., TestClient],
+) -> None:
+    put_archive(start(), enabled=True, maxRows=5_000_000)
+    view = archive_of(start(archive_enabled=False))
+    assert (view["enabled"], view["maxRows"]) == (True, 5_000_000)
+    put_archive(start(), enabled=False)
+    view = archive_of(start(archive_enabled=True))
+    assert (view["enabled"], view["maxRows"]) == (False, 5_000_000)
+
+
+def test_the_limit_applies_at_once(start: Callable[..., TestClient]) -> None:
+    client = start(archive_enabled=True)
+    assert put_archive(client, maxRows=10)["maxRows"] == 10
+    fetch(client)
+    view = archive_of(client)
+    assert (view["rows"], view["full"]) == (10, True)
+    assert client.put("/api/server/archive", json={"maxRows": 0}).status_code == 422
 
 
 def test_each_provider_files_under_its_own_source(start: Callable[..., TestClient]) -> None:
@@ -705,6 +759,7 @@ def test_routes_need_a_signed_in_admin(start: Callable[..., TestClient]) -> None
     client = start(auth_password="sesame")
     assert client.get("/api/server/archive").status_code == 401
     assert client.delete("/api/server/archive").status_code == 401
+    assert client.put("/api/server/archive", json={"enabled": True}).status_code == 401
     assert client.post("/api/auth/login", json={"password": "sesame"}).status_code == 204
     assert client.get("/api/server/archive").status_code == 200
     assert client.delete("/api/server/archive").json() == {"deleted": 0}

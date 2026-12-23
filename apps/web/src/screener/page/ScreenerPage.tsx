@@ -9,6 +9,7 @@ import { useQuoteStore } from '../../quotes/store';
 import { downloadBlob } from '../../persist/layouts';
 import { useUiStore } from '../../store/ui';
 import { useContextMenuOpen } from '../../ui/ContextMenu';
+import { useIsMobile } from '../../ui/useMediaQuery';
 import type { MenuItem } from '../../ui/Menu';
 import { useStableOrder } from '../../ui/useStableOrder';
 import { toast } from '../../ui/Toast';
@@ -114,6 +115,7 @@ function ClientScreener({
     groupBy,
   } = prefs;
   const heat = view === 'heatmap';
+  const phone = useIsMobile();
   const searchRef = useRef<HTMLInputElement>(null);
   const [focus, setFocus] = useState<string | null>(null);
 
@@ -433,7 +435,7 @@ function ClientScreener({
                 onGroupBy={(by) => useScreenerPrefs.getState().setGroupBy(by)}
               />
             )}
-            {detailOpen ? (
+            {detailOpen || phone ? (
               <ScreenerDetail
                 symbol={focus}
                 universe={universe}

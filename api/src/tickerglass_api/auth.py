@@ -631,6 +631,8 @@ def _alerts_service_route(path: str, method: str) -> bool:
     """The service's write routes (its reads may use the token on any GET)."""
     if path in ("/api/alerts/states", "/api/alerts/service/heartbeat"):
         return True
+    if path == "/api/screener/scripts/results":
+        return method == "POST"
     rest = path[len("/api/alerts/") :] if path.startswith("/api/alerts/") else ""
     return method in ("POST", "PUT") and (rest.endswith("/fire") or rest.endswith("/status"))
 
@@ -643,8 +645,8 @@ class AuthMiddleware:
     configured: open mode) every request is the owner user, unless it carries the alerts token.
 
     `/api/mcp` is the exception (docs/design/mcp-server.md): it never takes a cookie, a proxy
-    header or the alerts token, only an MCP bearer token (`McpGate`); with `mcp` None (MCP off)
-    it is a 404. A bearer token is not looked at anywhere else."""
+    header or the alerts token, only an MCP bearer token (`McpGate`); while `mcp_on()` is
+    false it is a 404. A bearer token is not looked at anywhere else."""
 
     def __init__(
         self,
@@ -652,11 +654,13 @@ class AuthMiddleware:
         authenticator: Authenticator | None,
         internal_token: str | None,
         mcp: McpGate | None = None,
+        mcp_on: Callable[[], bool] = lambda: False,
     ) -> None:
         self.app = app
         self.authenticator = authenticator
         self.internal_token = internal_token
         self.mcp = mcp
+        self.mcp_on = mcp_on
 
     def _token_ok(self, scope: Scope, path: str, method: str) -> bool:
         """`X-Alerts-Token` covers the alerts service: reads anywhere (it lists
@@ -699,7 +703,7 @@ class AuthMiddleware:
 
     async def _mcp_request(self, scope: Scope, receive: Receive, send: Send) -> None:
         gate = self.mcp
-        if gate is None:
+        if gate is None or not self.mcp_on():
             await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
             return
         result = await run_in_threadpool(gate.authorize, scope)

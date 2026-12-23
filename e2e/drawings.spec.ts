@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, pickTool, test } from './fixtures';
+import { expect, openIndicatorPicker, pickTool, test } from './fixtures';
 
 declare global {
   interface Window {
@@ -91,7 +91,7 @@ test('object tree lists drawings and indicators without crashing', async ({ page
   await waitForChart(page);
 
   // An indicator in its own pane (RSI if registered, otherwise SMA on main).
-  await page.getByRole('button', { name: 'Indicators', exact: false }).first().click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await search.fill('Relative Strength Index');
   if ((await page.locator('.ind-row').count()) === 0) await search.fill('Simple Moving Average');

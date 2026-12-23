@@ -5,6 +5,7 @@ import sys
 
 import uvicorn
 
+from . import restart
 from .logredact import install_log_redaction
 from .settings import get_settings
 
@@ -51,7 +52,8 @@ def main() -> None:
         port=settings.api_port,
         proxy_headers=False,
     )
-    if not (settings.desktop_mode or sockets):
+    announce = bool(settings.desktop_mode or sockets)
+    if not announce and config.workers > 1:  # WEB_CONCURRENCY
         uvicorn.run(
             "tickerglass_api.app:app",
             host=settings.api_host,
@@ -60,11 +62,13 @@ def main() -> None:
         )
         return
     # What `uvicorn.run` does, with the pre-bound socket: a failed startup exits non-zero.
-    server = ReadyServer(config)
+    server = ReadyServer(config) if announce else uvicorn.Server(config)
+    restart.serving(server)
     with contextlib.suppress(KeyboardInterrupt):
         server.run(sockets=sockets)
     if not server.started:
         sys.exit(3)
+    restart.follow_up()
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import type {
   AlertLogEntry,
   AlertRuntimeState,
 } from '@tickerglass/alerts';
+import type { ScreenerBars, ScreenerResults } from './screener/protocol';
 import type { StoredScript } from './scripts/catalog';
 
 /** HTTP failure. `status` 0 = network error. 409 carries `current`. */
@@ -169,6 +170,17 @@ export class ApiClient {
   /** Every user script with its source and last saved manifest (null when it did not compile). */
   listUserScripts(): Promise<StoredScript[]> {
     return this.request('GET', '/api/user-scripts');
+  }
+  /** The oldest due screener script column, or null. Checked by the worker before use. */
+  screenerWork(): Promise<unknown> {
+    return this.request('GET', '/api/screener/scripts/work');
+  }
+  screenerBars(symbols: readonly string[], asOf: string): Promise<ScreenerBars> {
+    const q = new URLSearchParams({ symbols: symbols.join(','), asOf });
+    return this.request('GET', `/api/screener/scripts/bars?${q.toString()}`);
+  }
+  async screenerResults(body: ScreenerResults): Promise<void> {
+    await this.request('POST', '/api/screener/scripts/results', body);
   }
   /** Drawings of a symbol (plus synced ones); all drawings when `symbol` is null or too long. */
   async getDrawings(symbol: string | null): Promise<StoredDrawing[]> {

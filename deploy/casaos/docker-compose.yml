@@ -9,7 +9,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1536M
+          memory: 1792M
     restart: unless-stopped
     environment:
       - PUID=1000

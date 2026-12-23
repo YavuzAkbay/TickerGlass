@@ -234,3 +234,29 @@ describe('SmileChart', () => {
     expect(html).toContain('data-testid="opt-smile-empty"');
   });
 });
+
+describe('ChainTable leg picking', () => {
+  const rows = buildRows(calls, puts);
+
+  it('is plain text without a pick handler', () => {
+    expect(renderToStaticMarkup(<ChainTable rows={rows} spot={102} />)).not.toContain(
+      'role="button"',
+    );
+  });
+
+  it('makes bid and ask cells with a quote keyboard-operable buttons', () => {
+    const html = renderToStaticMarkup(
+      <ChainTable rows={rows} spot={102} onPick={() => undefined} />,
+    );
+    expect(html).toMatch(/class="opt-pick-btn" aria-label="Sell 1 call 90 at 11.10"/);
+    expect(html).toContain('aria-label="Buy 1 put 100 at 5.00"');
+    // 6 contracts x (bid + ask); Last / IV / Vol / OI stay plain.
+    expect((html.match(/class="opt-pick-btn"/g) ?? []).length).toBe(12);
+    expect(html).not.toContain('role="button"');
+  });
+
+  it('shows the Strategy tab', () => {
+    warm.hit = res;
+    expect(renderToStaticMarkup(<OptionsPanel />)).toContain('data-testid="opt-tab-builder"');
+  });
+});

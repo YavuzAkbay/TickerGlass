@@ -8,6 +8,7 @@ import {
   Flame,
   History,
   ListTree,
+  Newspaper,
   NotebookPen,
   Sparkles,
   Rows3,
@@ -18,6 +19,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { AiPanel } from '../ai/AiPanel';
 import { StrategyPanel } from '../backtest/StrategyPanel';
 import { CalendarPanel } from '../calendar/CalendarPanel';
+import { DigestPanel } from '../digest/DigestPanel';
 import { FundamentalsPanel } from '../fundamentals/FundamentalsPanel';
 import type { MessageKey } from '../i18n';
 import { OptionsPanel } from '../options/OptionsPanel';
@@ -81,6 +83,15 @@ export const SECTIONS: SectionDef[] = [
     title: 'nav.alerts',
     icon: AlarmClock,
     render: () => <Alerts />,
+  },
+  {
+    id: 'digest',
+    group: 'markets',
+    description: 'nav.desc.digest',
+    defaultWidth: TOOL_WIDTH,
+    title: 'nav.digest',
+    icon: Newspaper,
+    render: () => <DigestPanel />,
   },
   {
     id: 'calendar',

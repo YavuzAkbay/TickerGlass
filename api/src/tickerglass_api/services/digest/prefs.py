@@ -51,6 +51,8 @@ class Sections(ApiModel):
     highs: bool = True
     earnings: bool = True
     alerts: bool = True
+    #: Economic releases of medium and high impact (public data).
+    macro: bool = True
     #: Off by default: instance channels are shared, and holdings are private.
     holdings: bool = False
 

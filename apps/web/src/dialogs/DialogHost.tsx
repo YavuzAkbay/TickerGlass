@@ -25,6 +25,10 @@ const DIALOGS: Record<DialogId, DialogComponent | RetryableLazy<DialogComponent>
   alert: retryableLazy(() => import('./AlertDialog')),
   scriptEditor: retryableLazy(() => import('./ScriptEditorDialog')),
   dataSource: retryableLazy(() => import('../setup/DataSourceDialog')),
+  positionSize: retryableLazy(() => import('./PositionSizeDialog')),
+  planTrade: retryableLazy(() => import('./PlanTradeDialog')),
+  watchlistReview: retryableLazy(() => import('./WatchlistReviewDialog')),
+  desktopUpdate: retryableLazy(() => import('./DesktopUpdateDialog')),
 };
 
 /** What renders for each dialog now (a lazy one is replaced after a failed load). */

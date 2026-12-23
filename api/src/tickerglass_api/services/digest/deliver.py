@@ -32,6 +32,15 @@ def _wanted(prefs: DigestPrefs) -> list[tuple[str, str | None]]:
     return out
 
 
+def settled(session: Session, edition: Edition, day: date, *, partial: bool) -> bool:
+    """A scheduled pass has nothing to do for this (edition, day): it is stored already, and is
+    not a partial digest that a complete run may still replace."""
+    row = session.scalar(select(m.Digest).where(m.Digest.edition == edition, m.Digest.day == day))
+    if row is None:
+        return False
+    return not row.partial or partial or _any_sent(session, row.id)
+
+
 def store_digest(
     session: Session,
     settings: Settings,
@@ -58,7 +67,7 @@ def store_digest(
     manual = replace
     row = session.scalar(select(m.Digest).where(m.Digest.edition == edition, m.Digest.day == day))
     if row is not None and not replace:
-        if not (row.partial and not partial and not _any_sent(session, row.id)):
+        if settled(session, edition, day, partial=partial):
             return None
         replace = True
     if row is None:
@@ -68,6 +77,7 @@ def store_digest(
         session.execute(delete(m.AlertDelivery).where(m.AlertDelivery.digest_id == row.id))
     row.created_at, row.subject, row.body = now, built.subject, built.body
     row.sections, row.alert_cursor = dict(built.sections), cursor
+    row.content = built.content
     row.partial = partial
     row.status = "nochannel"
     try:

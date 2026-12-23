@@ -28,6 +28,7 @@ from ...settings import Settings
 from ...userdata import alerts as al
 from ..screener.lease import Lease
 from .base import filing_index_url, utc
+from .client import backing_off
 from .config import resolve_identity
 from .filings import FilingsService, items_list
 from .submissions import filing_group
@@ -36,6 +37,8 @@ log = logging.getLogger(__name__)
 
 LEASE_NAME = "sec-filings"
 TICK_S = 600.0
+#: Failures in a row that end the refresh of a pass.
+MAX_CONSECUTIVE_FAILURES = 5
 #: A CIK's submissions are fetched again when older than this.
 REFRESH_AFTER = timedelta(minutes=10)
 MAX_PER_ALERT = 10
@@ -179,14 +182,20 @@ class FilingAlertJob:
 
     def _refresh(self, ciks: list[int]) -> None:
         service = self._filings()
+        streak = 0
         for cik in ciks:
             if not self.lease.acquire(self._now()):
                 return
             try:
                 service.refresh(cik, max_age=REFRESH_AFTER)
+                streak = 0
             except Exception as exc:
                 # The stored rows are still evaluated; SEC being down is not an error here.
                 log.info("filing refresh of CIK %s failed: %s", cik, exc)
+                streak += 1
+                if backing_off() or streak >= MAX_CONSECUTIVE_FAILURES:
+                    # SEC pushes back or is down: the rest waits for the next pass.
+                    return
 
     def _fire_owner(self, owner_id: str, alert_ids: list[str]) -> int:
         fired = 0

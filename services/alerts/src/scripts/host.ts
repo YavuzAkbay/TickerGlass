@@ -134,6 +134,8 @@ interface ScriptHostCommon {
   memoryMb: number;
   loadMs: number;
   tickMs: number;
+  /** Time limit of a call that is not a load, a Check or a live update (default `loadMs`). */
+  computeMs?: number;
   /** A script isolate may use at most this share (%) of one CPU over 5 minutes. */
   cpuPct?: number;
   /** All isolates together may use at most this share (%) of one CPU over 5 minutes. */
@@ -397,7 +399,8 @@ export class ScriptHost {
     try {
       const { e, iso } = await this.live(scriptId, epoch !== undefined);
       if (epoch !== undefined && e.epoch !== epoch) throw new ScriptSuperseded(scriptId);
-      const limit = tick ? this.opts.tickMs : this.opts.loadMs;
+      const quick = name === 'check' ? this.opts.loadMs : (this.opts.computeMs ?? this.opts.loadMs);
+      const limit = tick ? this.opts.tickMs : quick;
       const started = performance.now();
       let result: CallResult;
       try {

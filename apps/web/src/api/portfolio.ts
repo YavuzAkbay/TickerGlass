@@ -86,10 +86,20 @@ export interface JournalEntry {
   /** Manual R override. */
   rMultiple: number | null;
   hasScreenshot: boolean;
+  /** Trade plan: null status = an ordinary entry. */
+  status: PlanStatus | null;
+  side: PlanSide | null;
+  entry: number | null;
+  target: number | null;
+  /** Planned size in units. */
+  quantity: number | null;
   revision: number;
   createdAt: string;
   updatedAt: string;
 }
+
+export type PlanStatus = 'planned' | 'filled' | 'cancelled';
+export type PlanSide = 'long' | 'short';
 
 /** Editable fields of a journal entry (PUT replaces them all). */
 export interface JournalIn {
@@ -100,6 +110,12 @@ export interface JournalIn {
   tags: string[];
   stop: number | null;
   rMultiple: number | null;
+  /** Plan fields; omitted = null. 'planned' needs side, entry and stop. */
+  status?: PlanStatus | null;
+  side?: PlanSide | null;
+  entry?: number | null;
+  target?: number | null;
+  quantity?: number | null;
 }
 
 // ------------------------------------------------------------ portfolios

@@ -108,7 +108,7 @@
 }
 
 /* ---- phones: range chips and scale toggles in a strip below the chart ---- */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .chart-cell:has(> .ax-strip) > .chart-host {
     bottom: 44px;
   }
@@ -171,5 +171,26 @@
     min-width: 34px;
     border-radius: 6px;
     font-size: 13px;
+  }
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .ax-scale .ax-scale-btn {
+    position: relative;
+  }
+  .ax-scale .ax-scale-btn::before {
+    content: '';
+    position: absolute;
+    inset: -6px -3px;
+  }
+}
+
+/* Landscape phones: a shorter strip. */
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  .chart-cell:has(> .ax-strip) > .chart-host {
+    bottom: 40px;
+  }
+  .ax-strip {
+    height: 40px;
   }
 }

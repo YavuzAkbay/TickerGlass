@@ -228,6 +228,7 @@ test('Server tab: 13F toggle, partial PUT, ingest now with status polling', asyn
   await openChartSettings(page);
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('tab', { name: 'Server' }).click();
+  await dialog.getByRole('tab', { name: 'SEC EDGAR' }).click();
 
   const toggle = dialog.getByLabel('Download 13F holders data');
   await expect(toggle).toBeEnabled();
@@ -277,5 +278,6 @@ test('Server tab: the 13F toggle waits for a User-Agent', async ({ page }) => {
   await openChartSettings(page);
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('tab', { name: 'Server' }).click();
+  await dialog.getByRole('tab', { name: 'SEC EDGAR' }).click();
   await expect(dialog.getByLabel('Download 13F holders data')).toBeDisabled();
 });

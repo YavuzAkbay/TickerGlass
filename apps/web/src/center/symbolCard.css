@@ -318,7 +318,7 @@
 .sc-toggle {
   display: none;
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   /* Stay inside the plot: the card never reaches the price axis. */
   .chart-host .io-legend {
     right: 6px;
@@ -436,4 +436,41 @@
 }
 .sc-hold.down {
   color: var(--down);
+}
+
+/* Phones: 40px hit areas around the small card controls. */
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .sc-card .sc-close,
+  .sc-card .sc-toggle,
+  .sc-card .sh-symbol {
+    position: relative;
+  }
+  .sc-card .sc-close {
+    margin-right: 8px;
+  }
+  .sc-close::after,
+  .sc-toggle::after,
+  .sc-card .sh-symbol::before {
+    content: '';
+    position: absolute;
+  }
+  .sc-close::after {
+    inset: -10px;
+  }
+  .sc-toggle::after {
+    inset: -4px;
+  }
+  /* ::before: the symbol's ::after is its tooltip. */
+  .sc-card .sh-symbol::before {
+    inset: -6px 0;
+  }
+}
+
+/* Landscape phones: the folded card is one line. */
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  .sc-card.compact {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
 }

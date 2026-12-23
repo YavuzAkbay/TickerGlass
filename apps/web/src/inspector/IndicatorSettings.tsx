@@ -328,7 +328,7 @@ function toLocalInput(sec: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function InputControl({
+export function InputControl({
   id,
   def,
   value,
@@ -339,8 +339,9 @@ function InputControl({
   id: string;
   def: InputDef;
   value: InputValueMap[string] | undefined;
-  inst: IndicatorState;
-  all: IndicatorState[];
+  /** Chart context of `source` inputs; a caller without a chart renders those itself. */
+  inst?: IndicatorState;
+  all?: IndicatorState[];
   onChange: (v: InputValueMap[string]) => void;
 }) {
   const compareItems = useCompareStore((s) => s.items);
@@ -385,6 +386,7 @@ function InputControl({
         </select>
       );
     case 'source': {
+      if (!inst || !all) return null;
       const cur = (value ?? def.default) as SourceValue;
       // A source on a symbol that is not a compare overlay (free entry) stays listed.
       const free =

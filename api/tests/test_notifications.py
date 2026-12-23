@@ -497,15 +497,17 @@ def test_channel_test_endpoint(
     assert post("/api/alerts/channels/email/test", json={}).status_code == 200
     assert smtp.instances[-1].calls[-1] == "send"
 
-    # Transport errors surface as a generic 502 (details only in the log); no log entry is created.
+    # A caller-chosen webhook URL stays generic; the server's own channels say what went wrong.
+    # No log entry is created.
     net.script = [http_error(500)]
     bad = post("/api/alerts/channels/webhook/test", json={"webhookUrl": "https://one.example/x"})
     assert bad.status_code == 502 and "HTTP 500" not in bad.json()["detail"]
     net.script = [http_error(400, {"description": "chat not found"})]
-    assert "chat not found" not in post("/api/alerts/channels/telegram/test").json()["detail"]
+    detail = post("/api/alerts/channels/telegram/test").json()["detail"]
+    assert detail == "Telegram HTTP 400: chat not found"
     smtp.error = smtplib.SMTPAuthenticationError(535, b"bad credentials")
     mail = post("/api/alerts/channels/email/test", json={})
-    assert mail.status_code == 502 and "535" not in mail.json()["detail"]
+    assert mail.status_code == 502 and mail.json()["detail"] == "SMTP 535: bad credentials"
     assert client.get("/api/alerts/log").json()["entries"] == []
 
 
@@ -881,7 +883,8 @@ def test_channel_test_endpoint_push_channels(
         )
     net.script = [http_error(500)]
     bad = client.post("/api/alerts/channels/gotify/test")
-    assert bad.status_code == 502 and "GTOKEN" not in bad.text and "500" not in bad.text
+    assert bad.status_code == 502 and "GTOKEN" not in bad.text
+    assert bad.json()["detail"] == "HTTP 500"
     other = make_client(ntfy_url="https://ntfy.example/alerts")
     assert other.post("/api/alerts/channels/gotify/test").status_code == 400
     assert client.get("/api/alerts/log").json()["entries"] == []

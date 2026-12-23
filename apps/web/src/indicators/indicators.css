@@ -113,15 +113,39 @@
     height: 26px;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .ind-legend-row {
     max-width: 100%;
     height: 28px;
-    overflow: hidden;
     font-size: 12px;
   }
+  /* The row no longer clips (the hit areas reach past it), so long inputs clip themselves. */
   .ind-legend-open {
+    position: relative;
+    display: inline-flex;
+    gap: 4px;
     min-width: 0;
+  }
+  .ind-legend-name,
+  .ind-legend-inputs,
+  .ind-legend-error {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ind-legend-open::after {
+    content: '';
+    position: absolute;
+    inset: -11px -1px;
+  }
+  .ind-legend-btn {
+    position: relative;
+    margin: 0 4px;
+  }
+  .ind-legend-btn::after {
+    content: '';
+    position: absolute;
+    inset: -7px -6px;
   }
   .ind-legend-value {
     flex: none;

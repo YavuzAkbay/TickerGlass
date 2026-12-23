@@ -44,6 +44,8 @@ export const POSITION_DEFAULTS = {
   lotSize: 1,
   risk: 25,
   riskUnit: 'percent' as 'percent' | 'currency',
+  /** Round the size down to whole units (shares); off keeps a fractional size. */
+  wholeUnits: true,
   /** Short labels (prices only). */
   compact: false,
   /** Centre stats (qty, R:R) also when not selected/hovered. */
@@ -55,8 +57,11 @@ export type PositionStyle = typeof POSITION_DEFAULTS;
 export interface PositionStats {
   /** Money at risk: accountSize * risk% or `risk` in currency. */
   riskAmount: number;
-  /** Units (lots) sized so hitting the stop loses `riskAmount`; 0 when entry = stop. */
+  /** Units (lots) sized so hitting the stop loses `riskAmount` (rounded down with `wholeUnits`); 0 when entry = stop. */
   qty: number;
+  /** entry * qty * lot, and its share of the account in percent (NaN when the account is <= 0). */
+  positionValue: number;
+  accountPercent: number;
   /** |target - entry| and |entry - stop| (price units). */
   reward: number;
   riskDistance: number;
@@ -75,17 +80,23 @@ export function positionStats(
   entry: number,
   target: number,
   stop: number,
-  s: Pick<PositionStyle, 'accountSize' | 'lotSize' | 'risk' | 'riskUnit'>,
+  s: Pick<PositionStyle, 'accountSize' | 'lotSize' | 'risk' | 'riskUnit'> &
+    Partial<Pick<PositionStyle, 'wholeUnits'>>,
 ): PositionStats {
   const riskAmount = s.riskUnit === 'percent' ? (s.accountSize * s.risk) / 100 : s.risk;
   const reward = Math.abs(target - entry);
   const riskDistance = Math.abs(entry - stop);
   const lot = s.lotSize > 0 ? s.lotSize : 1;
-  const qty = riskDistance > 0 ? riskAmount / (riskDistance * lot) : 0;
+  const raw = riskDistance > 0 ? riskAmount / (riskDistance * lot) : 0;
+  // Old drawings (and callers) without the key size like new ones: whole units.
+  const qty = (s.wholeUnits ?? POSITION_DEFAULTS.wholeUnits) ? Math.floor(raw + 1e-9) : raw;
+  const positionValue = entry * qty * lot;
   const pct = (v: number) => (entry !== 0 ? ((v - entry) / Math.abs(entry)) * 100 : NaN);
   return {
     riskAmount,
     qty,
+    positionValue,
+    accountPercent: s.accountSize > 0 ? (positionValue / s.accountSize) * 100 : NaN,
     reward,
     riskDistance,
     targetPercent: pct(target),
@@ -132,7 +143,7 @@ function money(v: number): string {
 }
 
 const one: string[] = [''];
-const two: string[] = ['', ''];
+const stats: string[] = ['', ''];
 
 const box = { x: 0, y: 0, w: 0, h: 0 };
 
@@ -169,9 +180,17 @@ function labelTexts(g: DrawingGeometry, L: typeof lay, s: PositionStyle) {
   const stop = s.compact
     ? f.price(L.stop)
     : `Stop: ${f.price(L.stop)} (${f.percent(st.stopPercent)}) ${f.price(st.riskDistance)}, Amount: ${money(st.lossAmount)}`;
-  two[0] = `Qty: ${+st.qty.toFixed(4)}`;
-  two[1] = `Risk/Reward Ratio: ${Number.isFinite(st.riskReward) ? st.riskReward.toFixed(2) : '∞'}`;
-  return { target, stop, stats: two };
+  stats[0] = `Qty: ${+st.qty.toFixed(4)}`;
+  stats[1] = `Risk/Reward Ratio: ${Number.isFinite(st.riskReward) ? st.riskReward.toFixed(2) : '∞'}`;
+  let n = 2;
+  if (!s.compact) {
+    const pct = Number.isFinite(st.accountPercent)
+      ? ` (${st.accountPercent.toFixed(1)}% of account)`
+      : '';
+    stats[n++] = `Value: ${money(st.positionValue)}${pct}`;
+  }
+  stats.length = n;
+  return { target, stop, stats };
 }
 
 /** Label box centred at x, above (`above`) or below the zone edge y. */
@@ -214,6 +233,7 @@ export function positionTool(side: PositionSide): DrawingToolDefinition<Position
         options: ['percent', 'currency'],
         labels: ['%', 'Currency'],
       },
+      { kind: 'bool', key: 'wholeUnits', label: 'Whole units', group: 'Inputs' },
       { kind: 'color', key: 'lineColor', label: 'Lines', inline: 'line' },
       { kind: 'lineWidth', key: 'lineWidth', label: 'Width', inline: 'line' },
       { kind: 'lineStyle', key: 'lineStyle', label: 'Style', inline: 'line' },

@@ -466,6 +466,62 @@ def test_journal_crud_and_note_link(client: TestClient) -> None:
     assert [x["id"] for x in client.get(url).json()] == [bare["id"]]
 
 
+def test_journal_plan_fields(client: TestClient) -> None:
+    pid = mk_portfolio(client)["id"]
+    url = f"/api/portfolios/{pid}/journal"
+
+    legacy = client.post(url, json={"symbol": "AAPL", "stop": 90}).json()
+    for k in ("status", "side", "entry", "target", "quantity"):
+        assert legacy[k] is None
+
+    plan = {
+        "status": "planned",
+        "side": "long",
+        "entry": 100,
+        "stop": 95,
+        "target": 115.5,
+        "quantity": 20,
+    }
+    res = client.post(url, json={"symbol": "AAPL", **plan})
+    assert res.status_code == 201, res.text
+    e = res.json()
+    assert (e["status"], e["side"], e["entry"], e["stop"]) == ("planned", "long", 100, 95)
+    assert e["target"] == 115.5 and e["quantity"] == 20
+    assert client.get(url).json()[1] == e
+
+    put = f"/api/journal/{e['id']}"
+    res = client.put(put, json={**plan, "status": "filled", "revision": 1})
+    assert res.status_code == 200 and res.json()["status"] == "filled"
+    res = client.put(put, json={**plan, "status": "cancelled", "target": None})
+    assert res.json()["status"] == "cancelled" and res.json()["target"] is None
+    # PUT replaces: absent plan fields are cleared.
+    res = client.put(put, json={"setup": "x"})
+    assert res.status_code == 200
+    for k in ("status", "side", "entry", "target", "quantity", "stop"):
+        assert res.json()[k] is None
+    # Legacy entry is untouched by all of this.
+    assert client.get(url).json()[0] == legacy
+
+    bad = [
+        {"status": "open"},
+        {"side": "up"},
+        {"entry": 0},
+        {"entry": -1},
+        {"target": 0},
+        {"quantity": 0},
+        {"quantity": -5},
+        {"status": "planned", "entry": 1, "stop": 1},
+        {"status": "planned", "side": "long", "stop": 1},
+        {"status": "planned", "side": "long", "entry": 1},
+    ]
+    for body in bad:
+        assert client.post(url, json=body).status_code == 422, body
+        assert client.put(put, json=body).status_code == 422, body
+    # Non-planned statuses do not require the plan fields.
+    assert client.post(url, json={"status": "filled"}).status_code == 201
+    assert client.post(url, json={"status": "cancelled"}).status_code == 201
+
+
 def test_journal_put_deletes_replaced_note(client: TestClient) -> None:
     pid = mk_portfolio(client)["id"]
     first, second = mk_note(client), mk_note(client, "MSFT")
@@ -714,6 +770,26 @@ def test_bundle_export_shape_and_replace_round_trip(client: TestClient) -> None:
     assert res.json()["portfolios"] == {"created": 0, "updated": 1, "deleted": 0}
     assert res.json()["journalEntries"]["updated"] == 1
     assert snapshot(client, pid)["shots"] == before["shots"]
+
+
+def test_bundle_round_trips_journal_plan_fields(client: TestClient) -> None:
+    pid = mk_portfolio(client)["id"]
+    plan = {
+        "status": "planned",
+        "side": "short",
+        "entry": 50,
+        "stop": 55,
+        "target": 40,
+        "quantity": 7,
+    }
+    entry = client.post(f"/api/portfolios/{pid}/journal", json={"symbol": "AAPL", **plan}).json()
+    bundle = client.get("/api/export").json()
+    res = client.post("/api/import", params={"mode": "replace", "confirm": True}, json=bundle)
+    assert res.status_code == 200, res.text
+    got = client.get(f"/api/portfolios/{pid}/journal").json()
+    assert len(got) == 1 and got[0]["id"] == entry["id"]
+    for k, v in plan.items():
+        assert got[0][k] == v
 
 
 def test_bundle_replace_portfolios_only_clears_children(client: TestClient) -> None:

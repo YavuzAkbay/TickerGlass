@@ -15,6 +15,7 @@ import type {
   RuleOp,
   RuleValue,
 } from '../server/types';
+import { isScriptFieldId } from '../server/scriptColumns';
 import { FORMULA_OPS, MAX_FORMULA_RULES, parseFormula, type FormulaOp } from './formula';
 
 /** Contract limits: a group may nest one level (depth 2), 50 rules and 20 groups in total. */
@@ -279,9 +280,22 @@ export function addNode(root: EditGroup, groupKey: string, node: EditNode): Edit
 export const fieldIndex = (fields: readonly FieldDef[]): Map<string, FieldDef> =>
   new Map(fields.map((f) => [f.id, f]));
 
-/** Other available fields of the same dimension (valid `{field}` operands). */
-export function sameDimension(fields: readonly FieldDef[], def: FieldDef): FieldDef[] {
-  return fields.filter((f) => f.available && f.id !== def.id && f.dimension === def.dimension);
+/**
+ * Whether `other` may be the `{field}` operand of a rule `def <op>`: the same dimension, or, when
+ * either side is a script field (it has no unit of its own), any number field. A cross needs an
+ * operand with a previous value.
+ */
+export function comparable(def: FieldDef, other: FieldDef, op: RuleOp): boolean {
+  if (other.id === def.id) return false;
+  if (!isScriptFieldId(def.id) && !isScriptFieldId(other.id))
+    return other.dimension === def.dimension;
+  const cross = op === 'crossesAbove' || op === 'crossesBelow';
+  return isNumeric(def.type) && isNumeric(other.type) && (!cross || other.crossable);
+}
+
+/** Other available fields that are valid `{field}` operands of `def <op>`. */
+export function sameDimension(fields: readonly FieldDef[], def: FieldDef, op: RuleOp): FieldDef[] {
+  return fields.filter((f) => f.available && comparable(def, f, op));
 }
 
 export const isNumeric = (type: FieldType): boolean =>
@@ -462,13 +476,18 @@ const isFieldRef = (v: unknown): v is { field: string } =>
   !Array.isArray(v) &&
   typeof (v as { field?: unknown }).field === 'string';
 
-function operandIssue(v: unknown, def: FieldDef, index: Map<string, FieldDef>): IssueCode | null {
+function operandIssue(
+  v: unknown,
+  def: FieldDef,
+  op: RuleOp,
+  index: Map<string, FieldDef>,
+): IssueCode | null {
   if (isFiniteNum(v)) return null;
   if (!isFieldRef(v)) return 'bad_value';
   const other = index.get(v.field);
   if (!other) return 'unknown_field';
   if (!other.available) return 'field_unavailable';
-  return other.dimension === def.dimension && other.id !== def.id ? null : 'bad_value';
+  return comparable(def, other, op) ? null : 'bad_value';
 }
 
 /** Why one rule is not sendable (`null` = fine). */
@@ -502,7 +521,7 @@ export function ruleIssue(
     case 'belowPct': {
       if (!isFieldRef(v) || !('pct' in v) || !isFiniteNum((v as { pct: unknown }).pct))
         return 'bad_value';
-      return operandIssue({ field: v.field }, def, index);
+      return operandIssue({ field: v.field }, def, rule.op, index);
     }
     default:
       break;
@@ -513,7 +532,7 @@ export function ruleIssue(
     if (typeof v !== 'string') return 'bad_value';
     return def.enumValues && !def.enumValues.includes(v) ? 'bad_value' : null;
   }
-  return operandIssue(v, def, index);
+  return operandIssue(v, def, rule.op, index);
 }
 
 /** Why a formula rule is not sendable (`null` = fine); formula errors carry their offset. */
@@ -606,8 +625,12 @@ export function toRequest(draft: EditGroup, fields: readonly FieldDef[]): BuiltR
 
 // ------------------------------------------------------------ summary
 
-/** i18n label of a field id (`scr.f.<id>`), the id itself when the catalog lacks it. */
+/**
+ * i18n label of a field id (`scr.f.<id>`), the id itself when the catalog lacks it. A script
+ * field is named by its `FieldDef.label`; here it has none left, so it was deleted.
+ */
 export function fieldLabel(id: string): string {
+  if (isScriptFieldId(id)) return translate('scr.sc.deleted');
   const key = `scr.f.${id}`;
   return Object.hasOwn(en, key) ? translate(key as MessageKey) : id;
 }
@@ -686,17 +709,18 @@ export function summarize(
     const value = Array.isArray(v) ? `${lit(v[0])} – ${lit(v[1])}` : lit(v);
     return `{${r.formula.trim()}} ${labels.op(r.op)} ${value}`;
   };
+  const name = (id: string): string => index.get(id)?.label ?? labels.field(id);
   const rule = (r: Rule): string => {
     const def = index.get(r.field);
-    const head = labels.field(r.field);
+    const head = name(r.field);
     if (
       (r.op === 'abovePct' || r.op === 'belowPct') &&
       typeof r.value === 'object' &&
       !Array.isArray(r.value) &&
       'pct' in r.value
     )
-      return labels.pct(r.op, head, trimZeros(r.value.pct, 4), labels.field(r.value.field));
-    return `${head} ${labels.op(r.op)} ${valueText(def, r, labels)}`;
+      return labels.pct(r.op, head, trimZeros(r.value.pct, 4), name(r.value.field));
+    return `${head} ${labels.op(r.op)} ${valueText(def, r, { ...labels, field: name })}`;
   };
   const walk = (g: Group, nested: boolean): string => {
     const parts = g.rules.map((n) =>

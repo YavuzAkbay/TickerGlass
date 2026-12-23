@@ -6,9 +6,9 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
  *
  * 1. keyboard hint in the command box, collapsible button text
  * 2. button labels and the layout name
- * 3. command box shrinks to a search icon
- * 4. interval favorites fold into the active interval and its dropdown
- * 5. replay, undo/redo and theme move into "More"
+ * 3. command box shrinks to a search icon (Indicators beside it keeps its label)
+ * 4. the Indicators button shrinks to its icon and count
+ * 5. undo/redo and theme move into "More"
  *
  * Phones (`enabled: false`) skip the measuring: TopBar pins level 5 and drops the
  * layout picker and indicator sets too, leaving search, interval, chart type, indicators.

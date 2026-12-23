@@ -83,4 +83,26 @@ two guard units per expiry (up to 2 x 12 = 24 plus the first call), at the calle
 request can be refused near the end of the burst and answer `partial`. Follow-up idea: let the provider take
 the already known expiry list (`known_expiries`) so a chain fetch skips the listing request and costs half.
 
-Not built yet: a saved options strategy builder with payoff diagrams (TradingView limits these to 3 to 25).
+## Strategy builder
+
+The Options panel has a third tab, **Strategy**, a multi-leg builder with a payoff diagram. It runs in the web
+app only (no backend change) on top of the chain endpoint.
+
+- **Adding legs.** In the Chain tab click a bid (sells one contract at the bid) or an ask (buys one at the ask);
+  the cell is a button, so Tab, Enter and Space work. A toast offers "Open builder". Or pick a **template**
+  (long call, spreads, straddle, strangle, iron condor, butterflies, calendar and more; the strike spacing is
+  the "width" in strikes), or add a stock leg. A template replaces the current legs and says so when the chain
+  has too few strikes. Each leg can change side, quantity, expiry (its chain is fetched for the strike list),
+  strike and price; "mid" resets the price to the current mid. A contract without a quote gets price 0 and a
+  "no quote" mark.
+- **The numbers.** Net debit/credit, max profit and max loss ("Unlimited" when a side has no bound),
+  breakevens and the net delta, gamma, theta per day and vega are computed from Black-Scholes with each leg's
+  implied volatility, the rate (default 4%, no dividends) and the contract size (default 100). Max profit, max
+  loss and breakevens are evaluated at the first expiry; with several expiries they are numeric and marked
+  "approx.". **Probability of profit** is approximate: a lognormal distribution with the at-the-money IV of the
+  first expiry, drift equal to the rate. The chart shows the P&L at the first expiry, today (dashed) and at a
+  date picked with the slider.
+- **Refresh prices** re-pulls every leg's mid and IV from fresh chains and replaces hand-edited prices.
+- **Saved strategies** (up to 50, the oldest is dropped past that) live in this browser only (local storage key
+  `tickerglass-options-strategies`): no server sync and no backup. Loading one for another symbol opens that
+  symbol on the chart.

@@ -14,6 +14,7 @@ import { useQuoteStore } from '../../quotes/store';
 import { useUiStore } from '../../store/ui';
 import { DropdownMenu, type MenuItem } from '../../ui/Menu';
 import { toast } from '../../ui/Toast';
+import { useIsMobile } from '../../ui/useMediaQuery';
 import { useStableOrder } from '../../ui/useStableOrder';
 import { sortedLists } from '../../watchlist/model';
 import { useWatchlistStore } from '../../watchlist/store';
@@ -21,6 +22,7 @@ import { commands } from '../../commands/registry';
 import { sortResults, EMPTY_FILTERS } from '../model';
 import { FormulaColumnDialog } from '../rules/FormulaColumnDialog';
 import { RuleBuilder } from '../rules/RuleBuilder';
+import { ScriptColumnsDialog } from '../rules/ScriptColumnsDialog';
 import {
   countRules,
   parseGroup,
@@ -31,8 +33,8 @@ import {
 } from '../rules/rules';
 import { serverScreenerCsv, screenerCsvFilename } from '../screenerCsv';
 import { useScreenerPrefs } from '../screenerPrefs';
-import { MAX_LIMIT, scanAll, scanErrorDetail, scanKey } from '../server/api';
-import { formulaColumnDef, serverColumnDefs } from '../server/columnDefs';
+import { MAX_LIMIT, refreshFields, scanAll, scanErrorDetail, scanKey } from '../server/api';
+import { formulaColumnDef, scriptColumnDef, serverColumnDefs } from '../server/columnDefs';
 import {
   columnSortField,
   firstDir,
@@ -45,7 +47,14 @@ import {
   SERVER_PAGE_SIZES,
 } from '../server/columns';
 import { useFields, useLists, usePresets, useScan } from '../server/hooks';
-import { specKey } from '../server/spec';
+import {
+  deadScriptIds,
+  isScriptFieldId,
+  listScriptColumns,
+  outdatedUsedIds,
+  watchScriptColumns,
+} from '../server/scriptColumns';
+import { DEFAULT_SORT, specKey } from '../server/spec';
 import type { ScanRequest, ScreenSpec, StatusResponse } from '../server/types';
 import { getUniverse } from '../universe';
 import { SCREENER_CLASSES, type ScreenerClass, type Universe } from '../universe/types';
@@ -81,6 +90,8 @@ export function ServerScreener({ status, onRefresh }: Props) {
   const serverColumns = useScreenerPrefs((s) => s.serverColumns);
   const formulaLabels = useScreenerPrefs((s) => s.formulaLabels);
   const [fxColumnOpen, setFxColumnOpen] = useState(false);
+  const [scriptsOpen, setScriptsOpen] = useState(false);
+  const openScripts = useCallback(() => setScriptsOpen(true), []);
   const density = useScreenerPrefs((s) => s.density);
   const detailOpen = useScreenerPrefs((s) => s.detailOpen);
   const activeScreenId = useScreenerPrefs((s) => s.activeScreenId);
@@ -88,6 +99,7 @@ export function ServerScreener({ status, onRefresh }: Props) {
   const groupBy = useScreenerPrefs((s) => s.groupBy);
   const heat = view === 'heatmap';
   const watchlists = useWatchlistStore((s) => s.lists);
+  const phone = useIsMobile();
   const searchRef = useRef<HTMLInputElement>(null);
   const [focus, setFocus] = useState<string | null>(null);
 
@@ -133,24 +145,67 @@ export function ServerScreener({ status, onRefresh }: Props) {
 
   const built = useMemo(() => (fields ? toRequest(rb, fields) : null), [rb, fields]);
   const filter = built ? built.filter : fieldsFailed ? serializeGroup(rb) : undefined;
+  // Script fields the server can scan now; columns and sorts on others are left out.
+  const scriptFields = useMemo(
+    () => (fields ?? []).filter((f) => f.category === 'script'),
+    [fields],
+  );
+  const live = useMemo(
+    () => new Set(scriptFields.filter((f) => f.available).map((f) => f.id)),
+    [scriptFields],
+  );
+  const scanSort =
+    isScriptFieldId(draft.sort.field) && !live.has(draft.sort.field) ? DEFAULT_SORT : draft.sort;
+  // Drop a deleted column from the stored view (rules keep it and say so).
+  useEffect(() => {
+    if (!fields) return;
+    const dead = deadScriptIds(serverColumns, fields);
+    if (dead.length) useScreenerPrefs.getState().dropServerColumns(dead);
+    if (deadScriptIds([draft.sort.field], fields).length)
+      useScreenerPrefs.getState().setDraftSort({ ...DEFAULT_SORT });
+  }, [fields, serverColumns, draft.sort.field]);
   const req = useMemo<ScanRequest | null>(() => {
     if (filter === undefined || built?.blocking) return null;
     return {
       universe: draft.universe,
       filter,
-      sort: draft.sort,
+      sort: scanSort,
       limit,
       offset: heat ? 0 : page * limit,
       fields: [
         ...new Set([
-          ...requestFields(serverColumns, draft.sort.field),
+          ...requestFields(
+            serverColumns.filter((c) => !isScriptFieldId(c) || live.has(c)),
+            scanSort.field,
+          ),
           // Sector grouping and the group aggregates need the sector and market cap.
           ...(heat ? HEATMAP_SCAN_FIELDS : groupBy === 'none' ? [] : ['sector', 'mcap']),
         ]),
       ],
     };
-  }, [filter, built, draft.universe, draft.sort, limit, page, serverColumns, heat, groupBy]);
+  }, [filter, built, draft.universe, scanSort, limit, page, serverColumns, live, heat, groupBy]);
   const scan = useScan(req);
+  // With the manager closed, ask slowly after used columns that are not up to date yet.
+  const outdated = scriptsOpen
+    ? ''
+    : outdatedUsedIds(fields ?? [], {
+        filter: serializeGroup(rb),
+        sort: draft.sort.field,
+        columns: serverColumns,
+      }).join(' ');
+  const retryScan = scan.retry;
+  useEffect(() => {
+    if (!outdated) return;
+    return watchScriptColumns({
+      fieldIds: outdated.split(' '),
+      load: () => listScriptColumns(),
+      onReady: () => {
+        refreshFields();
+        retryScan();
+      },
+      doc: document,
+    });
+  }, [outdated, retryScan]);
 
   // ---- rows of the visible page
   const data = scan.data;
@@ -216,11 +271,25 @@ export function ServerScreener({ status, onRefresh }: Props) {
     (id: (typeof formulaColumns)[number]) => formulaLabels[id] || formulaOfColumn(id),
     [formulaLabels],
   );
+  const scriptLabels = useMemo(
+    () => Object.fromEntries(scriptFields.map((f) => [f.id, f.label ?? f.id])),
+    [scriptFields],
+  );
   const columnDefs = useMemo(() => {
     const defs = serverColumnDefs(synthetic);
     for (const id of formulaColumns) defs[id] = formulaColumnDef(id, columnLabel(id));
+    for (const f of scriptFields)
+      if (isScriptFieldId(f.id))
+        defs[f.id] = {
+          ...scriptColumnDef(f.id, scriptLabels[f.id]!),
+          mark: f.stale ? t('scr.sc.stale') : undefined,
+        };
     return defs;
-  }, [synthetic, formulaColumns, columnLabel]);
+  }, [synthetic, formulaColumns, columnLabel, scriptFields, scriptLabels, t]);
+  const sortFieldOf = useCallback(
+    (id: string) => (isScriptFieldId(id) && !live.has(id) ? null : columnSortField(id)),
+    [live],
+  );
 
   // ---- sort
   const onSort = useCallback((field: string) => {
@@ -268,7 +337,10 @@ export function ServerScreener({ status, onRefresh }: Props) {
         toast(t('scr.exportEmpty'), 'info');
         return;
       }
-      const csv = serverScreenerCsv(all.rows, serverColumns, formulaLabels);
+      const csv = serverScreenerCsv(all.rows, serverColumns, {
+        ...formulaLabels,
+        ...scriptLabels,
+      });
       const result = await downloadBlob(
         new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }),
         screenerCsvFilename(draft.universe.kind === 'class' ? draft.universe.cls : 'custom'),
@@ -283,7 +355,7 @@ export function ServerScreener({ status, onRefresh }: Props) {
     } catch (e) {
       toast(t('scr.srv.exportFailed').replace('{error}', errorMessage(e)), 'error');
     }
-  }, [req, serverColumns, formulaLabels, draft.universe, t]);
+  }, [req, serverColumns, formulaLabels, scriptLabels, draft.universe, t]);
 
   const bulkItems: MenuItem[] = useMemo(() => {
     const mine = sortedLists(watchlists);
@@ -307,6 +379,8 @@ export function ServerScreener({ status, onRefresh }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (useUiStore.getState().dialog) return;
+      // A dialog that swapped its content can leave the focus on the body.
+      if (e.target === document.body && document.querySelector('[data-modal-open]')) return;
       const target = e.target as Element | null;
       if (target?.closest?.('[data-own-escape], .io-popover, [data-modal-open]')) return;
       if (target?.closest?.('.rb, .scr-screens')) {
@@ -345,6 +419,14 @@ export function ServerScreener({ status, onRefresh }: Props) {
           checked: serverColumns.includes(id),
           onSelect: () => useScreenerPrefs.getState().toggleServerColumn(id),
         })),
+        ...scriptFields.map((f): MenuItem => ({
+          label: scriptLabels[f.id]!,
+          checked: serverColumns.some((c) => c === f.id),
+          onSelect: () => {
+            if (isScriptFieldId(f.id)) useScreenerPrefs.getState().toggleScriptColumn(f.id);
+          },
+        })),
+        { label: t('scr.sc.menu'), onSelect: openScripts },
         { type: 'separator' },
         // Formula columns: checked while shown; selecting one removes it.
         ...formulaColumns.map((id): MenuItem => ({
@@ -464,9 +546,10 @@ export function ServerScreener({ status, onRefresh }: Props) {
               onChange={editRules}
               fields={fields}
               issues={built?.issues ?? []}
+              onManageScripts={openScripts}
             />
           ) : (
-            <div className="rb rb-loading">
+            <div className="scr-rb rb-loading">
               {fieldsFailed ? t('scr.rb.fieldsFailed') : t('scr.loading')}
             </div>
           )}
@@ -546,7 +629,7 @@ export function ServerScreener({ status, onRefresh }: Props) {
             server={{
               total: data?.total ?? 0,
               rows: snap,
-              sortFieldOf: columnSortField,
+              sortFieldOf,
               onSort,
               loading: scan.loading,
               error: scanError,
@@ -566,7 +649,7 @@ export function ServerScreener({ status, onRefresh }: Props) {
             onGroupBy={(by) => useScreenerPrefs.getState().setGroupBy(by)}
           />
         )}
-        {detailOpen ? (
+        {detailOpen || phone ? (
           <ScreenerDetail
             symbol={focus}
             universe={synthetic}
@@ -575,6 +658,16 @@ export function ServerScreener({ status, onRefresh }: Props) {
           />
         ) : null}
       </div>
+      {scriptsOpen ? (
+        <ScriptColumnsDialog
+          usage={{ filter: serializeGroup(rb), columns: serverColumns, sort: draft.sort.field }}
+          onChanged={() => {
+            refreshFields();
+            scan.retry();
+          }}
+          onClose={() => setScriptsOpen(false)}
+        />
+      ) : null}
       {fxColumnOpen && fields ? (
         <FormulaColumnDialog
           fields={fields}

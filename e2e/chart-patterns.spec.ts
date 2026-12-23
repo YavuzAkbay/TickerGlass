@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, openIndicatorPicker, test } from './fixtures';
 
 declare global {
   interface Window {
@@ -29,7 +29,7 @@ async function addChartPatterns(page: Page) {
   await page.goto('/?feed=synthetic');
   await page.waitForFunction(() => window.chart?.store.length > 0);
 
-  await page.getByRole('button', { name: 'Indicators', exact: false }).first().click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await expect(search).toBeVisible();
   await search.fill('chart patterns');

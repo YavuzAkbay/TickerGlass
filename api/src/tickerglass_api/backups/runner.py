@@ -14,7 +14,7 @@ import logging
 import re
 import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -24,8 +24,10 @@ from sqlalchemy.orm import Session
 
 from .. import __version__
 from ..models import BackupRun
+from ..services.brokers.secretbox import SecretBox
 from ..services.screener.lease import RENEW_EVERY, Lease
 from ..settings import Settings
+from . import config as backup_config
 from .crypto import BackupCryptoError
 from .instance import instance_id
 from .retention import Policy, apply_retention
@@ -40,6 +42,13 @@ LEASE_NAME = "backup"
 KEEP_RUNS = 100
 ERROR_MAX = 500
 _SAFE_ERRORS = (TargetError, SnapshotError, BackupCryptoError)
+
+
+#: What a run refused because of `BackupService.problem` says.
+PROBLEMS = {
+    "password": "the backup password can no longer be read; enter it again",
+    "storage": "the secret key of the online storage can no longer be read; enter it again",
+}
 
 
 class RunInProgress(Exception):
@@ -70,7 +79,12 @@ class BackupService:
         data_dir: Path | None = None,
     ) -> None:
         self.engine = engine
+        #: What the environment says; `settings` is that plus what was set in the app.
+        self._base = settings
         self.settings = settings
+        #: A stored secret that cannot be opened (`config.problem`): no backup runs.
+        self.problem: str | None = None
+        self._config_lock = threading.Lock()
         self._clock = clock or (lambda: datetime.now(UTC))
         self._app_version = app_version
         database = engine.url.database
@@ -94,12 +108,43 @@ class BackupService:
         """SQLite with a database file; Postgres uses pg_dump."""
         return self.db_path is not None
 
+    def load_config(self, box: SecretBox) -> None:
+        """Apply what was set in the app (start-up)."""
+        if self.data_dir is not None and self.supported:
+            self._use(backup_config.read(self.engine, box))
+
+    def _use(self, config: backup_config.StoredConfig) -> None:
+        assert self.data_dir is not None
+        self.settings = backup_config.effective(self._base, config, self.data_dir)
+        self.problem = backup_config.problem(config)
+
+    def change_config(self, box: SecretBox, body: Mapping[str, Any]) -> None:
+        """Check, store and apply the settings in `body`; raises `BackupConfigError`, and then
+        nothing changed. Blocking: a new place to write to is tried out first."""
+        assert self.data_dir is not None
+        with self._config_lock:
+            config = backup_config.change(backup_config.read(self.engine, box), body, self._base)
+            new = backup_config.effective(self._base, config, self.data_dir)
+            nowhere = not configured_targets(new) and backup_config.problem(config) is None
+            if body.get("enabled") and nowhere and body.get("local") is None:
+                # Just switched on: the standard folder, so nothing else has to be filled in.
+                config.values["backup_dir"] = backup_config.USE_DEFAULT
+                new = backup_config.effective(self._base, config, self.data_dir)
+            backup_config.check(new, self.settings, body, config)
+            backup_config.write(self.engine, box, config)
+            self._use(config)
+
     def targets(self) -> list[Target]:
         return configured_targets(self.settings)
 
     @property
     def enabled(self) -> bool:
-        return self.supported and self.settings.backup_enabled and bool(self.targets())
+        return (
+            self.supported
+            and self.settings.backup_enabled
+            and self.problem is None
+            and bool(self.targets())
+        )
 
     @property
     def encrypted(self) -> bool:
@@ -137,6 +182,8 @@ class BackupService:
         `NotSupported`, `NoTargets` or `RunInProgress`."""
         if not self.supported:
             raise NotSupported("backups are available for SQLite; for Postgres use pg_dump")
+        if self.problem is not None:
+            raise NoTargets(PROBLEMS[self.problem])
         if not self.targets():
             raise NoTargets("no backup target is configured")
         with self._lock:
@@ -243,6 +290,7 @@ class BackupService:
     def _work(self) -> dict[str, Any]:
         assert self.db_path is not None and self.data_dir is not None  # `claim` checked
         s = self.settings
+        targets = self.targets()  # with `s`: the settings may be changed during the run
         try:
             # Created before the copy, so the id is inside the backup too.
             instance = instance_id(self.engine)
@@ -260,7 +308,7 @@ class BackupService:
         try:
             metadata = json.dumps(snap.metadata(), sort_keys=True).encode()
             results: list[dict[str, Any]] = []
-            for target in self.targets():
+            for target in targets:
                 result: dict[str, Any] = {"target": target.kind, "ok": False, "error": None}
                 try:
                     target.put(snap.name, snap.path, snap.size, snap.sha256, metadata)

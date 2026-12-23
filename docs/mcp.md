@@ -10,11 +10,15 @@ The design notes are in [design/mcp-server.md](design/mcp-server.md).
 
 ## Turn it on
 
-Set these in `.env` (or the environment of the `api` container, or the all-in-one image) and restart:
+An admin turns it on under **Settings → MCP → Let AI clients connect**; it works at once, without a
+restart. The choice is kept and wins over `MCP_ENABLED`, which is only the default until then. The
+desktop app serves it too, to clients on the same computer, and always asks for a token.
+
+Optional settings in `.env` (or the environment of the `api` container, or the all-in-one image):
 
 | Variable              | Default | Meaning                                                                                                                                                   |
 | --------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MCP_ENABLED`         | `false` | Serve `/api/mcp`. While `false` it answers 404 (creating tokens still works).                                                                             |
+| `MCP_ENABLED`         | `false` | Default of the switch above. While off, `/api/mcp` answers 404 (creating tokens still works).                                                             |
 | `MCP_RATE_PER_MIN`    | `120`   | Requests per user per minute (all of a user's tokens share it); over it the endpoint answers 429 with `Retry-After`. `0` turns the limit off.             |
 | `MCP_ALLOWED_ORIGINS` | empty   | Browser origins (`https://app.example.com`, comma-separated) allowed to call it. Clients that are not web pages send no `Origin` header and need nothing. |
 
@@ -27,7 +31,7 @@ expiry (1 to 365 days) and revoke a token at any time.
 Open **Settings → MCP** in the app. Give the token a name and an expiry (never, 30, 90 or 365
 days), press **Create token**, and copy it from the box that appears: it is shown once, with a
 ready-to-paste `claude mcp add` command and a JSON config. The same screen lists your tokens (last
-used, expiry, status) and revokes them. If the server has not turned MCP on, the screen says so.
+used, expiry, status) and revokes them. The switch at the top shows whether MCP is on.
 
 The same thing through the API, signed in as yourself (skip the first command when no sign-in is
 configured):
@@ -84,23 +88,23 @@ All tools are read-only and say so in their annotations. Market data comes throu
 budget as the app, so a busy client shares the provider's rate limit with your charts (the app's
 requests win).
 
-| Tool               | What it returns                                                                                                                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `search_symbols`   | Tickers matching a company name or fragment                                                                                      |
-| `get_quotes`       | Latest quotes for up to 50 tickers                                                                                               |
-| `get_bars`         | OHLCV candles of one ticker: `interval`, `count` (max 1000), optional `from` / `to` (ISO 8601 or unix seconds)                   |
-| `get_fundamentals` | Valuation and financial statements, when the data provider has them                                                              |
-| `get_events`       | Earnings, dividends and splits (the 40 most recent of each)                                                                      |
-| `get_insider_trades` | Insider transactions (SEC Form 4) of a US ticker with a 90-day summary, when SEC contact details are configured |
-| `get_sec_filings` | Recent SEC filings (10-K, 10-Q, 8-K with items, ...) of a US ticker with links, optionally one group, when SEC contact details are configured |
+| Tool                        | What it returns                                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_symbols`            | Tickers matching a company name or fragment                                                                                                        |
+| `get_quotes`                | Latest quotes for up to 50 tickers                                                                                                                 |
+| `get_bars`                  | OHLCV candles of one ticker: `interval`, `count` (max 1000), optional `from` / `to` (ISO 8601 or unix seconds)                                     |
+| `get_fundamentals`          | Valuation and financial statements, when the data provider has them                                                                                |
+| `get_events`                | Earnings, dividends and splits (the 40 most recent of each)                                                                                        |
+| `get_insider_trades`        | Insider transactions (SEC Form 4) of a US ticker with a 90-day summary, when SEC contact details are configured                                    |
+| `get_sec_filings`           | Recent SEC filings (10-K, 10-Q, 8-K with items, ...) of a US ticker with links, optionally one group, when SEC contact details are configured      |
 | `get_institutional_holders` | Largest institutional holders (SEC 13F) of a US ticker with the change since the previous quarter, when the server has 13F data enabled and loaded |
-| `get_news`         | Recent headlines, when the data provider has news                                                                                |
-| `screener_fields`  | The screener's fields, one line each (`id (type, unit) ops ...; values ...`), grouped by category                                |
-| `screener_scan`    | A screener scan in the app's own format: `universe`, `filter`, `sort`, `limit` (max 50); returns `total` and rows                |
-| `list_watchlists`  | Your watchlists with their symbols                                                                                               |
-| `list_alerts`      | Your alerts (condition, status) and the most recent times they fired. Delivery settings and webhook addresses are never included |
-| `list_notes`       | Your notes or trade-journal notes, newest first                                                                                  |
-| `list_portfolios`  | Your portfolios with their recorded transactions. Holdings and profit are not computed here                                      |
+| `get_news`                  | Recent headlines, when the data provider has news                                                                                                  |
+| `screener_fields`           | The screener's fields, one line each (`id (type, unit) ops ...; values ...`), grouped by category                                                  |
+| `screener_scan`             | A screener scan in the app's own format: `universe`, `filter`, `sort`, `limit` (max 50); returns `total` and rows                                  |
+| `list_watchlists`           | Your watchlists with their symbols                                                                                                                 |
+| `list_alerts`               | Your alerts (condition, status) and the most recent times they fired. Delivery settings and webhook addresses are never included                   |
+| `list_notes`                | Your notes or trade-journal notes, newest first                                                                                                    |
+| `list_portfolios`           | Your portfolios with their recorded transactions. Holdings and profit are not computed here                                                        |
 
 Results come as structured content plus the same JSON as text. Long results are cut at fixed sizes
 (bars, rows, notes, transactions) and carry `truncated: true` when something was left out. A problem
@@ -143,7 +147,7 @@ model the data is for information and not financial advice.
 
 | Answer | Meaning                                                                                              |
 | ------ | ---------------------------------------------------------------------------------------------------- |
-| 404    | `MCP_ENABLED` is not `true` (or the path is wrong: it is `/api/mcp`)                                 |
+| 404    | MCP is off (or the path is wrong: it is `/api/mcp`)                                                  |
 | 401    | Missing, wrong, expired or revoked token, or the user is disabled. Create a new token                |
 | 403    | The request has an `Origin` header that is not in `MCP_ALLOWED_ORIGINS`                              |
 | 405    | Only `POST` is served                                                                                |

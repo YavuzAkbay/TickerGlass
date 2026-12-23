@@ -35,6 +35,28 @@ export function groupSeries(series: ArchiveSeries[]): ArchiveGroup[] {
 
 export const formatCount = (n: number): string => n.toLocaleString('en-US');
 
+/** Limits offered, in bars. */
+const LIMITS = [5_000_000, 20_000_000, 50_000_000, 100_000_000, 250_000_000];
+/** Disk space per archived bar on SQLite (20 million: about 1.6 GB). */
+const BYTES_PER_BAR = 80;
+
+/** The size limits to choose from, always with the one in force. */
+export function limitOptions(t: Translate, current: number): { value: number; label: string }[] {
+  return [...new Set([...LIMITS, current])]
+    .sort((a, b) => a - b)
+    .map((value) => {
+      const bytes = value * BYTES_PER_BAR;
+      const size =
+        bytes >= 1e9 ? `${+(bytes / 1e9).toFixed(1)} GB` : `${Math.ceil(bytes / 1e6)} MB`;
+      return {
+        value,
+        label: LIMITS.includes(value)
+          ? t('arch.limitOption', { rows: value / 1e6, size })
+          : t('arch.limitOther', { rows: formatCount(value), size }),
+      };
+    });
+}
+
 /** Ask, then delete one group, or (`group` null) all `rows` bars. False when cancelled. */
 export async function deleteArchiveFlow(
   t: Translate,

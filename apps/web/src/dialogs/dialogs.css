@@ -470,7 +470,7 @@
 .dlg-side-item.active .dlg-side-count {
   color: var(--accent-text);
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .dlg-side-count {
     display: none;
   }
@@ -601,16 +601,22 @@
   border: 0;
   border-radius: calc(var(--radius-control) - var(--seg-gap));
   background: transparent;
-  color: var(--text);
+  color: var(--muted);
   font-size: 13px;
   cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
 }
 .dlg-segmented button:hover {
-  background: var(--hover);
+  color: var(--text);
 }
 .dlg-segmented button.active {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--raised);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 1px var(--border-strong);
+  color: var(--text);
 }
 .dlg-note {
   padding: 8px 0;
@@ -985,7 +991,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .dlg-esc {
     display: none;
   }
@@ -1200,45 +1206,6 @@
   }
 }
 
-/* ======== Settings > Server ======== */
-.srv-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 3px 0;
-}
-.srv-label {
-  color: var(--muted);
-  font-size: 13px;
-}
-.srv-value {
-  font-family: var(--font-num);
-  font-size: 13px;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-.srv-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.srv-update {
-  margin-top: 8px;
-}
-.srv-warn {
-  color: var(--down);
-}
-/* Settings > Server > History archive: many series scroll within the section. */
-.arch-list {
-  max-height: 240px;
-  overflow-y: auto;
-}
-.srv-inline-icon {
-  vertical-align: -2px;
-  margin-right: 4px;
-}
-
 /* ======== Settings > Account / Users ======== */
 .usr-list {
   display: flex;
@@ -1328,7 +1295,6 @@
 }
 
 /* ======== Settings > MCP ======== */
-.mcp-off,
 .mcp-warning {
   margin: 4px 0 8px;
   color: var(--text-strong);
@@ -1397,80 +1363,26 @@
   user-select: all;
 }
 
-/* ======== Settings > Server > Backups ======== */
-.bak-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin: 4px 0 8px;
-  padding: 8px 12px;
+/* ---- desktop update window ---- */
+.upd {
+  padding: 16px 20px 12px;
+}
+.upd-lead {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.upd-notes {
+  max-height: min(320px, 45vh);
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text-strong);
-}
-.bak-banner p {
-  flex: 1 1 240px;
-  margin: 0;
-}
-.bak-actions {
-  margin-top: 8px;
-}
-.bak-subhead {
-  margin: 16px 0 4px;
+  border-radius: 10px;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
-.bak-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0 0 8px;
-  padding: 0;
-  list-style: none;
-}
-.bak-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-}
-.bak-row:last-child {
-  border-bottom: 0;
-}
-.bak-main {
-  display: flex;
-  flex: 1 1 200px;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.bak-date {
-  color: var(--text-strong);
-}
-.bak-lock {
-  margin-left: 6px;
-  color: var(--text-muted);
-  vertical-align: -1px;
-}
-.bak-meta {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.srv-spin {
-  animation: srv-spin 0.9s linear infinite;
-}
-@keyframes srv-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .srv-spin {
-    animation: none;
-  }
+.upd-error {
+  margin: 8px 0 0;
+  color: var(--down);
 }

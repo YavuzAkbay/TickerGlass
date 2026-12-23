@@ -92,7 +92,7 @@ Open <http://localhost:8080>. Notes:
   code and your restart policy brings it back. `docker stop` shuts everything down
   cleanly.
 - **Update.** `docker pull ghcr.io/yavuzakbay/tickerglass:latest` and recreate the
-  container (or pin a version tag such as `0.5.1`; image tags have no `v` prefix).
+  container (or pin a version tag such as `0.6.0`; image tags have no `v` prefix).
 
 #### Unraid
 
@@ -130,7 +130,7 @@ official app catalog yet.
 
 The app is on `http://<truenas-ip>:30080` (change the published port in the file if it is taken).
 Add `AUTH_PASSWORD` and the notification variables to the `api` service's `environment`; the
-alerts service keeps the 1280 MB memory cap from `docker-compose.yml`. Update by changing the
+alerts service keeps the 1536 MB memory cap from `docker-compose.yml`. Update by changing the
 image tags (or re-pulling `latest`) and saving the app again.
 
 #### CasaOS
@@ -197,8 +197,8 @@ environment maps per component: `api.env` / `api.extraEnv` take any API variable
 for secrets), `alerts.env` the `ALERTS_*` tuning. Use `existingSecret` (keys
 `ALERTS_INTERNAL_TOKEN`, `AUTH_SECRET`) to bring your own secret, which is also required with
 tools that cannot `lookup` (Argo CD, `helm template`). For PostgreSQL set
-`api.env.DATABASE_URL`; no database is bundled. The alerts pod is limited to 1280 Mi; keep it
-above `ALERTS_SCRIPT_PROCESS_MB` plus about 300 MB. Upgrade with `helm upgrade` after pulling the
+`api.env.DATABASE_URL`; no database is bundled. The alerts pod is limited to 1536 Mi; keep it
+above `ALERTS_SCRIPT_PROCESS_MB` plus `ALERTS_SCREENER_PROCESS_MB` plus about 300 MB. Upgrade with `helm upgrade` after pulling the
 repository; there is no chart repository yet.
 
 ### Ports and storage
@@ -218,11 +218,11 @@ docker compose pull
 docker compose up -d
 ```
 
-Pin a version by setting `TICKERGLASS_TAG` in `.env` (e.g. `v0.5.1`); the default
+Pin a version by setting `TICKERGLASS_TAG` in `.env` (e.g. `v0.6.0`); the default
 `latest` tracks the newest release. When building from source, `git pull` and
 `docker compose up -d --build`. User data survives updates (it is in the volume);
 the running version shows in **Settings → Server**, next to a manual
-**Check for updates** (the app never phones home on its own).
+**Check for updates** (a server never phones home on its own; the desktop app [checks for updates](desktop.md)).
 
 ## Back up and restore
 
@@ -233,9 +233,15 @@ admin. They are for SQLite; with the Postgres profile use `pg_dump` (below). Per
 
 ### Scheduled backups
 
-Set a target in `.env` and restart; a backup runs every night (default 03:30 UTC, change it with
-`BACKUP_AT` / `BACKUP_TZ`). **Settings → Server → Backups** shows the schedule, the last runs, the
-backups on every target, and has **Run now** and **Test targets**.
+Turn on **Settings → Server → Backups → Automatic backups**: a copy is made at once and then every
+day. Without further setup it goes to the `backups` folder next to the database; the time, how long
+backups are kept, another folder, online storage and a password are set in the same place, without a
+restart. **Run now** and **Check the connection** are there too.
+
+What is set in the app wins; the `BACKUP_*` variables below are the defaults until then (and turn
+backups on by themselves when they name a folder or a bucket). The password and the secret key are
+stored encrypted. If they can no longer be read (the database was moved without its `.broker_key`
+file), backups pause and the app asks for them again.
 
 Each backup is an online copy of the database (consistent, taken while the server runs), gzipped,
 named `tickerglass-<UTC timestamp>.db.gz` (`.enc` when encrypted) with a small `.json` next to it.
@@ -313,8 +319,8 @@ server **starts**.
 - **From the app (admin).** **Settings → Server → Backups**: pick a backup and _Restore_, or
   _Restore from file…_ to upload a `.db.gz`, `.db.gz.enc` or a plain `.db` (the Download backup
   file) and, for an encrypted file, enter the passphrase (it is not stored). The backup is
-  validated and a banner says _Restart the server to finish the restore_. _Cancel_ discards it.
-  Restart with `docker restart <container>` (or `docker compose restart api`). Checks: an intact
+  validated and a banner offers **Restart now** (the server restarts itself and the page reloads); _Cancel_ discards it.
+  Any other restart applies it too, e.g. `docker compose restart api`. Checks: an intact
   SQLite file; a schema revision this version knows (any older one is fine, including backups and
   Download-backup files from before multi-user; a backup from a **newer** TickerGlass is refused);
   the `users` table, from the multi-user schema on; and nothing but plain tables and plain-column

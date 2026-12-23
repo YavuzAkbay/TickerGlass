@@ -1,16 +1,42 @@
 /* Settings -> Digest. Opaque panels; sentence case; the accent shows focus only. */
-.dg-seg {
-  margin: 0 0 10px;
-  max-width: 320px;
+/* One line: the edition on the left, what to do with it on the right. */
+.dg-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+/* Two classes: watchlist.css sets the .wl-seg margin and may load after this file. */
+.wl-seg.dg-seg {
+  flex: 0 1 auto;
+  margin: 0;
+}
+.wl-seg.dg-seg button {
+  padding: 0 14px;
+}
+/* As tall as the buttons beside it; touch layouts keep their larger targets. */
+@media (min-width: 769px) and (pointer: fine) {
+  .wl-seg.dg-seg button {
+    height: 24px;
+  }
 }
 .wl-seg.dg-seg button[aria-checked='true'] {
   background: var(--raised);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 1px var(--border-strong);
   color: var(--text);
 }
 .dg-actions {
   display: flex;
   gap: 8px;
-  margin-bottom: 10px;
+}
+.dlg-note.dg-writing {
+  margin: 0 0 10px;
+  padding: 0;
+  line-height: 1.45;
 }
 .dg-lists {
   display: flex;
@@ -18,8 +44,9 @@
   gap: 6px;
 }
 .dg-preview {
+  overflow: clip;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface);
 }
 .dg-preview-head {
@@ -45,22 +72,42 @@
 }
 .dg-entry {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
+  overflow: clip;
   margin-bottom: 6px;
   background: var(--surface);
 }
 .dg-entry summary {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: inherit;
   cursor: pointer;
+  list-style: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.dg-entry summary::-webkit-details-marker {
+  display: none;
+}
+.dg-entry summary:hover {
+  background: var(--hover);
+}
+.dg-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: rotate var(--dur-2) var(--ease-out);
+}
+.dg-entry[open] .dg-chevron {
+  rotate: 90deg;
 }
 .dg-entry summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
 .dg-status {
+  margin-left: auto;
   color: var(--muted);
   font-size: 12px;
 }
@@ -78,4 +125,363 @@
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 12px;
+}
+.dlg-note.dg-shared {
+  margin: 10px 0 6px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.dlg-note.dg-intro {
+  margin: 0 0 6px;
+  padding: 0;
+  line-height: 1.5;
+}
+.dg-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.dg-field-wide {
+  flex: 1;
+  align-items: stretch;
+}
+.dg-error {
+  margin-bottom: 10px;
+  color: color-mix(in srgb, var(--down) 80%, var(--text));
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .dg-entry summary,
+  .dg-lists .dlg-check {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-entry summary,
+  .dg-chevron {
+    transition: none;
+  }
+}
+/* A digest laid out: the preview and the opened history entries. */
+.dgc {
+  max-height: 420px;
+  padding: 14px 16px 16px;
+  overflow: auto;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dgc:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.dg-entry .dgc {
+  border-top: 1px solid var(--border);
+}
+.dgc p {
+  margin: 6px 0 0;
+}
+.dgc-date,
+.dgc-label,
+.dgc .dgc-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.dgc-headline {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.dgc .dgc-summary {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+.dgc section {
+  margin-top: 18px;
+}
+.dgc h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dgc-label {
+  margin-top: 10px;
+}
+.dgc ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dgc li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.dgc-name {
+  flex: 1;
+  min-width: 0;
+}
+.dgc-name small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.dgc-price {
+  color: var(--muted);
+}
+.dgc-pct {
+  min-width: 60px;
+  text-align: right;
+}
+.dgc-pct.up {
+  color: var(--up);
+}
+.dgc-pct.down {
+  color: var(--down);
+}
+.dgc-pct.flat {
+  color: var(--muted);
+}
+
+/* ======== Navigator → Digest ======== */
+.dgc-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dgc-link:hover {
+  color: var(--accent-text);
+}
+.dgc-link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* The panel scrolls, not the digest in it. */
+.dgp .dgc,
+.dgp .dg-body {
+  max-height: none;
+  background: none;
+}
+.dgp .dgc {
+  padding: 12px;
+}
+.dgp-card {
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.dgp-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 3px 4px 3px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.dgp-bar .io-icon-btn {
+  flex: none;
+  min-width: 28px;
+  height: 28px;
+}
+.dgp-sent {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.dgp-sent .al-chip {
+  margin: 0;
+}
+.dgp-fail {
+  flex-basis: 100%;
+  color: var(--down);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.dgp-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+.dgp-next > span {
+  flex: 1;
+  min-width: 0;
+}
+.dgp-next strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.dgp-next > svg {
+  flex: none;
+}
+.dgp-label {
+  margin: 6px 0 8px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+.dgp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dgp-list .dgp-label {
+  margin-bottom: 2px;
+}
+.dgp-row {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+button.dgp-row,
+.dgp-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 9px;
+  cursor: pointer;
+}
+.dgp-row:hover,
+.dgp-next:hover {
+  border-color: var(--border-strong);
+  background: var(--raised);
+}
+button.dgp-row:focus-visible,
+.dgp-next:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.dgp-row[aria-current] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-soft);
+}
+.dgp-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--muted);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+button.dgp-row:hover .dgp-tile,
+.dgp-row[aria-current] .dgp-tile,
+.dgp-edition.on .dgp-tile {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.dgp-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.dgp-name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.dgp-sub {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+button.dgp-row .dgp-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dgp-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 10px 45px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dgp-time .io-input {
+  width: auto;
+  height: 28px;
+}
+.dgp-edition .dg-field-error {
+  margin: -4px 10px 10px 45px;
+}
+.dgp-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.nav-dot {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-sizing: content-box;
+}
+@media (pointer: coarse) {
+  .dgp-next,
+  .dgp-bar .io-icon-btn {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .dgp input.io-input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dgp-row,
+  .dgp-tile,
+  .dgp-next {
+    transition: none;
+  }
 }

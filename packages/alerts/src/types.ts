@@ -282,6 +282,8 @@ export interface ServiceHeartbeat {
   waiting?: WaitingAlert[];
   /** Counters and the evaluation-lag histogram (absent from services older than this field). */
   metrics?: ServiceMetricsSnapshot;
+  /** Whether screener script columns are computed (absent from services older than this field). */
+  screener?: boolean;
 }
 
 /** docs/design/metrics.md §6. Counters are cumulative since the service started. */

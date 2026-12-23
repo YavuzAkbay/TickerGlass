@@ -13,21 +13,26 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
-from .. import __version__
+from .. import __version__, restart
 from .. import models as m
 from ..backups.snapshot import sqlite_copy
 from ..deps import AdminDep, SettingsDep, UserDep
 from ..intervals import ALIASES
+from ..mcp.switch import save_enabled as save_mcp_enabled
 from ..ownership import system_session
 from ..providers.registry import is_configured
 from ..services.archive import HistoryArchive
+from ..services.archive_config import save_archive_config
 from ..services.cache_source import CACHE_SOURCE_KEY, LEGACY_SOURCE
 from ..stack import SwitchRefused
 from ..userdata.alerts import ServiceHeartbeat
+from .backups import UPLOAD_HEADER
 from .backups import summary as backup_summary
 
 log = logging.getLogger(__name__)
@@ -124,6 +129,41 @@ def status(request: Request, settings: SettingsDep, who: UserDep) -> dict[str, A
     }
 
 
+class McpBody(BaseModel):
+    enabled: bool
+
+
+@router.get("/mcp")
+def mcp_status(_: UserDep, request: Request) -> dict[str, bool]:
+    """Whether AI clients can connect (`/api/mcp`)."""
+    return {"enabled": request.app.state.mcp is not None}
+
+
+@router.put("/mcp")
+async def mcp_set(body: McpBody, _: AdminDep, request: Request) -> dict[str, bool]:
+    """Turn the MCP server on or off, for every user; at once, and kept across restarts."""
+    state = request.app.state
+    await state.mcp_switch.set(body.enabled)
+    await run_in_threadpool(save_mcp_enabled, state.engine, body.enabled)
+    log.warning("MCP server turned %s in the app", "on" if body.enabled else "off")
+    return {"enabled": state.mcp is not None}
+
+
+@router.post("/restart", status_code=202)
+def restart_server(_: AdminDep, request: Request) -> dict[str, str]:
+    """Restart the server, which applies a staged restore. Answers with the id of this start:
+    the new one is up when `GET /health/ready` carries another (`X-TickerGlass-Boot`)."""
+    if request.headers.get(UPLOAD_HEADER) != "1":  # not from another site's page
+        raise HTTPException(403, f"the restart needs the `{UPLOAD_HEADER}: 1` header")
+    if not restart.available():
+        raise HTTPException(501, "this server cannot restart itself")
+    if request.app.state.backups.running:
+        raise HTTPException(409, "a backup is running; try again when it has finished")
+    log.warning("restart requested in the app")
+    restart.request()
+    return {"boot": restart.BOOT_ID}
+
+
 @router.post("/cache/clear", response_model=None)
 async def cache_clear(_: AdminDep, request: Request) -> dict[str, Any] | JSONResponse:
     """Wipe cached market data: the bars DB (bars, series bookkeeping, symbol
@@ -152,7 +192,36 @@ async def cache_clear(_: AdminDep, request: Request) -> dict[str, Any] | JSONRes
 def archive_status(_: AdminDep, request: Request) -> dict[str, Any]:
     """The local history archive: whether it is on, its size and the series in it."""
     archive: HistoryArchive = request.app.state.archive
-    return archive.status()
+    return {**archive.status(), "copying": request.app.state.switcher.archive_seeding}
+
+
+class ArchiveConfigBody(BaseModel):
+    #: Omitted: unchanged.
+    enabled: bool | None = None
+    #: Archived bars allowed; omitted: unchanged. Lowering it deletes nothing.
+    maxRows: int | None = Field(default=None, ge=1, le=1_000_000_000)
+
+
+@router.put("/archive", response_model=None)
+async def archive_config(
+    body: ArchiveConfigBody, _: AdminDep, request: Request
+) -> dict[str, Any] | JSONResponse:
+    """Switch the archive on or off and set its limit; takes effect at once and is kept
+    across restarts. Answers like the GET."""
+    state = request.app.state
+    archive: HistoryArchive = state.archive
+    # Stored first: what runs must not differ from what the next start uses.
+    await run_in_threadpool(
+        save_archive_config, state.engine, enabled=body.enabled, max_rows=body.maxRows
+    )
+    if body.maxRows is not None:
+        archive.max_rows = body.maxRows
+    if body.enabled is not None:
+        try:
+            await state.switcher.set_archive(body.enabled)
+        except SwitchRefused as exc:
+            return JSONResponse({"detail": exc.detail, "code": exc.code}, status_code=exc.status)
+    return await run_in_threadpool(archive_status, _, request)
 
 
 @router.delete("/archive")

@@ -179,6 +179,7 @@ test('Server tab: insider sweep toggle, partial PUT, sweep now with status polli
   await openChartSettings(page);
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('tab', { name: 'Server' }).click();
+  await dialog.getByRole('tab', { name: 'SEC EDGAR' }).click();
 
   const block = dialog.getByTestId('sec-insiders');
   await expect(block.getByTestId('sec-insiders-sweep')).toHaveCount(0);

@@ -107,13 +107,25 @@ export interface ScanResponse {
 }
 
 export type FieldCategory =
-  'meta' | 'price' | 'performance' | 'technical' | 'volume' | 'fundamental' | 'insider';
+  | 'meta'
+  | 'price'
+  | 'performance'
+  | 'technical'
+  | 'volume'
+  | 'fundamental'
+  | 'insider'
+  /** The caller's script columns (`script:<id>`). */
+  | 'script';
 
 export type FieldType =
   'number' | 'percent' | 'money' | 'int' | 'bool' | 'enum' | 'date' | 'string';
 
 export interface FieldDef {
   id: string;
+  /** The user's name of a script field; built-in fields are named by i18n. */
+  label?: string | null;
+  /** Script fields: the values are not from the current definition or day. */
+  stale?: boolean | null;
   category: FieldCategory;
   type: FieldType;
   unit: string | null;

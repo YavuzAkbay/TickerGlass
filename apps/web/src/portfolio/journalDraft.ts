@@ -1,6 +1,6 @@
 /** Journal entry form state <-> API body. Pure. */
 import { rMultiple, type ClosedLot } from '@tickerglass/portfolio';
-import type { JournalEntry, JournalIn } from '../api/portfolio';
+import type { JournalEntry, JournalIn, PlanSide, PlanStatus } from '../api/portfolio';
 import { parseTyped } from './txForm';
 
 export const MAX_TAGS = 20;
@@ -16,9 +16,22 @@ export interface JournalDraft {
   /** Typed numbers; '' = none. */
   stop: string;
   rMultiple: string;
+  /** Trade plan; null status = an ordinary entry (the plan fields are then kept as they are). */
+  status: PlanStatus | null;
+  side: PlanSide | null;
+  entry: string;
+  target: string;
+  quantity: string;
 }
 
-export type JournalDraftErrors = Partial<Record<'symbol' | 'setup' | 'stop' | 'rMultiple', string>>;
+export type JournalDraftErrors = Partial<
+  Record<
+    'symbol' | 'setup' | 'stop' | 'rMultiple' | 'side' | 'entry' | 'target' | 'quantity',
+    string
+  >
+>;
+
+const typed = (n: number | null): string => (n === null ? '' : String(n));
 
 export function draftFromEntry(e: JournalEntry): JournalDraft {
   return {
@@ -28,6 +41,11 @@ export function draftFromEntry(e: JournalEntry): JournalDraft {
     tags: [...e.tags],
     stop: e.stop === null ? '' : String(e.stop),
     rMultiple: e.rMultiple === null ? '' : String(e.rMultiple),
+    status: e.status,
+    side: e.side,
+    entry: typed(e.entry),
+    target: typed(e.target),
+    quantity: typed(e.quantity),
   };
 }
 
@@ -63,6 +81,30 @@ export function draftToIn(d: JournalDraft, noteId: string | null): DraftResult {
     if (!Number.isFinite(r)) errors.rMultiple = 'Not a number';
     else rMultiple = r;
   }
+
+  /** A typed price/size: null when empty; must be above 0 when given. */
+  const positive = (text: string, key: 'entry' | 'target' | 'quantity'): number | null => {
+    const n = parseTyped(text);
+    if (n === null) return null;
+    if (!Number.isFinite(n) || n <= 0) errors[key] = 'Must be above 0';
+    else return n;
+    return null;
+  };
+  const entry = positive(d.entry, 'entry');
+  const target = positive(d.target, 'target');
+  const quantity = positive(d.quantity, 'quantity');
+  if (d.status === 'planned') {
+    if (!d.side) errors.side = 'Choose long or short';
+    if (entry === null && !errors.entry) errors.entry = 'Required for a plan';
+    if ((stop === null || stop <= 0) && !errors.stop) errors.stop = 'Required for a plan';
+    if (d.side && entry !== null && stop !== null && stop > 0) {
+      const long = d.side === 'long';
+      if (long ? stop >= entry : stop <= entry)
+        errors.stop = `Must be ${long ? 'below' : 'above'} the entry`;
+      if (target !== null && (long ? target <= entry : target >= entry))
+        errors.target = `Must be ${long ? 'above' : 'below'} the entry`;
+    }
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -74,8 +116,37 @@ export function draftToIn(d: JournalDraft, noteId: string | null): DraftResult {
       tags: d.tags,
       stop,
       rMultiple,
+      status: d.status,
+      side: d.side,
+      entry,
+      target,
+      quantity,
     },
   };
+}
+
+/** Status filter chips of the journal list. */
+export type StatusFilter = 'all' | PlanStatus;
+
+/** Entries of `status` ('all' keeps every entry, plans or not). */
+export function filterByStatus(
+  entries: readonly JournalEntry[],
+  status: StatusFilter,
+): JournalEntry[] {
+  return status === 'all' ? [...entries] : entries.filter((e) => e.status === status);
+}
+
+/** Reward to risk of a plan: null without a target or on the wrong side of the entry. */
+export function planRR(
+  side: PlanSide | null,
+  entry: number | null,
+  stop: number | null,
+  target: number | null,
+): number | null {
+  if (!side || entry === null || stop === null || target === null) return null;
+  const risk = side === 'long' ? entry - stop : stop - entry;
+  const reward = side === 'long' ? target - entry : entry - target;
+  return risk > 0 && reward > 0 ? reward / risk : null;
 }
 
 /** Entries matching `filter`: `tag:<tag>`, `setup:<setup>`; '' keeps all. */

@@ -3,7 +3,7 @@ import logging
 import math
 import time
 from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
@@ -34,7 +34,10 @@ from .desktop_guard import DesktopGuard
 from .live import LiveHub, LiveSource, Poller
 from .logredact import install_log_redaction
 from .mcp.gate import McpGate
+from .mcp.switch import LazyEndpoint, McpSwitch
+from .mcp.switch import load_enabled as load_mcp_enabled
 from .metrics import Metrics, MetricsMiddleware
+from .notifications.channel_config import load_channel_configs
 from .notifications.dispatcher import Dispatcher
 from .ownership import system_session
 from .providers.base import (
@@ -49,11 +52,13 @@ from .providers.base import (
 from .providers.registry import PROVIDERS, ProviderSpec, env_cache_source, is_configured
 from .routes import (
     ai,
+    ai_conversations,
     alerts,
     auth,
     backups,
     bars,
     breadth,
+    brokers,
     cache,
     calendar,
     digest,
@@ -70,6 +75,7 @@ from .routes import (
     portfolio,
     providers,
     screener,
+    screener_scripts,
     screens,
     sec,
     server,
@@ -84,11 +90,16 @@ from .routes import (
 from .routes import health as health_routes
 from .routes import metrics as metrics_routes
 from .services.archive import HistoryArchive
+from .services.archive_config import load_archive_config
 from .services.breadth.store import BreadthStore
+from .services.brokers.job import BrokerSyncJob
+from .services.brokers.secretbox import make_box
+from .services.brokers.sync import BrokerService
 from .services.cache_gate import CacheGate, CacheRetired
 from .services.cache_source import ensure_cache_source
 from .services.digest.job import DigestJob
 from .services.local import LocalStore
+from .services.macro.job import MacroJob
 from .services.provider_choice import SelectedBy, env_choice, resolve_startup_provider
 from .services.provider_config import load_into_registry
 from .services.screener.universe import seed_bundle
@@ -188,6 +199,9 @@ def create_app(
             seed_bundle(seed_session, settings)
         # Keys entered in the app, before the first provider is built.
         load_into_registry(engine)
+        # Notification channels entered in the app, before anything delivers.
+        app.state.channel_box = make_box(settings)
+        load_channel_configs(engine, app.state.channel_box)
         stats = CacheStats()
         app.state.cache_stats = stats
         gate = CacheGate()
@@ -203,9 +217,11 @@ def create_app(
             source = env_cache_source(spec)
             if source is not None:
                 ensure_cache_source(engine, source)
-        # Bars kept permanently (ARCHIVE_ENABLED); like the imported ones, instance-wide.
+        # Bars kept permanently (switched on in the app, or ARCHIVE_ENABLED); like the
+        # imported ones, instance-wide.
+        archive_config = load_archive_config(engine, settings)
         archive = HistoryArchive(
-            engine, enabled=settings.archive_enabled, max_rows=settings.archive_max_rows
+            engine, enabled=archive_config.enabled, max_rows=archive_config.max_rows
         )
         app.state.archive = archive
         stack = build_stack(
@@ -258,12 +274,20 @@ def create_app(
         )
         app.state.filing_alerts = filing_job
         filing_job.start()
+        broker_service = BrokerService(engine, settings)
+        app.state.brokers = broker_service
+        broker_job = BrokerSyncJob(engine, settings, lambda: app.state.brokers)
+        app.state.broker_sync = broker_job
+        broker_job.start()
         holders_job = HoldersJob(engine, settings, holders=lambda: app.state.holders)
         app.state.holders_job = holders_job
         holders_job.start()
         sweep_job = InsiderSweepJob(engine, settings, insiders=lambda: app.state.insiders)
         app.state.insider_sweep = sweep_job
         sweep_job.start()
+        macro_job = MacroJob(engine, settings)
+        app.state.macro = macro_job
+        macro_job.start()
         switcher = ProviderSwitcher(
             app,
             engine,
@@ -277,29 +301,25 @@ def create_app(
         app.state.switcher = switcher
         await switcher.start_current()
         backup_service = BackupService(engine, settings)
+        backup_service.load_config(app.state.channel_box)
         app.state.backups = backup_service
         backup_scheduler = BackupScheduler(backup_service)
         app.state.backup_scheduler = backup_scheduler
         backup_scheduler.start()
-        mcp_stack = AsyncExitStack()
-        if settings.mcp_enabled:
-            # Imported here: the SDK is only loaded when the endpoint is on. A new runtime per
-            # startup (a session manager runs once); it serves `/api/mcp` while this is open.
-            from .mcp.server import McpRuntime
-
-            mcp_runtime = McpRuntime(app)
-            await mcp_stack.enter_async_context(mcp_runtime.run())
-            app.state.mcp = mcp_runtime
+        mcp_switch = McpSwitch(app)
+        app.state.mcp_switch = mcp_switch
+        await mcp_switch.set(load_mcp_enabled(engine, settings.mcp_enabled))
         app.state.ready = True  # `GET /api/health/ready`
         yield
         app.state.ready = False
-        app.state.mcp = None
-        await mcp_stack.aclose()
+        await mcp_switch.set(False)
         await backup_scheduler.stop()
         await asyncio.to_thread(backup_service.join, 10)
+        await macro_job.stop()
         await sweep_job.stop()
         await holders_job.stop()
         await filing_job.stop()
+        await broker_job.stop()
         await digest_job.stop()
         await dispatcher.stop()
         # First: waits for a switch in progress (it holds the switcher's lock) and refuses
@@ -316,7 +336,7 @@ def create_app(
     # Ask AI: resolved on first use (the in-app settings live in the database).
     app.state.ai_runtime = None
     app.state.ai_active = set()
-    app.state.mcp = None  # the MCP runtime while serving (MCP_ENABLED), see `mcp/server.py`
+    app.state.mcp = None  # the MCP runtime while it is on, see `mcp/switch.py`
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,
@@ -349,22 +369,19 @@ def create_app(
             logging.getLogger("tickerglass.auth").warning(
                 "AUTH_ALLOW_ANY_USER=true: every account your identity provider accepts can sign in"
             )
-    # `/api/mcp` takes bearer tokens only (mcp/gate.py); None while MCP is off (404).
-    mcp_gate = (
-        McpGate(
-            settings,
-            auth_enabled=authenticator is not None,
-            failures=LoginLimiter(),
-            trusted=parse_networks(settings.trusted_proxies),
-        )
-        if settings.mcp_enabled
-        else None
+    # `/api/mcp` takes bearer tokens only (mcp/gate.py), and is a 404 while MCP is off.
+    mcp_gate = McpGate(
+        settings,
+        auth_enabled=authenticator is not None,
+        failures=LoginLimiter(),
+        trusted=parse_networks(settings.trusted_proxies),
     )
     app.add_middleware(
         AuthMiddleware,
         authenticator=authenticator,
         internal_token=settings.alerts_internal_token,
         mcp=mcp_gate,
+        mcp_on=lambda: app.state.mcp is not None,
     )
     # Opt-in Prometheus metrics (docs/design/metrics.md). Outermost, so it also counts what
     # the guards above refuse. The collector reads `app.state` lazily, at scrape time.
@@ -383,8 +400,12 @@ def create_app(
         app.add_middleware(DesktopGuard, token=settings.desktop_token, port=settings.api_port)
 
     @app.exception_handler(RequestValidationError)
-    async def _invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
-        return JSONResponse({"detail": _finite(jsonable_encoder(exc.errors()))}, status_code=422)
+    async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = exc.errors()
+        if "/brokers" in request.url.path or "/alerts/channels" in request.url.path:
+            # The rejected input may be a credential (a mistyped field name): never echo.
+            errors = [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in errors]
+        return JSONResponse({"detail": _finite(jsonable_encoder(errors))}, status_code=422)
 
     @app.exception_handler(SymbolNotFound)
     async def _not_found(_: Request, exc: SymbolNotFound) -> JSONResponse:
@@ -461,10 +482,13 @@ def create_app(
     api.include_router(calendar.router)
     api.include_router(peers.router)
     api.include_router(screens.router)
+    api.include_router(screener_scripts.router)
     api.include_router(alerts.router)
     api.include_router(digest.router)
     api.include_router(filing_alerts.router)
     api.include_router(portfolio.router)
+    api.include_router(brokers.router)
+    api.include_router(ai_conversations.router)
     api.include_router(ai.router)
     api.include_router(auth.router)
     api.include_router(users.router)
@@ -475,11 +499,8 @@ def create_app(
     api.include_router(transfer.router)
     app.include_router(api)
     app.include_router(live.router)
-    if settings.mcp_enabled:
-        from .mcp.server import McpEndpoint
-
-        # An ASGI route (not a Mount): exactly `/api/mcp`, no redirect on the bare path.
-        app.router.routes.append(Route("/api/mcp", McpEndpoint(), include_in_schema=False))
+    # An ASGI route (not a Mount): exactly `/api/mcp`, no redirect on the bare path.
+    app.router.routes.append(Route("/api/mcp", LazyEndpoint(), include_in_schema=False))
     if settings.metrics_enabled:
         app.include_router(metrics_routes.router)
     return app

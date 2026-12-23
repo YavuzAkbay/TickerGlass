@@ -127,6 +127,7 @@ const PANELS: [NavSection | 'details', string][] = [
   ['watchlist', 'Watchlist'],
   ['hotlists', 'Hotlists'],
   ['alerts', 'Alerts'],
+  ['digest', 'Digest'],
   ['timeline', 'Timeline'],
   ['calendar', 'Calendar'],
   ['fundamentals', 'Fundamentals'],

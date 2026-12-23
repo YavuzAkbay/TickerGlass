@@ -136,6 +136,21 @@ describe('position stats', () => {
     expect(s.stopPercent).toBeCloseTo(-5, 9);
   });
 
+  it('rounds down to whole units unless turned off; value and account share', () => {
+    const base = { accountSize: 1000, lotSize: 1, risk: 1, riskUnit: 'percent' as const };
+    const whole = positionStats(100, 110, 93, base); // risk 10 / 7 = 1.428...
+    expect(whole.qty).toBe(1);
+    expect(whole.lossAmount).toBe(7);
+    expect(whole.profitAmount).toBe(10);
+    expect(whole.positionValue).toBe(100);
+    expect(whole.accountPercent).toBe(10);
+    const frac = positionStats(100, 110, 93, { ...base, wholeUnits: false });
+    expect(frac.qty).toBeCloseTo(10 / 7, 9);
+    expect(positionStats(100, 110, 93, { ...base, accountSize: 0 }).accountPercent).toBeNaN();
+    // Old drawings without the key size in whole units.
+    expect(positionStats(100, 110, 93, base).qty).toBe(1);
+  });
+
   it('currency risk, lot size and a zero stop distance', () => {
     const s = positionStats(100, 90, 104, {
       accountSize: 1000,
@@ -145,9 +160,11 @@ describe('position stats', () => {
     });
     expect(s.riskAmount).toBe(40);
     expect(s.qty).toBe(1);
+    expect(s.positionValue).toBe(1000);
     expect(s.riskReward).toBe(2.5);
     expect(s.profitAmount).toBe(100);
     const z = positionStats(100, 110, 100, POSITION_DEFAULTS);
+    expect(z.accountPercent).toBe(0);
     expect(z.qty).toBe(0);
     expect(z.riskReward).toBe(Infinity);
   });
@@ -216,7 +233,15 @@ describe('long / short position tools', () => {
     ]);
     const r2 = recordingContext();
     def.render(r2.rc, g, d.style, SELECTED);
-    expect(r2.texts.slice(2)).toEqual(['Qty: 25', 'Risk/Reward Ratio: 2.00']);
+    expect(r2.texts.slice(2)).toEqual([
+      'Qty: 25',
+      'Risk/Reward Ratio: 2.00',
+      'Value: 1250.00 (125.0% of account)',
+    ]);
+    // Compact mode drops the Value line (the stats box is sized from the lines drawn).
+    const r3 = recordingContext();
+    def.render(r3.rc, g, { ...d.style, compact: true }, SELECTED);
+    expect(r3.texts.slice(2)).toEqual(['Qty: 25', 'Risk/Reward Ratio: 2.00']);
     expect(def.priceAxisLabels!(d, d.style, SELECTED).map((l) => l.value)).toEqual([50, 70, 40]);
     expect(def.priceAxisLabels!(d, d.style, IDLE)).toEqual([]);
     expect(def.shiftConstraint).toBe('none');

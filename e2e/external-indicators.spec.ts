@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openOverflowItem, test } from './fixtures';
+import { expect, openIndicatorPicker, openOverflowItem, test } from './fixtures';
 import { firstChart, freshBoot } from './persistence';
 
 declare global {
@@ -14,7 +14,7 @@ const ready = (page: Page) => page.waitForFunction(() => window.chart?.store.len
 
 /** Add the first indicator matching `query` from the Indicators dialog. */
 async function addIndicator(page: Page, query: string) {
-  await page.getByRole('button', { name: 'Indicators', exact: false }).first().click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await search.fill(query);
   await expect(page.locator('.ind-row').first()).toBeVisible();

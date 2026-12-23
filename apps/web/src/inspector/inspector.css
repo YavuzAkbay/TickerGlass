@@ -207,12 +207,6 @@
 .insp-settings select.dlg-select {
   min-width: 0;
   max-width: 100%;
-  padding-right: 28px;
-  appearance: none;
-  background: var(--input-bg)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a949c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-    no-repeat right 10px center;
-  text-overflow: ellipsis;
 }
 .insp-settings .drw-inline {
   display: flex;
@@ -359,7 +353,7 @@
 }
 
 /* Phones: a bottom sheet over the chart and the tab bar (with its own safe-area padding). */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .inspector.sheet {
     position: fixed;
     left: env(safe-area-inset-left);
@@ -375,7 +369,29 @@
     animation: sheet-up 180ms ease-out;
   }
   .inspector.sheet .inspector-head {
+    position: relative;
     padding-left: 16px;
+    touch-action: none;
+  }
+  .inspector.sheet .inspector-head::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-strong);
+  }
+}
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  .inspector.sheet {
+    top: env(safe-area-inset-top);
+    left: auto;
+    width: min(440px, 60vw);
+    height: auto;
+    border-width: 0 0 0 1px;
+    border-radius: var(--radius-float) 0 0 0;
   }
 }
 

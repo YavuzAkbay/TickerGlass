@@ -9,14 +9,14 @@ Each series is a symbol, `BREADTH:<UNIVERSE>.<METRIC>`, for example `BREADTH:SP5
 like any other symbol on the chart: indicators, compare, formulas (`BREADTH:SP500.ADV /
 BREADTH:SP500.DEC`), watchlists, alerts and the strategy tester read it through the normal bars API.
 
-Design note: [design/roadmap-v4.md](design/roadmap-v4.md#d2a-breadth-series--wip).
+Design note: [design/roadmap-v4.md](design/roadmap-v4.md#d2a-breadth-series--done-2026-12-16).
 
 ## Universes
 
-| Universe | Members |
-| --- | --- |
+| Universe          | Members                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `SP500`, `NDX100` | The bundled S&P 500 and Nasdaq-100 lists (one universe per shared index list; an overridden list counts as overridden) |
-| `STOCKS` | Every tracked stock-class symbol (crypto, ETFs and commodities are left out) |
+| `STOCKS`          | Every tracked stock-class symbol (crypto, ETFs and commodities are left out)                                           |
 
 `GET /api/breadth/universes` lists the universes that have data, with the first and latest session day,
 the number of members counted on the latest day, the latest value of every metric, and the symbol of
@@ -24,15 +24,15 @@ each series. It is empty until the first screener snapshot run has finished.
 
 ## Metrics
 
-| Metric | Value |
-| --- | --- |
+| Metric                           | Value                                                                                                                                     |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `ABOVE20`, `ABOVE50`, `ABOVE200` | Percent of members whose close is above their 20, 50 or 200-day simple average. Only members with that many bars count in the denominator |
-| `HIGHS`, `LOWS` | Members closing above the highest / below the lowest close of the 252 sessions before |
-| `NHNL` | `HIGHS - LOWS` |
-| `ADV`, `DEC` | Members closing above / below the previous close |
-| `NETADV` | `ADV - DEC` |
-| `ADLINE` | Running sum of `NETADV` over the stored history |
-| `MCO` | McClellan oscillator: EMA19 minus EMA39 of the ratio-adjusted net advances `1000 * (ADV - DEC) / (ADV + DEC)` |
+| `HIGHS`, `LOWS`                  | Members closing above the highest / below the lowest close of the 252 sessions before                                                     |
+| `NHNL`                           | `HIGHS - LOWS`                                                                                                                            |
+| `ADV`, `DEC`                     | Members closing above / below the previous close                                                                                          |
+| `NETADV`                         | `ADV - DEC`                                                                                                                               |
+| `ADLINE`                         | Running sum of `NETADV` over the stored history                                                                                           |
+| `MCO`                            | McClellan oscillator: EMA19 minus EMA39 of the ratio-adjusted net advances `1000 * (ADV - DEC) / (ADV + DEC)`                             |
 
 Details that matter when reading them:
 

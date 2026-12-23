@@ -66,16 +66,16 @@ and stops after 30 % of the daily credits. **Demo** provider: everything is comp
 Percent fields are in percent (`5` = 5 %). Field ids are stable (`schemaVersion: 1`); `GET /api/screener/fields`
 lists them with their type and whether the current provider can fill them.
 
-| Category         | Fields (id: unit)                                                                                                                                                                                                                       |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Meta             | `name`, `cls`, `group`, `exchange`                                                                                                                                                                                                      |
-| Price            | `last` (price), `chg1d` (%), `gapPct` (%)                                                                                                                                                                                               |
-| Performance      | `perf1w`, `perf1m`, `perf3m`, `perf6m`, `perfYtd`, `perf1y` (all %)                                                                                                                                                                     |
-| Volume           | `volume`, `avgVol30` (shares), `relVol` (volume / 30-day average, x), `avgDollarVol30` (close x volume, in the symbol's quote currency)                                                                                                 |
-| Technical        | `rsi14` (0-100, Wilder), `sma20`, `sma50`, `sma200` (price), `pctVsSma20`, `pctVsSma50`, `pctVsSma200` (%), `atr14` (price), `atrPct` (% of price), `smaCross` (`golden`, `death` or empty, 50 vs 200-day), `daysSinceCross` (sessions) |
-| Technical (W, M) | `rsi14W`, `rsi14M` (0-100), `sma10W`, `sma20W`, `sma50W`, `sma6M`, `sma12M` (price), `pctVsSma20W`, `pctVsSma50W`, `pctVsSma12M` (%)                                                                                                    |
-| 52 weeks         | `hi52`, `lo52` (price), `pctOffHi52`, `pctOffLo52` (%), `newHi52`, `newLo52` (true/false)                                                                                                                                               |
-| Fundamental      | `mcap` (USD), `pe`, `fwdPe`, `eps`, `divYield` (%), `beta`, `sector`, `industry`, `nextEarnings` (unix seconds), `daysToEarnings` (whole days, rounded down)                                                                            |
+| Category         | Fields (id: unit)                                                                                                                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Meta             | `name`, `cls`, `group`, `exchange`                                                                                                                                                                                                                                                  |
+| Price            | `last` (price), `chg1d` (%), `gapPct` (%)                                                                                                                                                                                                                                           |
+| Performance      | `perf1w`, `perf1m`, `perf3m`, `perf6m`, `perfYtd`, `perf1y` (all %)                                                                                                                                                                                                                 |
+| Volume           | `volume`, `avgVol30` (shares), `relVol` (volume / 30-day average, x), `avgDollarVol30` (close x volume, in the symbol's quote currency)                                                                                                                                             |
+| Technical        | `rsi14` (0-100, Wilder), `sma20`, `sma50`, `sma200` (price), `pctVsSma20`, `pctVsSma50`, `pctVsSma200` (%), `atr14` (price), `atrPct` (% of price), `smaCross` (`golden`, `death` or empty, 50 vs 200-day), `daysSinceCross` (sessions)                                             |
+| Technical (W, M) | `rsi14W`, `rsi14M` (0-100), `sma10W`, `sma20W`, `sma50W`, `sma6M`, `sma12M` (price), `pctVsSma20W`, `pctVsSma50W`, `pctVsSma12M` (%)                                                                                                                                                |
+| 52 weeks         | `hi52`, `lo52` (price), `pctOffHi52`, `pctOffLo52` (%), `newHi52`, `newLo52` (true/false)                                                                                                                                                                                           |
+| Fundamental      | `mcap` (USD), `pe`, `fwdPe`, `eps`, `divYield` (%), `beta`, `sector`, `industry`, `nextEarnings` (unix seconds), `daysToEarnings` (whole days, rounded down)                                                                                                                        |
 | Insider (opt-in) | `insiderNetValue90d` (USD), `insiderNetShares90d` (shares), `insiderBuyers90d`, `insiderSellers90d` (insiders): open-market buys and sales of the last 90 days; empty until the admin turns on the sweep (Settings -> Server -> SEC EDGAR, see sec.md) and the stock has been swept |
 
 Notes on units and definitions:
@@ -322,3 +322,41 @@ show as unavailable in its rule builder.
 See [LIMITATIONS](LIMITATIONS.md#screener). In short: daily data only, a US-session schedule, curated index
 lists, technicals only with Twelve Data, synthetic data with the demo provider, no currency conversion and a
 US-only holiday calendar.
+
+## Script columns
+
+A script column is one plot output of one of your saved scripts, with its inputs, computed on
+daily bars for every symbol the screener tracks. A scan treats it like any other number field:
+filter, sort, show and cross. It compares, in both directions, with a number or any numeric
+field other than a date, whatever its unit (`last > script:<id>`, or one script column against
+another); `crossesAbove` / `crossesBelow` need a previous value on both sides. Its field id is `script:<columnId>`, and `GET /api/screener/fields`
+lists your columns in the category `script`.
+
+The values are computed by the **alerts service**, so it must be running; the API never runs
+script code. A column is computed when you save it or its script, and again after each finished
+snapshot run (a rerun of the same day included). Until a new run finishes the previous values
+stay visible, marked `stale`. Switching the data source or clearing the cache drops the values;
+they come back after the next snapshot run that refreshes a symbol (after a cache clear,
+start one from the screener or wait for the daily run).
+
+Limits: 5 columns per user. Scripts that repaint, scripts that do not compile and non-plot
+outputs are refused. A symbol whose script throws or gives a non-finite value is empty and
+counted as failed. A failed run is retried after an hour; a run that is never finished is
+handed out again after five minutes. Both count towards three attempts per version.
+Deleting a script leaves its columns showing an error. Not supported: formulas over script
+columns, and alerts on saved screens that filter or sort by one (an import switches such an
+alert off). Column definitions are not part of the user data export.
+
+| Route                               | Purpose                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `GET /api/screener/scripts`         | your columns with `status` (`waiting`, `running`, `ready`, `stale`, `error`) and `serviceOnline` |
+| `POST /api/screener/scripts`        | create (`{scriptId, output, inputs, name}`)                                                      |
+| `PUT /api/screener/scripts/{id}`    | change (same body)                                                                               |
+| `DELETE /api/screener/scripts/{id}` | remove the column and its values                                                                 |
+
+The service routes (`X-Alerts-Token`) are `GET .../scripts/work`, `GET .../scripts/bars` and
+`POST .../scripts/results`. Each series of `bars` carries its symbol's `timezone` and `session` (null when unknown). Without stored symbol
+metadata they come from static rules (crypto, FX, exchange suffix, US stocks and ETFs); futures
+and indices then have a null session, which anchors calendar periods to the calendar day until
+the symbol has been opened once. A heartbeat
+with `screener: false` shows the service as offline for script columns.

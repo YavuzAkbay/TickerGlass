@@ -11,6 +11,7 @@ import {
   PanelTop,
   Plug,
   Ruler,
+  Send,
   Server,
   Sparkles,
   UserRound,
@@ -31,6 +32,7 @@ import {
   type PriceScaleMode,
 } from '@tickerglass/engine';
 import { AlertsSettingsTab } from '../alerts/SettingsTab';
+import { ChannelsTab } from '../channels/ChannelsTab';
 import { DigestTab } from '../digest/DigestTab';
 import { EventsTab } from '../events/EventsTab';
 import { errorMessage } from '../api/client';
@@ -76,6 +78,7 @@ type TabId =
   | 'trading'
   | 'alerts'
   | 'digest'
+  | 'channels'
   | 'events'
   | 'dataSource'
   | 'server'
@@ -99,6 +102,7 @@ const TABS: {
   { id: 'trading', label: 'settings.tab.trading', icon: Briefcase },
   { id: 'alerts', label: 'settings.tab.alerts', icon: AlarmClock },
   { id: 'digest', label: 'settings.tab.digest', icon: Newspaper },
+  { id: 'channels', label: 'settings.tab.channels', icon: Send },
   { id: 'dataSource', label: 'settings.tab.dataSource', icon: Database },
   { id: 'server', label: 'settings.tab.server', icon: Server },
   { id: 'ai', label: 'settings.tab.ai', icon: Sparkles },
@@ -616,9 +620,11 @@ export default function SettingsDialog({ onClose, arg }: { onClose: () => void; 
       </>
     );
   } else if (tab === 'alerts') {
-    content = <AlertsSettingsTab />;
+    content = <AlertsSettingsTab onManageChannels={() => setTab('channels')} />;
   } else if (tab === 'digest') {
-    content = <DigestTab />;
+    content = <DigestTab onManageChannels={() => setTab('channels')} />;
+  } else if (tab === 'channels') {
+    content = <ChannelsTab />;
   } else if (tab === 'events') {
     content = <EventsTab />;
   } else if (tab === 'dataSource') {

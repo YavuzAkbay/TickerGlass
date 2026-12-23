@@ -182,7 +182,8 @@ def test_rate_limit_breaker_honours_retry_after_and_backs_off() -> None:
 
     assert guard.on_rate_limited(None) == 60  # doubled
     assert guard.on_rate_limited(None) == 100  # capped
-    assert guard.on_rate_limited(500) == 100  # long hints are capped too
+    assert guard.on_rate_limited(500) == 500  # what the upstream asks for is honoured
+    assert guard.on_rate_limited(10**9) == 24 * 3600  # within reason
     guard.on_success()
     assert guard.snapshot()["backoffS"] == 30
     assert guard.snapshot()["refused"]["rate_limited"] == 2
@@ -873,3 +874,18 @@ def test_news_search_fallback_is_charged(monkeypatch: pytest.MonkeyPatch) -> Non
     prov = GuardedProvider(YahooProvider(min_interval=0), guard, stats)
     assert prov.news("AAPL", 5) == []
     assert stats.counter("upstream.news.requests") == 2
+
+
+def test_hold_blocks_and_openings_are_reported() -> None:
+    clock = FakeClock()
+    guard = make_guard(clock)
+    held: list[float] = []
+    guard.on_hold = held.append
+    assert guard.on_rate_limited(3600) == 3600 and held == [3600]
+    fresh = make_guard(clock)  # after a restart
+    fresh.hold(50)
+    with pytest.raises(RateLimited):
+        fresh.acquire()
+    off = make_guard(clock, cooldown_max_s=0)
+    off.hold(50)
+    off.acquire()

@@ -251,8 +251,8 @@ def check_casaos() -> None:
     if not sx.get("ports") or not sx.get("volumes"):
         err(where, "service x-casaos needs ports and volumes descriptions")
     limits = (svc.get("deploy") or {}).get("resources", {}).get("limits", {})
-    if int(re.sub(r"\D", "", str(limits.get("memory", "0")))) < 1536:
-        err(where, "memory limit for the all-in-one image should be at least 1536M")
+    if int(re.sub(r"\D", "", str(limits.get("memory", "0")))) < 1792:
+        err(where, "memory limit for the all-in-one image should be at least 1792M")
 
 
 # ---------------------------------------------------------------------------- multi-container files

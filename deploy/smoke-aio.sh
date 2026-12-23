@@ -38,7 +38,7 @@ echo "== $image with PUID=$puid PGID=$pgid"
 # SMOKE_DOCKER_ARGS: extra `docker run` flags, e.g. `-e OPENSSL_armcap=0` on arm64 VMs whose
 # CPU flags make OpenSSL crash with "Illegal instruction" (seen under colima; not on CI runners).
 # shellcheck disable=SC2086
-docker run -d --name "$name" --memory 1536m ${SMOKE_DOCKER_ARGS:-} \
+docker run -d --name "$name" --memory 1792m ${SMOKE_DOCKER_ARGS:-} \
   -e PUID="$puid" -e PGID="$pgid" -e MARKET_PROVIDER=demo \
   -p "127.0.0.1:$port:8080" -v "$data:/data" "$image" >/dev/null
 

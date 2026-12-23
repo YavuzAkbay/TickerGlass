@@ -8,6 +8,7 @@ import { errorMessage } from '../api/client';
 import * as persistence from '../api/persistence';
 import { startAlertNotifications } from '../alerts/notify';
 import { startAlertsSync } from '../alerts/sync';
+import { startDigestWatch } from '../digest/store';
 import { isDesktop } from '../desktop';
 import { refreshPermission } from '../desktop/notify';
 import { startDesktopMenuEvents } from '../desktop/prefs';
@@ -156,6 +157,7 @@ export function startPersistence(): () => void {
   notes.start();
   watchlists.start();
   const stopAlerts = startAlertsSync();
+  const stopDigestWatch = startDigestWatch();
   const stopAlertNotify = startAlertNotifications();
   // Desktop shell: learn the OS notification permission once (no module-level side effects).
   if (isDesktop()) void refreshPermission();
@@ -399,6 +401,7 @@ export function startPersistence(): () => void {
     sessionOffs.forEach((off) => off());
     sessionOffs = [];
     stopAlerts();
+    stopDigestWatch();
     stopAlertNotify();
     stopMenuEvents();
     window.removeEventListener('pagehide', onPageHide);

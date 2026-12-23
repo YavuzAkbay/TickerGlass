@@ -1,0 +1,84 @@
+/* Compact layout of the position-size calculator: the result fits without scrolling. */
+.dlg-possize .dlg-settings-content {
+  padding-bottom: 12px;
+}
+.dlg-possize .dlg-row {
+  min-height: 34px;
+}
+.dlg-possize .dlg-row-label {
+  width: 110px;
+}
+.dlg-possize .ps-risk .io-input {
+  width: 80px;
+}
+.dlg-possize .ps-lot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.dlg-possize .ps-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 0;
+}
+.dlg-possize .ps-levels label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.dlg-possize .ps-levels .dlg-number {
+  display: flex;
+}
+.dlg-possize .ps-levels .io-input {
+  width: 100%;
+  min-width: 0;
+  /* The wrapping label is muted and small; the value itself is normal text. */
+  color: var(--text);
+  font-size: var(--font-size);
+}
+.dlg-possize .ps-tag {
+  margin-left: 8px;
+  font-style: normal;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+.dlg-possize .ps-result {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  padding: 4px 0;
+}
+.dlg-possize .ps-result > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dlg-possize .ps-result span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.dlg-possize .ps-result b {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.dlg-possize .ps-skel {
+  display: inline-block;
+  width: 88px;
+  margin: 0;
+  vertical-align: middle;
+}
+.dlg-possize .dlg-error,
+.dlg-possize .dlg-empty-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+}

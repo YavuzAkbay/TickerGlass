@@ -4,6 +4,8 @@ import { useT } from '../i18n';
 import { openInChart } from '../screener/page/actions';
 import { fmtInt, fmtPrice, fmtSigned } from '../sidebar/format';
 import { ErrorBox } from '../ui/ErrorBox';
+import { PanelEmpty } from '../ui/PanelEmpty';
+import { Reveal } from '../ui/Reveal';
 import { Skeleton } from '../ui/Skeleton';
 import { useBreadthSeries, useBreadthUniverses } from './hooks';
 import {
@@ -133,7 +135,7 @@ function Meter({
         <span className="ov-meter-fill" style={{ width: `${fill ?? 0}%` }} />
         <span className="ov-meter-tick" />
       </span>
-      <span className={`ov-tile-sub ov-num ${signClass(delta)}`} aria-hidden="true">
+      <span className={`ov-tile-sub ov-change ${signClass(delta)}`} aria-hidden="true">
         {change}
       </span>
     </Tile>
@@ -171,12 +173,12 @@ function Split({
       symbol={u.symbols?.[symbolMetric]}
       asOf={null}
     >
-      <span className="ov-split-vals ov-num">
+      <span className="ov-split-vals">
         <span className={signed ? 'up' : ''} data-testid={`${testId}-a`}>
-          {aLabel} {a === null ? '—' : fmtInt(a)}
+          {aLabel} <b className="ov-num">{a === null ? '—' : fmtInt(a)}</b>
         </span>
         <span className={signed ? 'down' : ''} data-testid={`${testId}-b`}>
-          {bLabel} {b === null ? '—' : fmtInt(b)}
+          {bLabel} <b className="ov-num">{b === null ? '—' : fmtInt(b)}</b>
         </span>
       </span>
       <span className="ov-split" aria-hidden="true">
@@ -203,21 +205,26 @@ export function BreadthSection({ universe }: { universe: OverviewUniverse }) {
   if (list.error && !list.data) {
     body = <ErrorBox message={list.error} retry={list.retry} />;
   } else if (!list.data) {
-    body = <Skeleton />;
+    body = (
+      <div className="ov-wait ov-wait-breadth">
+        <Skeleton />
+      </div>
+    );
   } else if (!u) {
     body = (
-      <div className="ov-empty" data-testid="ov-breadth-empty">
-        <Activity size={22} strokeWidth={1.3} aria-hidden="true" />
-        <div className="ov-empty-title">{t('ov.breadth.empty.title')}</div>
-        <div className="ov-empty-text">{t('ov.breadth.empty.text')}</div>
-      </div>
+      <PanelEmpty
+        icon={Activity}
+        title={t('ov.breadth.empty.title')}
+        text={t('ov.breadth.empty.text')}
+        testId="ov-breadth-empty"
+      />
     );
   } else {
     const mcoCloses = seriesCloses(bars.MCO);
     const mco = u.latest?.MCO ?? null;
     body = (
       <>
-        <div className="ov-breadth-grid">
+        <div className="ov-breadth-grid io-enter">
           <Meter metric="ABOVE20" title={t('ov.breadth.above20')} u={u} bars={bars.ABOVE20} />
           <Meter metric="ABOVE50" title={t('ov.breadth.above50')} u={u} bars={bars.ABOVE50} />
           <Meter metric="ABOVE200" title={t('ov.breadth.above200')} u={u} bars={bars.ABOVE200} />
@@ -261,9 +268,9 @@ export function BreadthSection({ universe }: { universe: OverviewUniverse }) {
             </span>
           </Tile>
         </div>
-        {series.error ? (
-          <ErrorBox className="ov-inline-error" message={series.error} retry={series.retry} />
-        ) : null}
+        <Reveal open={!!series.error}>
+          <ErrorBox className="ov-inline-error" message={series.error ?? ''} retry={series.retry} />
+        </Reveal>
         <div className="ov-foot" data-testid="ov-breadth-foot">
           {t('ov.breadth.foot', { members: fmtInt(u.members), days: fmtInt(u.days) })}
         </div>
@@ -278,7 +285,7 @@ export function BreadthSection({ universe }: { universe: OverviewUniverse }) {
           {t('ov.breadth')}
         </h2>
         {u ? (
-          <span className="ov-head-note ov-num" data-testid="ov-breadth-asof">
+          <span className="ov-head-note" data-testid="ov-breadth-asof">
             {t('ov.breadth.asOf', { date: u.to })}
           </span>
         ) : null}

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-/** Phone-sized layout breakpoint; keep in sync with the `max-width: 768px` media queries in CSS. */
-export const MOBILE_QUERY = '(max-width: 768px)';
+/** Phone layout: narrow windows and landscape phones. Keep the CSS media queries identical. */
+export const MOBILE_QUERY = '(max-width: 768px), (max-height: 500px) and (pointer: coarse)';
 /** Touch-first device (no precise hover pointer). */
 export const COARSE_QUERY = '(pointer: coarse)';
 

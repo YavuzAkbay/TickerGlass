@@ -1,9 +1,39 @@
 /** Pure helpers of Settings → Server → Backups (docs/design/scheduled-backups.md). */
 
-import type { BackupFile, BackupRun, BackupsState, BackupTarget, RunStatus } from '../api/backups';
+import type {
+  BackupFile,
+  BackupRun,
+  BackupsState,
+  BackupTarget,
+  Retention,
+  RunStatus,
+} from '../api/backups';
 import type { MessageKey } from '../i18n';
+import type { Translate } from './archiveModel';
 
-/** How the section presents itself: Postgres hint, how-to-enable hint, or the full controls. */
+/** Shortest backup password the server takes. */
+export const MIN_PASSWORD = 12;
+
+/** How long backups are kept: the newest N days, weeks and months. */
+const KEEP: readonly (readonly [string, MessageKey])[] = [
+  ['7-0-0', 'bak.keep.week'],
+  ['7-4-6', 'bak.keep.halfYear'],
+  ['14-8-12', 'bak.keep.year'],
+  ['30-12-36', 'bak.keep.years'],
+];
+
+export const retentionValue = (r: Retention): string => `${r.daily}-${r.weekly}-${r.monthly}`;
+
+/** The choices, with the one in force added when it is none of them. */
+export function retentionOptions(t: Translate, r: Retention): { value: string; label: string }[] {
+  const options = KEEP.map(([value, key]) => ({ value, label: t(key) }));
+  const current = retentionValue(r);
+  return options.some((o) => o.value === current)
+    ? options
+    : [...options, { value: current, label: t('bak.keep.custom', { ...r }) }];
+}
+
+/** How the section presents itself: Postgres hint, only the switch, or the full controls. */
 export type BackupsMode = 'unsupported' | 'disabled' | 'enabled';
 
 export function backupsMode(s: BackupsState): BackupsMode {
@@ -63,8 +93,6 @@ export function targetLabel(targets: readonly BackupTarget[], id: string): strin
   const hit = targets.find((t) => t.kind === id);
   return hit?.label || id;
 }
-
-export const targetKindKey = (kind: BackupTarget['kind']): MessageKey => `bak.kind.${kind}`;
 
 /**
  * What went wrong in a run ("s3: S3 AccessDenied"). The API's run `error` already lists every

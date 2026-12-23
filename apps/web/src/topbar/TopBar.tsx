@@ -18,6 +18,7 @@ import { LayoutMenu } from './LayoutMenu';
 import { LayoutPicker } from './LayoutPicker';
 import { OverflowMenu } from './OverflowMenu';
 import { PaletteButton } from './PaletteButton';
+import { SearchDeck } from './SearchDeck';
 import { firstShortcut, useCommand } from './useCommand';
 import { FIT_MAX, useFitLevel } from './useFitLevel';
 import './topbar.css';
@@ -26,16 +27,17 @@ const run = (id: string, arg?: unknown) => commands.execute(id, arg);
 
 /**
  * Command bar: brand and layout on the left, the command box in the middle (it runs
- * everything: "rsi 14", "4h", "compare MSFT", "alert above 200"), and view toggles on the
- * right. On desktop the chart controls (interval, type, indicators, replay) float over the
- * chart in `ChartIsland`; phones keep them in this bar.
+ * everything: "rsi 14", "4h", "compare MSFT", "alert above 200") with the Indicators button
+ * attached, and view toggles on the right. On desktop the other chart controls (interval,
+ * type, indicator sets, replay) float over the chart in `ChartIsland`; phones keep them all
+ * in this bar, with Indicators as an icon that opens the full picker.
  */
 export function TopBar() {
   const t = useT();
   const bar = useRef<HTMLDivElement>(null);
   const left = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
-  const palette = useRef<HTMLButtonElement>(null);
+  const palette = useRef<HTMLDivElement>(null);
   // Narrow windows fold the bar step by step instead of letting groups overlap.
   const mobile = useIsMobile();
   const fit = useFitLevel({ bar, left, right, palette, enabled: !mobile });
@@ -60,7 +62,7 @@ export function TopBar() {
           )}
         </div>
       </div>
-      <PaletteButton ref={palette} />
+      {mobile ? <PaletteButton /> : <SearchDeck ref={palette} />}
       <div className="tb-side tb-right">
         <div ref={right} className="tb-group">
           <BudgetStatus />
@@ -88,7 +90,8 @@ function Brand() {
   );
 }
 
-/** Interval, chart type, indicators, indicator sets and replay: the controls of the active chart. */
+/** Controls of the active chart: interval, chart type, then indicator sets and replay (phones: the
+ * indicator picker; on desktop it sits in the `SearchDeck`). */
 export function ChartControls({ compact = false }: { compact?: boolean }) {
   const t = useT();
   const mobile = useIsMobile();
@@ -98,8 +101,9 @@ export function ChartControls({ compact = false }: { compact?: boolean }) {
       <IntervalControl compact={compact} />
       {mobile ? null : <div className="tb-sep" />}
       <ChartTypeButton />
-      <CommandButton id="chart.indicators" icon={SquareFunction} label={t('topbar.indicators')} />
-      {mobile ? null : (
+      {mobile ? (
+        <CommandButton id="chart.indicators" icon={SquareFunction} label={t('topbar.indicators')} />
+      ) : (
         <>
           <IndicatorTemplatesButton />
           <CommandButton

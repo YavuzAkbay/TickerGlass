@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   Info,
   RefreshCw,
+  Save,
   ScanSearch,
   SeparatorHorizontal,
   Sparkles,
@@ -33,6 +34,9 @@ import { PanelEmpty } from '../ui/PanelEmpty';
 import { TIER_LABEL } from './api';
 import { clearRangeSelect, startRangeSelect } from './attach';
 import { ask, resolveModel, stopAsking, undoAiChanges } from './chat';
+import { newChat, resetOnSymbolChange } from './conversations';
+import { HistoryMenu } from './HistoryMenu';
+import { ResumeChip } from './ResumeChip';
 import { Markdown } from './Markdown';
 import {
   CONTEXT_WINDOWS,
@@ -155,7 +159,7 @@ function Message({ m, chartId }: { m: UiMessage; chartId: string | null }) {
             {m.context.trimmed.length > 0 && (
               <div className="ai-faint">Shortened to fit: {m.context.trimmed.join(', ')}</div>
             )}
-            <pre>{m.context.text}</pre>
+            {m.context.text && <pre>{m.context.text}</pre>}
           </details>
         )}
         <div className="ai-bubble">{m.text}</div>
@@ -191,7 +195,8 @@ export function AiPanel() {
   const { status, loading, error: statusError, refresh } = useAiStatus();
   const chartId = useChartStore((s) => s.activeId);
   const conv = useAiChat((s) => (chartId ? s.byChart[chartId] : undefined)) ?? EMPTY_CONVERSATION;
-  const clear = useAiChat((s) => s.clear);
+  const symbol = useChartStore((s) => s.symbolInfo?.symbol ?? null);
+  const saveConversations = useAiPrefs((s) => s.saveConversations);
   const selection = useAiChat((s) => (chartId ? s.selection[chartId] : undefined));
   const focusTick = useAiChat((s) => s.focusTick);
   const wanted = useAiPrefs((s) => s.model);
@@ -225,6 +230,10 @@ export function AiPanel() {
   // Busy for the whole run: tool rounds and the picture wait have no streaming message.
   const asking = useAiChat((s) => (chartId ? !!s.asking[chartId] : false));
   const streaming = asking || conv.messages.some((m) => m.status === 'streaming');
+  // The chart moved to another symbol: the old thread is saved and a fresh one starts.
+  useEffect(() => {
+    if (chartId && symbol) resetOnSymbolChange(chartId, symbol);
+  }, [chartId, symbol, asking]);
   const lastText = conv.messages.at(-1)?.text ?? '';
   // Follow the answer while it streams, unless the user scrolled up to read.
   useEffect(() => {
@@ -337,14 +346,15 @@ export function AiPanel() {
         >
           <RefreshCw size={14} className={loading ? 'ai-spin' : undefined} />
         </button>
+        <HistoryMenu chartId={chartId} symbol={symbol} busy={streaming} onError={setSendError} />
         <button
           type="button"
           className="io-icon-btn ai-bar-btn"
-          aria-label="New conversation"
-          data-tip="New conversation"
+          aria-label="New chat"
+          data-tip="New chat"
           data-tip-side="bottom"
           disabled={!chartId || streaming || !conv.messages.length}
-          onClick={() => chartId && clear(chartId)}
+          onClick={() => chartId && newChat(chartId)}
         >
           <SquarePen size={14} />
         </button>
@@ -393,6 +403,9 @@ export function AiPanel() {
                 each question.
               </p>
             </div>
+            {chartId && symbol && saveConversations && !asking && (
+              <ResumeChip chartId={chartId} symbol={symbol} onError={setSendError} />
+            )}
             <div className="ai-suggest-label">Try asking</div>
             <div className="ai-suggest">
               {SUGGESTIONS.map(({ text, icon: Icon }) => (
@@ -508,6 +521,17 @@ export function AiPanel() {
                 Image
               </button>
             )}
+            <button
+              type="button"
+              className={`ai-toggle${saveConversations ? ' on' : ''}`}
+              aria-pressed={saveConversations}
+              data-tip={saveConversations ? 'Chats are saved per symbol' : 'Chats are not saved'}
+              data-tip-side="top"
+              onClick={() => setPrefs({ saveConversations: !saveConversations })}
+            >
+              <Save size={13} />
+              Save
+            </button>
             <label className="ai-ctx" data-tip="Context window" data-tip-side="top">
               <span className="ai-sr">Context window</span>
               <select

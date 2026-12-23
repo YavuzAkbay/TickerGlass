@@ -25,6 +25,12 @@ TickerGlass to Applications.
 brew install --cask yavuzakbay/tap/tickerglass
 ```
 
+When a new version is out, the app shows a window with a link to what's new: **Install and restart**, or
+**Later** to be reminded the next day. To find out, it asks GitHub for the latest version when it
+starts and twice a day; turn that off in Settings > Desktop > Updates. This works from version 0.6.0
+on and while the app runs its own server. Older versions, and the app connected to your server, need
+**Check for Updates...** once.
+
 The app updates itself, so `brew upgrade` is optional (the cask is marked `auto_updates`).
 
 **Windows.** Download `TickerGlass_<version>_x64-setup.exe` from the

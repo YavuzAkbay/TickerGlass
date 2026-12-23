@@ -4,6 +4,7 @@ error type the stdlib transports raise. The outbox itself lives in `dispatcher.p
 from urllib.parse import urlsplit
 
 from ..settings import Settings
+from .channel_config import channel_allow_private, channel_settings
 
 CHANNELS = ("webhook", "telegram", "email", "ntfy", "gotify", "apprise", "slack", "mattermost")
 
@@ -18,7 +19,7 @@ class DeliveryError(Exception):
 
 
 def effective_webhook_url(settings: Settings, per_alert: str | None) -> str | None:
-    return per_alert or settings.alerts_webhook_url or None
+    return per_alert or channel_settings(settings).alerts_webhook_url or None
 
 
 def webhook_allow_private(settings: Settings, per_alert: str | None) -> bool:
@@ -26,10 +27,13 @@ def webhook_allow_private(settings: Settings, per_alert: str | None) -> bool:
 
     Decision: the global `ALERTS_WEBHOOK_URL` is written by the operator (env/compose), who is
     trusted to point it at e.g. a LAN service or n8n container, so it bypasses the SSRF check.
-    A per-alert URL arrives over the unauthenticated API and is only allowed private
-    destinations when the operator opted in with `ALERTS_WEBHOOK_ALLOW_PRIVATE`.
+    A global URL entered in the app follows `channel_allow_private`. A per-alert URL arrives
+    over the unauthenticated API and is only allowed private destinations when the operator
+    opted in with `ALERTS_WEBHOOK_ALLOW_PRIVATE`.
     """
-    return settings.alerts_webhook_allow_private or not per_alert
+    if per_alert:
+        return settings.alerts_webhook_allow_private
+    return channel_allow_private(settings, "webhook")
 
 
 def webhook_configured(settings: Settings, per_alert: str | None = None) -> bool:
@@ -71,6 +75,7 @@ def smtp_recipients(settings: Settings) -> list[str]:
 def channel_configured(
     settings: Settings, channel: str, per_alert_webhook: str | None = None
 ) -> bool:
+    settings = channel_settings(settings)
     if channel == "webhook":
         return webhook_configured(settings, per_alert_webhook)
     if channel == "telegram":

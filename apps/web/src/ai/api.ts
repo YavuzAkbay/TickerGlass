@@ -90,13 +90,23 @@ function parseEvent(line: string): AiEvent | null {
   }
 }
 
+/** What a chat is for: `chart` (default, with tools) or a fixed-prompt brief without tools. */
+export type AiPurpose = 'chart' | 'coach' | 'earnings' | 'watchlist';
+
 /**
  * POST a chat and call `onEvent` for every streamed event. Resolves when the stream ends;
  * rejects with ApiError on an HTTP error (status 0 when the API is unreachable) and with an
  * AbortError when `signal` aborts.
  */
 export async function streamChat(
-  body: { model: string; messages: AiChatMessage[]; tools?: unknown[]; numCtx?: number },
+  body: {
+    model: string;
+    messages: AiChatMessage[];
+    tools?: unknown[];
+    numCtx?: number;
+    /** Anything but `chart` has its own system prompt and takes no tools; default `chart`. */
+    purpose?: AiPurpose;
+  },
   onEvent: (e: AiEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

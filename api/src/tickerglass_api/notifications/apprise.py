@@ -9,6 +9,7 @@ import re
 
 from ..settings import Settings
 from . import DeliveryError, webhook
+from .channel_config import channel_allow_private
 
 TIMEOUT_S = 10.0
 
@@ -31,5 +32,5 @@ def send(settings: Settings, title: str, body: str, *, timeout: float = TIMEOUT_
         json.dumps(payload).encode(),
         "application/json",
         timeout=timeout,
-        allow_private=True,
+        allow_private=channel_allow_private(settings, "apprise"),
     )

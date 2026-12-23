@@ -20,6 +20,7 @@ import { DIMENSIONS, type Dimension } from './allocation';
 import { HOLDINGS_SORTS, type HoldingsSort } from './model';
 import type { RangeId } from './range';
 import type { RebalanceDraft } from './rebalanceInputs';
+import { toast } from '../ui/Toast';
 import { emptyForm, formFromTransaction, type TxFormState } from './txForm';
 import type { TermSplit, TxKind } from '@tickerglass/portfolio';
 
@@ -64,6 +65,8 @@ export interface Composer {
   /** Row being edited; null adds a new one. */
   editing: Transaction | null;
   form: TxFormState;
+  /** Called with the new row after a successful add (not for edits); once per opening. */
+  onCreated?: (tx: Transaction) => void;
 }
 
 interface PortfolioState {
@@ -485,11 +488,14 @@ export async function undoImportBatch(portfolioId: string, batch: string): Promi
 export function openComposer(
   kind: TxKind = 'buy',
   prefill: Partial<Omit<TxFormState, 'kind'>> = {},
+  onCreated?: (tx: Transaction) => void,
 ): void {
   const p = activePortfolio(get());
   if (!p) return;
   const form = emptyForm(kind, { currency: p.baseCurrency });
-  put({ composer: { editing: null, form: { ...form, ...prefill } } });
+  put({
+    composer: { editing: null, form: { ...form, ...prefill }, ...(onCreated ? { onCreated } : {}) },
+  });
 }
 
 export function openEditor(row: Transaction): void {
@@ -523,6 +529,81 @@ export function upsertJournal(entry: JournalEntry): void {
 
 export function patchJournal(id: string, patch: Partial<JournalEntry>): void {
   put({ journal: get().journal.map((j) => (j.id === id ? { ...j, ...patch } : j)) });
+}
+
+/**
+ * Mark a long plan filled: open the buy form with the plan's symbol, size and entry price;
+ * `onFilled` gets the new transaction's id once it is created (closing the form changes nothing).
+ * False when the plan has no symbol or entry to prefill from.
+ */
+export function fillPlan(entry: JournalEntry): boolean {
+  if (entry.side !== 'long' || !entry.symbol || entry.entry === null) return false;
+  openComposer(
+    'buy',
+    {
+      symbol: entry.symbol,
+      price: String(entry.entry),
+      ...(entry.quantity !== null ? { quantity: String(entry.quantity) } : {}),
+    },
+    (tx) => {
+      const handler = editorFill.get(entry.id);
+      if (handler) handler(tx.id);
+      else void saveFilled(entry.id, tx.id);
+    },
+  );
+  return true;
+}
+
+/** Open editors take over the fill of their entry (they own its autosave and revision). */
+const editorFill = new Map<string, (transactionId: string) => void>();
+
+/** Register the editor of `id`; returns the unregister function. */
+export function registerEditorFill(id: string, fn: (transactionId: string) => void): () => void {
+  editorFill.set(id, fn);
+  return () => {
+    if (editorFill.get(id) === fn) editorFill.delete(id);
+  };
+}
+
+const planBody = (e: JournalEntry): api.JournalIn => ({
+  transactionId: e.transactionId,
+  symbol: e.symbol,
+  noteId: e.noteId,
+  setup: e.setup,
+  tags: e.tags,
+  stop: e.stop,
+  rMultiple: e.rMultiple,
+  status: e.status,
+  side: e.side,
+  entry: e.entry,
+  target: e.target,
+  quantity: e.quantity,
+});
+
+/** No editor is open: mark the plan filled and link the transaction straight from the store. */
+async function saveFilled(id: string, transactionId: string): Promise<void> {
+  let row = get().journal.find((j) => j.id === id);
+  try {
+    for (let attempt = 0; row && row.status !== 'filled'; attempt++) {
+      try {
+        const saved = await api.updateJournalEntry(id, {
+          ...planBody(row),
+          status: 'filled',
+          transactionId,
+          revision: row.revision,
+        });
+        upsertJournal(saved);
+        return;
+      } catch (e) {
+        const cur = api.journalConflict(e);
+        if (!cur || attempt > 0) throw e;
+        upsertJournal(cur);
+        row = cur;
+      }
+    }
+  } catch (e) {
+    toast(`Bought, but the plan was not marked filled: ${errorMessage(e)}`, 'error');
+  }
 }
 
 export async function removeJournalEntry(id: string): Promise<void> {

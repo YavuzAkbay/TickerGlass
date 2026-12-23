@@ -27,3 +27,10 @@ apps/desktop/.cache/
 apps/desktop/src-tauri/resources/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
+
+# Supabase CLI local state (holds local keys; not used by the app)
+supabase/.branches/
+supabase/.temp/
+
+# TypeScript incremental build state
+*.tsbuildinfo

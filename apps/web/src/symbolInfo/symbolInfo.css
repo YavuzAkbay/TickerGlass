@@ -55,16 +55,17 @@
 }
 .si-toggle svg {
   color: var(--muted);
+  transition: rotate var(--dur-2) var(--ease-move);
+}
+.si-toggle[aria-expanded='true'] svg {
+  rotate: 90deg;
 }
 .si-head-actions {
   display: flex;
   align-items: center;
 }
-.si-body {
+.si-body-in {
   padding-top: 6px;
-}
-.si-body[hidden] {
-  display: none;
 }
 
 /* ---- states ---- */
@@ -123,6 +124,10 @@
   font: inherit;
   font-size: 11px;
   cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.si-link-btn {
+  justify-content: center;
 }
 .si-retry:hover,
 .si-link-btn:hover {
@@ -152,8 +157,8 @@
 }
 .si-chip-label {
   color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  font-weight: 500;
 }
 .si-chip-value {
   color: var(--text-strong);
@@ -354,8 +359,16 @@ a.si-news-title:hover {
     min-height: 32px;
   }
   .si-retry,
-  .si-link-btn {
-    height: 30px;
+  .si-link-btn,
+  .si-ins-chip {
+    height: 40px;
+  }
+  .si-ins-chip {
+    padding: 0 12px;
+  }
+  .si-fa-bell {
+    width: 40px;
+    height: 40px;
   }
   .si-alert {
     min-height: 36px;
@@ -371,16 +384,19 @@ a.si-news-title:hover {
 .si-ins-summary {
   font-weight: 600;
 }
+.si-seg-text {
+  white-space: nowrap;
+}
 .si-ins-tools {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .si-ins-chip {
-  height: 20px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 9px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -388,8 +404,17 @@ a.si-news-title:hover {
   white-space: nowrap;
   flex: none;
   cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+.si-ins-chip:hover {
+  color: var(--text);
+  background: var(--hover);
 }
 .si-ins-chip[aria-pressed='true'] {
+  border-color: var(--border-strong);
   background: var(--panel-2);
   color: var(--text-strong);
 }
@@ -398,23 +423,40 @@ a.si-news-title:hover {
   outline: 2px solid var(--focus, var(--primary));
   outline-offset: 1px;
 }
+/* Rows respond on hover: the table reaches 4px past its column so the text stays aligned. */
 .si-ins-table {
-  width: 100%;
-  border-collapse: collapse;
+  width: calc(100% + 8px);
+  margin: 0 -4px;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 11px;
 }
 .si-ins-table th {
-  padding: 0 4px 3px 0;
+  padding: 0 4px 3px;
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  font-weight: 500;
   text-align: left;
 }
 .si-ins-table td {
-  padding: 3px 4px 3px 0;
+  padding: 4px;
   border-top: 1px solid var(--border);
   vertical-align: top;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.si-ins-table tbody tr:hover td {
+  background: var(--hover);
+}
+.si-ins-table td:first-child {
+  border-start-start-radius: 8px;
+  border-end-start-radius: 8px;
+}
+.si-ins-table td:last-child {
+  border-start-end-radius: 8px;
+  border-end-end-radius: 8px;
+}
+.si-ins-table .si-ins-date {
+  padding-right: 6px;
 }
 .si-ins-table .num {
   text-align: right;
@@ -460,9 +502,6 @@ a.si-news-title:hover {
   font-weight: 600;
   white-space: nowrap;
 }
-.si-fil-table .si-ins-who {
-  width: auto;
-}
 .si-fa-bell {
   display: inline-flex;
   align-items: center;
@@ -475,6 +514,9 @@ a.si-news-title:hover {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
 }
 .si-fa-bell:hover {
   background: var(--hover);
@@ -535,8 +577,43 @@ a.si-news-title:hover {
 .si-fil-table .si-ins-who {
   width: 100%;
 }
+/* The document index sits beside the description: one line per filing. */
+.si-fil-what > .si-ins-owner {
+  display: inline-block;
+  max-width: calc(100% - 40px);
+  margin-right: 8px;
+  vertical-align: bottom;
+}
+.si-fil-what > .si-ins-sub {
+  display: inline;
+}
+.si-fa-notify .dlg-section-head {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.si-fa-notify .dlg-section > .dlg-check,
+.si-fa-notify .dlg-section > .dlg-row {
+  min-height: 28px;
+  margin: 0;
+  padding-block: 0;
+}
 .si-fa-notify .dlg-row {
   flex-wrap: wrap;
+  row-gap: 0;
+}
+.si-fa-notify .dlg-number-suffix {
+  flex-basis: 100%;
+  margin: -4px 0 4px;
+  padding-left: 24px;
+  font-size: 11px;
+}
+@media (pointer: coarse) {
+  .si-fa-notify .dlg-section > .dlg-check,
+  .si-fa-notify .dlg-section > .dlg-row,
+  .si-fa-groups .dlg-check {
+    min-height: 40px;
+  }
 }
 
 /* ---- institutional holders (13F) ---- */
@@ -566,7 +643,9 @@ a.si-news-title:hover {
   border-radius: var(--radius-control);
   font-size: 10px;
 }
+/* Percent under the share change, so manager names get the width. */
 .si-hold-pct {
+  display: block;
   font-size: 10px;
 }
 .si-hold-note {
@@ -575,4 +654,46 @@ a.si-news-title:hover {
 }
 .si-hold-table .si-ins-who {
   width: auto;
+}
+/* Rows are two lines tall already: a long manager name uses both. */
+.si-hold-table .si-ins-owner {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---- earnings recap ---- */
+.si-earn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.si-earn-ai {
+  align-self: stretch;
+}
+.si-earn > p {
+  margin: 0;
+}
+/* EPS takes the first row, so the six percentages make two full rows. */
+.si-earn [data-stat='eps'] {
+  grid-column: 1 / -1;
+}
+.si-earn [data-stat='eps'] .si-chip-value {
+  white-space: nowrap;
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .si-toggle,
+  .si-more {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-toggle svg {
+    transition: none;
+  }
 }

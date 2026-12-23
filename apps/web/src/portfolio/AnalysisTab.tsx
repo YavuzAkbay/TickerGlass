@@ -44,21 +44,23 @@ export function AnalysisTab({ portfolio, transactions, ledger, valuation, fx, fx
           ))}
         </div>
       </div>
-      {section === 'income' ? (
-        <IncomeSection portfolio={portfolio} ledger={ledger} valuation={valuation} fx={fx} />
-      ) : section === 'gains' ? (
-        <GainsSection
-          portfolio={portfolio}
-          ledger={ledger}
-          valuation={valuation}
-          fx={fx}
-          fxState={fxState}
-        />
-      ) : section === 'rebalance' ? (
-        <RebalanceSection portfolio={portfolio} valuation={valuation} />
-      ) : (
-        <AllocationTab portfolio={portfolio} transactions={transactions} valuation={valuation} />
-      )}
+      <div key={section} className="io-enter">
+        {section === 'income' ? (
+          <IncomeSection portfolio={portfolio} ledger={ledger} valuation={valuation} fx={fx} />
+        ) : section === 'gains' ? (
+          <GainsSection
+            portfolio={portfolio}
+            ledger={ledger}
+            valuation={valuation}
+            fx={fx}
+            fxState={fxState}
+          />
+        ) : section === 'rebalance' ? (
+          <RebalanceSection portfolio={portfolio} valuation={valuation} />
+        ) : (
+          <AllocationTab portfolio={portfolio} transactions={transactions} valuation={valuation} />
+        )}
+      </div>
     </>
   );
 }

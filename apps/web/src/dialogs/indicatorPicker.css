@@ -69,7 +69,7 @@
   font-weight: 600;
 }
 
-@media (min-width: 769px) {
+@media (min-width: 769px) and (min-height: 501px), (min-width: 769px) and (pointer: fine) {
   .io-modal.indp {
     height: min(660px, calc(100vh - 64px));
     /* A reading surface: the chart's candles must not show through the list. */
@@ -112,7 +112,7 @@
     white-space: nowrap;
   }
 }
-@media (min-width: 769px) and (pointer: coarse) {
+@media (min-width: 769px) and (min-height: 501px) and (pointer: coarse) {
   .indp .dlg-side-item {
     height: 40px;
   }
@@ -533,7 +533,7 @@
   color: var(--accent-text);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .indp > .io-modal-body {
     display: block;
   }

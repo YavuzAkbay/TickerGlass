@@ -60,6 +60,8 @@ export function HoldersBody({
   const admin = useIsAdmin();
   const [chip, setChip] = useState<HolderChip>('all');
   const [all, setAll] = useState(false);
+  // Only a filter the user picked replays the entrance of the table.
+  const [picked, setPicked] = useState(false);
   if (res.unsupported) return <Empty>{t('si.holdersUnsupported')}</Empty>;
   if (!symbol || res.loading) return <Skeleton lines={3} />;
   if (res.error)
@@ -106,9 +108,10 @@ export function HoldersBody({
   const select = (c: HolderChip) => {
     setChip(c);
     setAll(false);
+    setPicked(true);
   };
   return (
-    <div className="si-ins si-hold" data-testid="si-holders-body">
+    <div className="si-ins si-hold io-enter" data-testid="si-holders-body">
       <div className="si-hold-head">
         <span className="si-when" data-testid="si-holders-period">
           {t('si.holdersAsOf', { period: fmtPeriod(data.period) })}
@@ -156,7 +159,8 @@ export function HoldersBody({
         <Empty>{t('si.holdersEmpty')}</Empty>
       ) : active === 'closed' ? (
         <table
-          className="si-ins-table si-hold-table"
+          key="closed"
+          className={`si-ins-table si-hold-table${picked ? ' io-enter' : ''}`}
           data-testid="si-holders-closed"
           aria-label={t('si.holdersClosedTable')}
         >
@@ -169,14 +173,15 @@ export function HoldersBody({
             </tr>
           </thead>
           <tbody>
-            {shownClosed.map((c) => (
-              <ClosedRow key={c.cik} row={c} />
+            {shownClosed.map((c, i) => (
+              <ClosedRow key={c.cik} row={c} extra={i >= ROWS} />
             ))}
           </tbody>
         </table>
       ) : (
         <table
-          className="si-ins-table si-hold-table"
+          key={active}
+          className={`si-ins-table si-hold-table${picked ? ' io-enter' : ''}`}
           data-testid="si-holders-table"
           aria-label={t('si.holdersTable')}
         >
@@ -195,8 +200,8 @@ export function HoldersBody({
             </tr>
           </thead>
           <tbody>
-            {shown.map((h) => (
-              <HolderRow key={h.cik} row={h} />
+            {shown.map((h, i) => (
+              <HolderRow key={h.cik} row={h} extra={i >= ROWS} />
             ))}
           </tbody>
         </table>
@@ -258,9 +263,9 @@ function Summary({
           </>
         )}
         {' · '}
-        {t('si.holdersNew', { n: s.new })}
+        <span className="si-seg-text">{t('si.holdersNew', { n: s.new })}</span>
         {' · '}
-        {t('si.holdersClosed', { n: s.closed })}
+        <span className="si-seg-text">{t('si.holdersClosed', { n: s.closed })}</span>
         {own !== null ? (
           <>
             {' · '}
@@ -274,11 +279,15 @@ function Summary({
   );
 }
 
-function HolderRow({ row }: { row: Holder }) {
+function HolderRow({ row, extra }: { row: Holder; extra: boolean }) {
   const t = useT();
   const c = changeParts(row);
   return (
-    <tr data-testid="si-holders-row" data-status={row.status}>
+    <tr
+      className={extra ? 'io-enter' : undefined}
+      data-testid="si-holders-row"
+      data-status={row.status}
+    >
       <td className="si-ins-who">
         <span className="si-ins-owner" title={row.name}>
           {row.name}
@@ -298,10 +307,10 @@ function HolderRow({ row }: { row: Holder }) {
   );
 }
 
-function ClosedRow({ row }: { row: ClosedHolder }) {
+function ClosedRow({ row, extra }: { row: ClosedHolder; extra: boolean }) {
   const t = useT();
   return (
-    <tr data-testid="si-holders-closed-row">
+    <tr className={extra ? 'io-enter' : undefined} data-testid="si-holders-closed-row">
       <td className="si-ins-who">
         <span className="si-ins-owner" title={row.name}>
           {row.name}

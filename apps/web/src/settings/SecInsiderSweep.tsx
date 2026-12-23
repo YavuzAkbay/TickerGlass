@@ -1,5 +1,7 @@
-import { Loader2 } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { Setting } from '../dialogs/controls';
+import { Reveal } from '../ui/Reveal';
+import { BusyIcon, Group, Meter } from './serverUi';
 import type { Translate } from '../symbolInfo/helpers';
 import type { ScreenerInsidersConfig, SecConfig } from '../api/insiders';
 
@@ -48,7 +50,7 @@ export function SecInsiderSweepView({ t, cfg, busy, onToggle, onSweep }: SecInsi
   const allowed = canToggleInsiders(cfg);
   const enabled = s?.enabled === true;
   return (
-    <div className="srv-sec-holders" data-testid="sec-insiders">
+    <Group testId="sec-insiders">
       <Setting
         checked={enabled}
         label={t('srv.secInsidersToggle')}
@@ -60,36 +62,34 @@ export function SecInsiderSweepView({ t, cfg, busy, onToggle, onSweep }: SecInsi
         disabled={!cfg || !s || busy || (!allowed && !enabled)}
         onChange={onToggle}
       />
-      {s && enabled ? (
-        <p className="dlg-note rs-num" data-testid="sec-insiders-status" aria-live="polite">
-          {s.running ? (
-            <>
-              <Loader2 size={12} className="srv-spin srv-inline-icon" aria-hidden="true" />{' '}
-              {t('srv.secInsidersRunning')}
-            </>
-          ) : (
-            insiderStatusLine(s, t)
-          )}
+      <Reveal open={!!s && enabled}>
+        {s ? (
+          <div className="srv-feature">
+            <div className="srv-feature-status">
+              <p className="srv-hint" data-testid="sec-insiders-status" aria-live="polite">
+                {s.running ? t('srv.secInsidersRunning') : insiderStatusLine(s, t)}
+              </p>
+              <Meter value={s.swept} max={s.symbols} />
+            </div>
+            {enabled ? (
+              <button
+                type="button"
+                className="io-btn"
+                data-testid="sec-insiders-sweep"
+                disabled={busy || s.running || !allowed}
+                onClick={onSweep}
+              >
+                <BusyIcon icon={RefreshCw} busy={s.running} /> {t('srv.secInsidersSweep')}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </Reveal>
+      <Reveal open={!!s?.error}>
+        <p className="srv-pad srv-hint srv-warn" role="alert" data-testid="sec-insiders-error">
+          {t('srv.secInsidersError', { error: s?.error ?? '' })}
         </p>
-      ) : null}
-      {s?.error ? (
-        <p className="dlg-note srv-warn" role="alert" data-testid="sec-insiders-error">
-          {t('srv.secInsidersError', { error: s.error })}
-        </p>
-      ) : null}
-      {s && enabled ? (
-        <div className="srv-actions">
-          <button
-            type="button"
-            className="io-btn"
-            data-testid="sec-insiders-sweep"
-            disabled={busy || s.running || !allowed}
-            onClick={onSweep}
-          >
-            {t('srv.secInsidersSweep')}
-          </button>
-        </div>
-      ) : null}
-    </div>
+      </Reveal>
+    </Group>
   );
 }

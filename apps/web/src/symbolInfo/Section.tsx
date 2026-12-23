@@ -1,6 +1,7 @@
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useT } from '../i18n';
+import { Reveal } from '../ui/Reveal';
 import { useSectionOpen, type SectionId } from './prefs';
 import './symbolInfo.css';
 
@@ -19,7 +20,6 @@ export function Section({ id, title, testId, actions, children }: Props) {
   const t = useT();
   const [open, toggle] = useSectionOpen(id);
   const bodyId = useId();
-  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section className="si-section" data-testid={testId} data-open={open}>
       <div className="si-head">
@@ -31,13 +31,15 @@ export function Section({ id, title, testId, actions, children }: Props) {
           title={t(open ? 'si.collapse' : 'si.expand', { section: title })}
           onClick={toggle}
         >
-          <Chevron size={13} aria-hidden="true" />
+          <ChevronRight size={13} aria-hidden="true" />
           <span>{title}</span>
         </button>
         {actions ? <div className="si-head-actions">{actions}</div> : null}
       </div>
-      <div id={bodyId} className="si-body" hidden={!open}>
-        {open ? children : null}
+      <div id={bodyId} className="si-body">
+        <Reveal open={open}>
+          <div className="si-body-in">{open ? children : null}</div>
+        </Reveal>
       </div>
     </section>
   );

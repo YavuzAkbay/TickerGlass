@@ -5,7 +5,7 @@
  * and nothing reads them). The plot values the isolate returns are cached
  * here, so reading an operand never crosses into the isolate.
  */
-import { scriptIdOf, type BarInput } from '@tickerglass/indicators/core';
+import { scriptIdOf, type BarInput, type CheckMismatch } from '@tickerglass/indicators/core';
 import { errText } from '../log';
 import {
   ScriptCallError,
@@ -17,7 +17,16 @@ import {
 import type { CheckResult, Columns, InstanceReq, SeriesContext, SeriesResult } from './protocol';
 
 /** Live bars the Check feeds as ticks (same as the editor's Check). */
-const CHECK_LIVE_BARS = 50;
+export const CHECK_LIVE_BARS = 50;
+
+/** Why a failed Check refuses the script; `time` is the open time of the mismatching bar. */
+export function mismatchText(m: CheckMismatch, time: number): string {
+  const at = Number.isFinite(time) ? new Date(time * 1000).toISOString() : `bar ${m.index}`;
+  return (
+    `script output '${m.outputId}' differs between a full recompute and live updates at ${at} ` +
+    `(full ${m.full}, live ${m.live}): keep state in ta, see Check`
+  );
+}
 
 interface ScriptState {
   epoch: number;
@@ -215,14 +224,7 @@ export class UserSeries {
       this.checkErrors.set(hash, res.error);
       return;
     }
-    const m = res.mismatch;
-    const t = this.src.time(m.index);
-    const at = Number.isFinite(t) ? new Date(t * 1000).toISOString() : `bar ${m.index}`;
-    this.checkErrors.set(
-      hash,
-      `script output '${m.outputId}' differs between a full recompute and live updates at ${at} ` +
-        `(full ${m.full}, live ${m.live}): keep state in ta, see Check`,
-    );
+    this.checkErrors.set(hash, mismatchText(res.mismatch, this.src.time(res.mismatch.index)));
   }
 
   remove(hash: string): void {

@@ -9,6 +9,8 @@ export const NAV_SECTIONS = [
   'watchlist',
   'hotlists',
   'alerts',
+  /** Daily market digests: the sent ones, and when and where they are sent. */
+  'digest',
   /** Market-wide earnings and ex-dividend dates. */
   'calendar',
   /** Alert fires, news and corporate events in one feed (replaced 'events' and 'news'). */
@@ -55,7 +57,11 @@ export type DialogId =
   | 'dataTransfer'
   | 'alert'
   | 'scriptEditor'
-  | 'dataSource';
+  | 'dataSource'
+  | 'positionSize'
+  | 'planTrade'
+  | 'watchlistReview'
+  | 'desktopUpdate';
 
 /** Drawing tool ids are defined by the left toolbar (Phase 6 implements them). */
 export type DrawingToolId = string;

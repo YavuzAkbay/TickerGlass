@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from .. import models as m
 from ..live import LiveHub
 from ..ownership import owned_get, system_session
+from ..services.digest import render
 from ..settings import Settings
 from . import (
     DeliveryError,
@@ -33,6 +34,7 @@ from . import (
     webhook,
     webhook_allow_private,
 )
+from .channel_config import channel_settings
 
 if TYPE_CHECKING:
     from ..metrics import Metrics
@@ -233,7 +235,7 @@ class Dispatcher:
 
     def _send(self, channel: str, target: str | None, entry: m.AlertLog, raw: bool) -> None:
         """Blocking; runs in a worker thread."""
-        s = self._settings
+        s = channel_settings(self._settings)  # one snapshot, with app-entered channels
         if channel == "webhook":
             url = effective_webhook_url(s, target)
             if url is None:
@@ -264,7 +266,8 @@ class Dispatcher:
     def _send_digest(self, channel: str, target: str | None, digest: m.Digest) -> None:
         """Blocking; runs in a worker thread. `target` is the user's own webhook URL, which
         (unlike the operator's global one) always passes the SSRF guard."""
-        s = self._settings
+        s = channel_settings(self._settings)
+        content = digest.content
         if channel == "webhook":
             url = effective_webhook_url(s, target)
             if url is None:
@@ -277,20 +280,41 @@ class Dispatcher:
                 secret=s.alerts_webhook_secret,
                 allow_private=webhook_allow_private(s, target),
             )
-        elif channel == "telegram":
-            if not (s.telegram_bot_token and s.telegram_chat_id):
-                raise DeliveryError("not configured", retryable=False)
-            telegram.send(
-                s.telegram_bot_token, s.telegram_chat_id, f"{digest.subject}\n\n{digest.body}"
-            )
         elif channel == "email":
-            email.send(s, digest.subject, digest.body)
-        elif channel in PUSH_CHANNELS:
-            if not channel_configured(s, channel):
-                raise DeliveryError("not configured", retryable=False)
-            PUSH_CHANNELS[channel].send(s, digest.subject, digest.body)
-        else:
+            html = render.render_email(content, s.public_url) if content else None
+            email.send(s, digest.subject, digest.body, html=html, from_name="TickerGlass")
+        elif channel != "telegram" and channel not in PUSH_CHANNELS:
             raise DeliveryError(f"unknown channel {channel!r}", retryable=False)
+        elif not channel_configured(s, channel):
+            raise DeliveryError("not configured", retryable=False)
+        elif channel == "telegram":
+            _telegram_digest(s, digest, content)
+        elif content is None:  # stored before digests had structured content
+            PUSH_CHANNELS[channel].send(s, digest.subject, digest.body)
+        elif channel == "slack":
+            slack.send_blocks(s, *render.render_slack(content))
+        elif channel == "mattermost":
+            mattermost.send_markdown(s, render.render_mattermost(content))
+        elif channel == "gotify":
+            gotify.send(s, *render.render_gotify(content), markdown=True)
+        else:
+            PUSH_CHANNELS[channel].send(s, *render.render_push(content))
+
+
+def _telegram_digest(s: Settings, digest: m.Digest, content: dict[str, Any] | None) -> None:
+    assert s.telegram_bot_token and s.telegram_chat_id
+    if content is not None:
+        try:
+            telegram.send(
+                s.telegram_bot_token,
+                s.telegram_chat_id,
+                render.render_telegram(content),
+                parse_mode="HTML",
+            )
+            return
+        except telegram.BadMarkup:
+            log.warning("Telegram refused the digest markup; sending plain text")
+    telegram.send(s.telegram_bot_token, s.telegram_chat_id, digest.body)
 
 
 def digest_envelope(digest: m.Digest) -> dict[str, Any]:
@@ -299,6 +323,8 @@ def digest_envelope(digest: m.Digest) -> dict[str, Any]:
         "subject": digest.subject,
         "message": digest.body,
         "createdAt": iso(digest.created_at),
+        "headline": (digest.content or {}).get("headline"),
+        "content": digest.content,
     }
 
 

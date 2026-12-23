@@ -21,7 +21,7 @@
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplatePath/>
   <Icon>https://raw.githubusercontent.com/YavuzAkbay/TickerGlass/main/apps/web/public/icons/icon-512.png</Icon>
-  <ExtraParams>--memory=1536m</ExtraParams>
+  <ExtraParams>--memory=1792m</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>

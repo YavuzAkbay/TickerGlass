@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import type { ArchiveSeries, ArchiveStatus } from '../api/server';
 import { translate } from '../i18n';
-import { deleteArchiveFlow, groupSeries } from './archiveModel';
+import { deleteArchiveFlow, groupSeries, limitOptions } from './archiveModel';
 import { ArchiveView } from './ArchiveSection';
 
 const requestJson = vi.hoisted(() => vi.fn());
@@ -43,6 +43,8 @@ const view = (over: Partial<ArchiveStatus> | null = {}, error: string | null = n
       status={over && { ...status, ...over }}
       error={error}
       busy={false}
+      onRetry={() => undefined}
+      onSave={() => undefined}
       onDelete={() => undefined}
     />,
   );
@@ -74,9 +76,11 @@ describe('ArchiveView', () => {
     expect(view({ full: true })).toContain(t('arch.full'));
   });
 
-  it('off and empty: how to enable it, nothing to delete', () => {
+  it('off and empty: a switch to turn it on, nothing to delete', () => {
     const html = view({ enabled: false, rows: 0, series: [] });
-    expect(html).toContain('ARCHIVE_ENABLED');
+    expect(html).toContain('role="switch"');
+    expect(html).toContain(t('arch.offNote'));
+    expect(html).not.toMatch(/[A-Z]+_[A-Z]+/);
     expect(html).not.toContain(t('arch.offStored'));
     expect(html).not.toContain(t('arch.deleteAll'));
   });
@@ -88,8 +92,16 @@ describe('ArchiveView', () => {
   });
 
   it('shows a loading mark and a load failure', () => {
-    expect(view(null)).toContain('…');
+    expect(view(null)).toContain('aria-busy="true"');
     expect(view(null, 'admin only')).toContain('admin only');
+  });
+});
+
+describe('limitOptions', () => {
+  it('names the size and keeps a limit that is not in the list', () => {
+    expect(limitOptions(t, 20_000_000)).toHaveLength(5);
+    expect(limitOptions(t, 20_000_000)[1]!.label).toBe('20 million bars (about 1.6 GB)');
+    expect(limitOptions(t, 1_000)[0]).toEqual({ value: 1_000, label: '1,000 bars (about 1 MB)' });
   });
 });
 

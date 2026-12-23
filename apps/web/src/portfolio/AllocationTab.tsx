@@ -6,6 +6,7 @@ import type { Portfolio, Transaction } from '../api/portfolio';
 import { useT } from '../i18n';
 import type { MessageKey } from '../i18n/en';
 import { PanelEmpty } from '../ui/PanelEmpty';
+import { Reveal } from '../ui/Reveal';
 import {
   allocate,
   CASH,
@@ -187,7 +188,7 @@ export function AllocationTab({ portfolio, transactions, valuation }: Props) {
 
   return (
     <div className="pf-alloc">
-      {warnings.length ? (
+      <Reveal open={warnings.length > 0}>
         <ul className="pf-alloc-warn" aria-label={t('portfolio.alloc.warnings')} role="status">
           {warnings.map((w) => (
             <li key={`${w.kind}-${w.key}`}>
@@ -207,7 +208,7 @@ export function AllocationTab({ portfolio, transactions, valuation }: Props) {
             </li>
           ))}
         </ul>
-      ) : null}
+      </Reveal>
 
       <div className="pf-alloc-opts">
         <select
@@ -231,11 +232,11 @@ export function AllocationTab({ portfolio, transactions, valuation }: Props) {
           {t('portfolio.alloc.cash')}
         </label>
       </div>
-      {dim === 'country' ? (
+      <Reveal open={dim === 'country'}>
         <p className="pf-muted pf-note" title={t('portfolio.alloc.countryHint')}>
           {t('portfolio.alloc.listing')}: {t('portfolio.alloc.countryHint')}
         </p>
-      ) : null}
+      </Reveal>
 
       {slices.length === 0 ? (
         <PanelEmpty
@@ -251,7 +252,7 @@ export function AllocationTab({ portfolio, transactions, valuation }: Props) {
               {compactMoney(locale, alloc.total, base)}
             </span>
           </Donut>
-          <ul className="pf-alloc-list" aria-label={t(DIM_KEY[dim])}>
+          <ul key={dim} className="pf-alloc-list io-enter" aria-label={t(DIM_KEY[dim])}>
             {slices.map((s, i) => (
               <li
                 key={s.key}

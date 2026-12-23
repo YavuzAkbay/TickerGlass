@@ -19,6 +19,8 @@ import { useT } from '../i18n';
 import { useLiveQuotes } from '../quotes/hooks';
 import { useUiStore } from '../store/ui';
 import { PanelEmpty } from '../ui/PanelEmpty';
+import { Reveal } from '../ui/Reveal';
+import { Skeleton } from '../ui/Skeleton';
 import { compactMoney } from './AllocationTab';
 import { fmtMoney } from './fmt';
 import { monthBars, yearBars } from './incomeSeries';
@@ -246,6 +248,7 @@ export function IncomeSection({ portfolio, ledger, valuation, fx }: Props) {
       </div>
       {bars.length ? (
         <IncomeBars
+          key={view}
           bars={bars}
           label={barsLabel}
           format={money}
@@ -255,15 +258,17 @@ export function IncomeSection({ portfolio, ledger, valuation, fx }: Props) {
           forecastLabel={t('portfolio.income.forecast')}
           periodLabel={t('portfolio.income.period')}
         />
+      ) : pending || ready.waiting > 0 ? (
+        <Skeleton />
       ) : (
         <p className="pf-muted pf-note">{t('portfolio.income.noBars')}</p>
       )}
-      {pending || ready.waiting > 0 ? (
+      <Reveal open={pending || ready.waiting > 0}>
         <p className="pf-muted pf-note">{t('portfolio.income.loading')}</p>
-      ) : null}
+      </Reveal>
 
       {tableRows.length ? (
-        <>
+        <div className="io-enter">
           <div className="pf-section">{t('portfolio.income.byHolding')}</div>
           <table className="pf-inc-table">
             <thead>
@@ -295,7 +300,7 @@ export function IncomeSection({ portfolio, ledger, valuation, fx }: Props) {
               ))}
             </tbody>
           </table>
-        </>
+        </div>
       ) : null}
       {sold.length ? (
         <p className="pf-muted pf-note">

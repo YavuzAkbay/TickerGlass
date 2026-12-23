@@ -12,6 +12,7 @@ import { toast } from '../ui/Toast';
 import { AnalysisTab } from './AnalysisTab';
 import { Activity } from './Activity';
 import { Holdings } from './Holdings';
+import { BrokerSyncDialog } from './BrokerSyncDialog';
 import { ImportDialog } from './ImportDialog';
 import { JournalTab } from './JournalTab';
 import { tradePrefill } from './logTrade';
@@ -68,6 +69,7 @@ export function PortfolioPanel() {
   const [dialog, setDialog] = useState<'new' | 'edit' | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [brokerSync, setBrokerSync] = useState(false);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -155,6 +157,7 @@ export function PortfolioPanel() {
       checked: chartOverlay,
       onSelect: () => usePortfolio.getState().set({ chartOverlay: !chartOverlay }),
     },
+    { label: t('portfolio.brokerSync'), onSelect: () => setBrokerSync(true) },
     { type: 'separator' },
     { label: t('portfolio.new'), icon: Plus, onSelect: () => setDialog('new') },
     { label: t('portfolio.settings'), icon: Settings2, onSelect: () => setDialog('edit') },
@@ -279,8 +282,12 @@ export function PortfolioPanel() {
           editing={composer.editing}
           initial={composer.form}
           ledger={ledger}
+          {...(composer.onCreated ? { onCreated: composer.onCreated } : {})}
           onClose={closeComposer}
         />
+      ) : null}
+      {brokerSync ? (
+        <BrokerSyncDialog portfolio={portfolio} onClose={() => setBrokerSync(false)} />
       ) : null}
       {importing ? (
         <ImportDialog

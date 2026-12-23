@@ -2,10 +2,13 @@
 channels and the service heartbeat. Only the API writes the database; the Node service
 goes through these routes."""
 
+import base64
 import hmac
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import ValidationError
@@ -38,6 +41,19 @@ from ..notifications import (
     webhook_allow_private,
 )
 from ..notifications import effective_webhook_url as effective_url
+from ..notifications.channel_config import (
+    SPECS,
+    TELEGRAM_TOKEN,
+    ChannelInputError,
+    channel_settings,
+    delete_channel_config,
+    env_configures,
+    parse_value,
+    private_allowed,
+    save_channel_config,
+    stored_config,
+    write_lock,
+)
 from ..notifications.dispatcher import PUSH_CHANNELS, email_content, iso, webhook_body
 from ..notifications.outbox import log_entry, record_log_entry
 from ..ownership import id_taken_by_other, owned_get, session_owner
@@ -354,6 +370,7 @@ def clear_log(
 @router.get("/channels", response_model=al.Channels)
 def get_channels(settings: SettingsDep) -> al.Channels:
     """Which external channels are configured; URLs and addresses are masked."""
+    settings = channel_settings(settings)
     recipients = smtp_recipients(settings)
     return al.Channels(
         webhook=al.WebhookChannel(
@@ -384,17 +401,212 @@ def get_channels(settings: SettingsDep) -> al.Channels:
     )
 
 
+Channel = Literal[
+    "webhook", "telegram", "email", "ntfy", "gotify", "apprise", "slack", "mattermost"
+]
+
+
+def _channel_config(settings: Settings, channel: str) -> al.ChannelConfigOut:
+    resolved = channel_settings(settings)
+    stored = stored_config(channel)
+    source: Literal["env", "app"] | None = None
+    if env_configures(settings, channel):
+        source = "env"
+    elif stored is not None:
+        source = "app"
+    fields: list[al.ChannelFieldOut] = []
+    for f in SPECS[channel]:
+        value = getattr(resolved, f.name)
+        if source == "app":
+            assert stored is not None
+            present = f.name in stored
+        elif source == "env":
+            present = f.name in settings.model_fields_set and value not in (None, "")
+        else:
+            present = False
+        shown: str | None = None
+        hint: str | None = None
+        if present:
+            text = str(value)
+            is_url = f.name.endswith("_url")
+            if f.secret:
+                hint = mask_url(text) if is_url else None
+            elif source == "env" and is_url and (f.name == "ntfy_url" or "@" in text):
+                hint = mask_url(text)  # the topic or a password is in the address
+            else:
+                shown = text
+        fields.append(
+            al.ChannelFieldOut(
+                name=f.name,
+                secret=f.secret,
+                required=f.required,
+                set=present,
+                value=shown,
+                hint=hint,
+            )
+        )
+    return al.ChannelConfigOut(
+        id=channel,
+        configured=channel_configured(resolved, channel),
+        source=source,
+        fields=fields,
+    )
+
+
+def _channel_configs(settings: Settings) -> al.ChannelConfigsOut:
+    return al.ChannelConfigsOut(channels=[_channel_config(settings, c) for c in SPECS])
+
+
+@router.get("/channels/config", response_model=al.ChannelConfigsOut)
+def get_channel_configs(_: AdminDep, settings: SettingsDep) -> al.ChannelConfigsOut:
+    """What Settings -> Channels edits. Secrets are never returned."""
+    return _channel_configs(settings)
+
+
+#: The destination field of each channel whose stored secret travels to it.
+_SECRET_DESTINATIONS = {
+    "email": ("smtp_host", "smtp_password", "Enter the password again for the new mail server"),
+    "ntfy": ("ntfy_url", "ntfy_token", "Enter the token again for the new ntfy server"),
+    "gotify": ("gotify_url", "gotify_token", "Enter the token again for the new Gotify server"),
+    "apprise": (
+        "apprise_url",
+        "apprise_urls",
+        "Enter the notification targets again for the new Apprise server",
+    ),
+}
+
+
+def _server(value: str) -> tuple[str, str | None, int | None]:
+    """What identifies a destination: scheme, host and port of a URL, or a bare host name."""
+    if "://" not in value:
+        return "", value.lower(), None
+    parts = urlsplit(value)
+    default = 443 if parts.scheme == "https" else 80
+    return parts.scheme, parts.hostname, parts.port or default
+
+
+def _check_destination(settings: Settings, channel: str, values: dict[str, Any]) -> None:
+    """The save-time SSRF rule for app-entered destinations (also enforced when sending)."""
+    if private_allowed(settings):
+        return
+    try:
+        if channel == "email":
+            webhook.check_host(values["smtp_host"], values.get("smtp_port", 587), False)
+        for f in SPECS[channel]:
+            if f.name.endswith("_url") and f.name in values:
+                webhook.check_url(values[f.name], False)
+    except DeliveryError as exc:
+        if str(exc) == webhook.BLOCKED:
+            raise HTTPException(
+                422,
+                "Addresses on your own computer or local network are only allowed when "
+                "sign-in is turned on",
+            ) from None
+        raise HTTPException(
+            422, "That server address could not be found. Check the spelling"
+        ) from None
+
+
+@router.put("/channels/{channel}/config", response_model=al.ChannelConfigsOut)
+def put_channel_config(
+    _: AdminDep,
+    request: Request,
+    settings: SettingsDep,
+    channel: Channel,
+    body: al.ChannelConfigIn,
+) -> al.ChannelConfigsOut:
+    if env_configures(settings, channel):
+        raise HTTPException(
+            409, "This channel is set up in the server's configuration and cannot be changed here"
+        )
+    spec = {f.name: f for f in SPECS[channel]}
+    if not body.values.keys() <= spec.keys():
+        raise HTTPException(400, f"unknown field for {channel}")
+    box = request.app.state.channel_box
+    if box.ephemeral:
+        raise HTTPException(
+            409,
+            "This server cannot keep passwords and tokens across restarts, so channels "
+            "cannot be saved here",
+        )
+    with write_lock:
+        old = stored_config(channel) or {}
+        values = dict(old)
+        try:
+            for name, raw in body.values.items():
+                text = (raw or "").strip()
+                if text:
+                    values[name] = parse_value(name, text)
+                else:
+                    values.pop(name, None)
+        except ChannelInputError as exc:
+            raise HTTPException(422, str(exc)) from None
+        for f in spec.values():
+            if f.missing is not None and f.name not in values:
+                raise HTTPException(422, f.missing)
+        if channel in _SECRET_DESTINATIONS:
+            destination, secret, message = _SECRET_DESTINATIONS[channel]
+            if (
+                destination in old
+                and secret in old
+                and secret not in body.values
+                and _server(old[destination]) != _server(values[destination])
+            ):
+                raise HTTPException(422, message)
+        _check_destination(settings, channel, values)
+        save_channel_config(request.app.state.engine, box, channel, values)
+    return _channel_configs(settings)
+
+
+@router.delete("/channels/{channel}/config", response_model=al.ChannelConfigsOut)
+def delete_channel(
+    _: AdminDep, request: Request, settings: SettingsDep, channel: Channel
+) -> al.ChannelConfigsOut:
+    with write_lock:
+        delete_channel_config(request.app.state.engine, channel)
+    return _channel_configs(settings)
+
+
+@router.post("/channels/telegram/chats", response_model=al.TelegramChatsOut)
+def telegram_chats(
+    _: AdminDep, settings: SettingsDep, body: al.TelegramChatsIn
+) -> al.TelegramChatsOut:
+    """The chats that recently wrote to the bot, to pick the chat ID from."""
+    token = (body.bot_token or "").strip() or channel_settings(settings).telegram_bot_token
+    if not token:
+        raise HTTPException(422, "Enter the bot token first")
+    if not TELEGRAM_TOKEN.fullmatch(token):
+        raise HTTPException(422, "That does not look like a Telegram bot token")
+    try:
+        bot, chats = telegram.find_chats(token)
+    except telegram.BadToken as exc:
+        raise HTTPException(422, str(exc)) from None
+    except DeliveryError as exc:
+        raise HTTPException(502, str(exc)) from None
+    return al.TelegramChatsOut(bot=bot, chats=[al.TelegramChat(**c) for c in chats])
+
+
+def _public_error(settings: Settings, channel: str, exc: DeliveryError) -> str:
+    """The transport's error text for the admin, with any secret or address taken out."""
+    text = str(exc)
+    for f in SPECS[channel]:
+        value = getattr(settings, f.name)
+        if f.secret and isinstance(value, str) and len(value) >= 4:
+            encoded = base64.b64encode(value.encode()).decode()
+            text = text.replace(value, "***").replace(encoded, "***")
+    return re.sub(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"]+", "(address)", text)[:300]
+
+
 @router.post("/channels/{channel}/test")
 def test_channel(
     _: AdminDep,
     settings: SettingsDep,
-    channel: Literal[
-        "webhook", "telegram", "email", "ntfy", "gotify", "apprise", "slack", "mattermost"
-    ],
+    channel: Channel,
     body: al.ChannelTest | None = None,
 ) -> dict[str, bool]:
     """Send one test message synchronously (no log entry; admins only: the channels are the
     server's). 400 if not configured, 502 on failure."""
+    settings = channel_settings(settings)
     override = body.webhook_url if body is not None else None
     if channel == "webhook" and override:
         try:
@@ -442,9 +654,12 @@ def test_channel(
             subject, text = email_content(probe)
             PUSH_CHANNELS[channel].send(settings, subject, text)
     except DeliveryError as exc:
-        # Generic on purpose: the cause (refused, timeout, blocked...) would be a port-scan oracle.
         log.warning("%s test failed: %s", channel, exc)
-        raise HTTPException(502, f"{channel} test failed; see the server log") from None
+        if channel == "webhook" and override:
+            # Generic on purpose: for a caller-chosen address the cause (refused, timeout,
+            # blocked...) would be a port-scan oracle.
+            raise HTTPException(502, f"{channel} test failed; see the server log") from None
+        raise HTTPException(502, _public_error(settings, channel, exc)) from None
     return {"ok": True}
 
 

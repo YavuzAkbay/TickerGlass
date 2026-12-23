@@ -29,6 +29,27 @@ export type {
   PerformanceStats,
 } from './performance';
 export { closedLotsForTx, rMultiple } from './r';
+export {
+  HOLD_BUCKETS,
+  NO_JOURNAL,
+  NO_SETUP,
+  OVER_LOSS_R,
+  SMALL_SAMPLE,
+  WEEKDAYS,
+  computeJournalStats,
+  holdBucket,
+  weekdayKey,
+} from './journalStats';
+export type {
+  Discipline,
+  Extreme,
+  GroupStats,
+  JournalEntryLike,
+  JournalScope,
+  JournalStats,
+  PlanState,
+  Trade,
+} from './journalStats';
 export { detectBroker, parseBrokerCsv } from './csv';
 export {
   detectDelimiter,

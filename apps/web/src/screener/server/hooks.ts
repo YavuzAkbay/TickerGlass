@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getFields, getLists, getPresets, getStatus, scan, scanKey } from './api';
+import {
+  getFields,
+  getLists,
+  getPresets,
+  getStatus,
+  onFieldsRefresh,
+  refreshFields,
+  scan,
+  scanKey,
+} from './api';
 import { pollInterval } from './mode';
 import type {
   FieldDef,
@@ -86,10 +95,38 @@ function useFetched<T>(enabled: boolean, load: (signal: AbortSignal) => Promise<
   return state;
 }
 
-/** The field catalog (server mode only); `failed` when it could not be loaded. */
+/**
+ * The field catalog (server mode only); `failed` when it could not be loaded. Read fresh on
+ * mount and after `refreshFields` (script columns change); a failed re-read keeps the last one.
+ */
 export function useFields(enabled: boolean): { fields: FieldDef[] | null; failed: boolean } {
-  const { value, failed } = useFetched(enabled, () => getFields());
-  return { fields: value?.fields ?? null, failed };
+  const [state, setState] = useState<{ fields: FieldDef[] | null; failed: boolean }>({
+    fields: null,
+    failed: false,
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    let latest = 0;
+    const off = onFieldsRefresh(() => {
+      const mine = ++latest;
+      getFields().then(
+        (r) => {
+          if (live && mine === latest) setState({ fields: r.fields, failed: false });
+        },
+        () => {
+          if (live && mine === latest)
+            setState((s) => ({ fields: s.fields, failed: s.fields === null }));
+        },
+      );
+    });
+    refreshFields();
+    return () => {
+      live = false;
+      off();
+    };
+  }, [enabled]);
+  return state;
 }
 
 export function usePresets(enabled: boolean): Preset[] {

@@ -14,6 +14,10 @@ rebinding, another user's browser tab) can reach that port too, so this pure ASG
 - Everything else needs that cookie or an `X-TG-Desktop-Token` header (compared in constant time).
   The alerts sidecar sends the header on its HTTP calls and WebSocket handshakes
   (`services/alerts/src/ws-auth.ts`), next to its own `X-Alerts-Token`.
+- `/api/mcp` with an `Authorization` header passes to `McpGate`, which takes nothing but a valid
+  MCP token: AI clients on this computer have no cookie. Without that header it needs the
+  desktop credential like everything else (the app has no sign-in of its own here, and the gate
+  would serve the owner without a token).
 - A WebSocket authenticated by the cookie must also come from an allowed `Origin`. One that
   carries the header token needs none: a browser cannot set that header, and the alerts
   service is not a browser.
@@ -31,6 +35,8 @@ from urllib.parse import parse_qs
 
 from starlette.responses import PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from .mcp.gate import is_mcp_path
 
 COOKIE_NAME = "tg_desktop"
 HEADER_NAME = "x-tg-desktop-token"
@@ -113,6 +119,9 @@ class DesktopGuard:
             return
         if is_http and path == BOOT_PATH:
             await self._boot(scope, receive, send)
+            return
+        if is_http and is_mcp_path(path) and _header(scope, b"authorization") is not None:
+            await self.app(scope, receive, send)
             return
         header_ok = self._matches(_header(scope, HEADER_NAME.encode()))
         cookie_ok = self._matches(_cookie(scope, COOKIE_NAME))

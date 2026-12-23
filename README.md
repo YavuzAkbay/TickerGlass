@@ -57,6 +57,9 @@ TickerGlass gives you those features as free, open-source software that you run 
 | No-code strategy tester with a full performance report                                |            Often paid            |     ✅      |
 | Intraday bar-by-bar market replay with paper trading                                  |            Often paid            |     ✅      |
 | Portfolio tracker with broker CSV import and a trade journal                          |     Separate product / paid      |     ✅      |
+| Portfolio analysis: allocation, dividend income, rebalancing, realized gains, risk    |            Often paid            |     ✅      |
+| Market breadth, sector rotation graph and a scheduled daily digest                    |            Often paid            |     ✅      |
+| Options strategy builder with payoff diagram                                          |            Often paid            |     ✅      |
 | Custom indicators in JavaScript                                                       |   Proprietary script language    |     ✅      |
 | AI analyst for charts and fundamentals, local (Ollama) or your own API key            |         Cloud AI or none         |     ✅      |
 | Unlimited indicators per chart                                                        |       Capped on free plans       |     ✅      |
@@ -89,14 +92,20 @@ TickerGlass gives you those features as free, open-source software that you run 
 
 **🔎 Research and trading tools**
 
-- [Screener](docs/screener.md) for stocks, ETFs, commodities and crypto, with a rule builder, saved screens, hotlists and a sector heatmap
-- [Options](docs/options.md): option chains, IV smile, put/call ratio, and an **expected move cone** indicator that draws the options-implied 1σ range for every listed expiry right on the chart
+- [Screener](docs/screener.md) for stocks, ETFs, commodities and crypto, with a rule builder, columns from your own scripts, saved screens, hotlists and a sector heatmap
+- [Market overview](docs/overview.md): indexes, [breadth](docs/breadth.md), sectors, movers, heatmap and a relative rotation graph on one screen
+- [Daily digest](docs/digest.md) of the market and your symbols, in the app or sent to your notification channels
+- [SEC filings](docs/sec.md): insider trades, new-filing alerts and institutional (13F) holders, straight from EDGAR
+- [Calendar](docs/calendar.md) of earnings, dividends and US economic releases
+- [Options](docs/options.md): option chains, a **strategy builder** with payoff diagrams, IV smile, put/call ratio, and an **expected move cone** indicator that draws the options-implied 1σ range for every listed expiry right on the chart
 - [Watchlists](docs/watchlists.md) with sections, sparklines, flags and plain-text import and export
 - [Alerts](docs/alerts.md) on price, indicators, drawings or scripts, evaluated on the server around the clock
 - [Strategy tester](docs/backtest.md) for entry and exit rules, with stops and targets, commission, slippage and an equity curve
-- [Portfolio tracker](docs/portfolio.md) with holdings, time-weighted performance against a benchmark, dividends and a trade journal
+- [Portfolio tracker](docs/portfolio.md) with holdings, time-weighted performance against a benchmark, risk metrics, allocation, dividend income, rebalancing, realized gains and a trade journal with statistics
+- [Position size calculator and trade plans](docs/position-sizing.md): from a drawing on the chart to a journal entry
 - [Ask AI about the chart](#ask-ai-about-your-charts): technical and fundamental analysis by a local model (Ollama) or a cloud model; finds levels and divergences, draws Fibonacci and more on the chart
-- Broker CSV import for IBKR, Schwab, DEGIRO, Trading 212 and generic files
+- [AI reviews](docs/ai.md#one-click-reviews) of your trade journal, a watchlist or the latest earnings report
+- Broker CSV import for IBKR, Schwab, DEGIRO, Trading 212 and generic files, and optional read-only [broker sync](docs/portfolio.md#broker-sync-optional) for Alpaca and IBKR
 - [Bring your own bars](docs/local-data.md): import OHLCV from CSV for symbols no provider covers, and chart, backtest and set alerts on them as `LOCAL:` symbols
 
 **🖥️ Desktop app**
@@ -113,7 +122,7 @@ TickerGlass gives you those features as free, open-source software that you run 
 - [Multiple users](docs/self-hosting.md#users), each with their own data
 - Backups from the UI, SQLite or PostgreSQL, and [Prometheus metrics](docs/metrics.md)
 - Optional [history archive](docs/caching.md#6-history-archive) that keeps fetched bars past the provider's intraday window
-- Installable PWA for desktop and mobile
+- Installable PWA for desktop and mobile, with a [phone layout](docs/phone.md)
 
 </td>
 </tr>
@@ -437,7 +446,9 @@ OpenAI-compatible URL, paste the API key, **Load models**, and tick the models u
 - **API keys, not chat subscriptions.** A ChatGPT or Claude subscription cannot be used; providers
   bill API use per token. The admin's key is shared by every user, and each user is limited to 30
   cloud requests a minute (`AI_CLOUD_RATE_PER_MIN`). Set a spending limit at the provider.
-- **Privacy:** with a cloud model, questions, chart data and chart pictures go to that provider.
+- **Privacy:** with a cloud model, questions, chart data and chart pictures go to that provider, and
+  so do journal statistics, watchlist tables, earnings numbers and digest text if you use those AI
+  features.
   Saving a cloud connection asks you to confirm that. Keys stay on the server (shown only as their
   last four characters) and are part of database backups, so enable backup encryption.
 
@@ -449,7 +460,7 @@ Everything else, from Docker networking to every setting, is in the
 
 ## Alert notifications
 
-Alerts are evaluated by the `alerts` service and keep running while the browser is closed. In-app, sound and browser notifications need no external service. Telegram, email, ntfy, Gotify, Apprise, Slack, Mattermost and webhooks are optional and need credentials or endpoints that you put in `.env`. Keep that file private and don't commit secrets. Setup details are in [the alerts guide](docs/alerts.md#4-notification-delivery).
+Alerts are evaluated by the `alerts` service and keep running while the browser is closed. In-app, sound and browser notifications need no external service. Telegram, email, ntfy, Gotify, Apprise, Slack, Mattermost and webhooks are optional: set them up in **Settings -> Channels**. You can also use `.env` variables, which win; keep that file private and don't commit secrets. Setup details are in [the alerts guide](docs/alerts.md#41-configuration).
 
 ## Configuration
 
@@ -472,20 +483,23 @@ The example file documents the database, auth and alert settings. Don't share `.
 
 ## Documentation
 
-| Topic                                      | Topic                                      |
-| ------------------------------------------ | ------------------------------------------ |
-| [Self-hosting](docs/self-hosting.md)       | [Market data providers](docs/providers.md) |
-| [Indicators](docs/indicators.md)           | [User scripts](docs/user-scripts.md)       |
-| [Drawings](docs/drawings.md)               | [Compare and symbol math](docs/compare.md) |
-| [Multi-chart layouts](docs/multi-chart.md) | [Market replay](docs/replay.md)            |
-| [Alerts](docs/alerts.md)                   | [Screener](docs/screener.md)               |
-| [Watchlists](docs/watchlists.md)           | [Strategy tester](docs/backtest.md)        |
-| [Portfolio](docs/portfolio.md)             | [Caching](docs/caching.md)                 |
-| [Metrics](docs/metrics.md)                 | [Ask AI (local LLM)](docs/ai.md)           |
-| [MCP server (AI clients)](docs/mcp.md)     | [Calendar](docs/calendar.md)               |
-| [Fundamentals](docs/fundamentals.md)       | [Options](docs/options.md)                 |
-| [Known limitations](docs/LIMITATIONS.md)   | [Imported data (CSV)](docs/local-data.md)  |
-| [Desktop app](docs/desktop.md)             | [SEC EDGAR data](docs/sec.md)              |
+| Topic                                      | Topic                                                      |
+| ------------------------------------------ | ---------------------------------------------------------- |
+| [Self-hosting](docs/self-hosting.md)       | [Market data providers](docs/providers.md)                 |
+| [Indicators](docs/indicators.md)           | [User scripts](docs/user-scripts.md)                       |
+| [Drawings](docs/drawings.md)               | [Compare and symbol math](docs/compare.md)                 |
+| [Multi-chart layouts](docs/multi-chart.md) | [Market replay](docs/replay.md)                            |
+| [Alerts](docs/alerts.md)                   | [Screener](docs/screener.md)                               |
+| [Watchlists](docs/watchlists.md)           | [Strategy tester](docs/backtest.md)                        |
+| [Portfolio](docs/portfolio.md)             | [Caching](docs/caching.md)                                 |
+| [Metrics](docs/metrics.md)                 | [Ask AI (local LLM)](docs/ai.md)                           |
+| [MCP server (AI clients)](docs/mcp.md)     | [Calendar](docs/calendar.md)                               |
+| [Fundamentals](docs/fundamentals.md)       | [Options](docs/options.md)                                 |
+| [Known limitations](docs/LIMITATIONS.md)   | [Imported data (CSV)](docs/local-data.md)                  |
+| [Desktop app](docs/desktop.md)             | [SEC EDGAR data](docs/sec.md)                              |
+| [Market overview](docs/overview.md)        | [Market breadth](docs/breadth.md)                          |
+| [Daily digest](docs/digest.md)             | [Position sizing and trade plans](docs/position-sizing.md) |
+| [On a phone](docs/phone.md)                |                                                            |
 
 ## Development
 
@@ -529,7 +543,7 @@ If TickerGlass is useful to you, a ⭐ on GitHub helps other people find it.
 
 ## Privacy
 
-Self-hosting lets you control where the application server and database run. TickerGlass includes no analytics or telemetry. Browser preferences and some chart data are also kept in that browser's local storage. With the default Yahoo provider, your server contacts Yahoo Finance for market data. If you configure notification integrations, alert messages are sent to the services you select. Ask AI sends chart data and questions only to the AI servers an admin connects: a local Ollama, or a cloud provider when one is set up in Settings → AI. The desktop app checks GitHub Releases for updates. Review the code and configuration for your deployment before making privacy claims about a particular setup.
+Self-hosting lets you control where the application server and database run. TickerGlass includes no analytics or telemetry. The desktop app asks GitHub whether a new version is out when it starts and twice a day; you can turn that off in Settings > Desktop. Browser preferences and some chart data are also kept in that browser's local storage. With the default Yahoo provider, your server contacts Yahoo Finance for market data. If you configure notification integrations, alert messages are sent to the services you select. The economic calendar fetches public release dates from bea.gov, census.gov and federalreserve.gov once a day (`MACRO_CALENDAR=false` turns it off). SEC filing data is requested from sec.gov only after an admin enters a contact address, which SEC then receives. Broker sync contacts Alpaca or Interactive Brokers only for connections you add. AI features send chart data, questions and, when you use them, journal statistics, watchlist tables, earnings numbers and digest text only to the AI servers an admin connects: a local Ollama, or a cloud provider when one is set up in Settings → AI. The desktop app checks GitHub Releases for updates. Review the code and configuration for your deployment before making privacy claims about a particular setup.
 
 ## Disclaimer
 

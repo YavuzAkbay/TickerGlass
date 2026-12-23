@@ -3,7 +3,7 @@
 A full-window screen (rail button below the screener, `Alt+Shift+O`, command "Open market overview")
 that answers "how is the market doing" on one page. Escape or the back arrow returns to the charts.
 
-Design note: [design/roadmap-v4.md](design/roadmap-v4.md#d2b-market-overview--wip).
+Design note: [design/roadmap-v4.md](design/roadmap-v4.md#d2b-market-overview--done-2026-12-16).
 
 ## Universe
 

@@ -25,10 +25,13 @@ import {
   lotsByOpenTx,
   MAX_SETUP,
   MAX_TAGS,
+  planRR,
   type JournalDraft,
 } from './journalDraft';
 import {
   attachScreenshot,
+  fillPlan,
+  registerEditorFill,
   removeJournalEntry,
   removeScreenshot,
   upsertJournal,
@@ -78,6 +81,13 @@ export function JournalEditor({ entry, transactions, ledger, onBack }: Props) {
   const conflictOn = useRef<'entry' | 'note'>('entry');
   const saver = useRef<Autosaver<Snapshot> | null>(null);
   const noteLoaded = useRef(!entry.noteId);
+
+  // The composer callback of "Mark filled" runs later: it must see the latest draft.
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  });
+  const changeRef = useRef<(d: JournalDraft) => void>(() => undefined);
 
   const lots = useMemo(() => lotsByOpenTx(ledger.closedLots), [ledger.closedLots]);
 
@@ -227,6 +237,19 @@ export function JournalEditor({ entry, transactions, ledger, onBack }: Props) {
     saver.current?.schedule({ draft: nextDraft, noteText: nextNote });
   };
 
+  useEffect(() => {
+    changeRef.current = (d) => change(d);
+  });
+  // While this editor is open it applies a fill itself; otherwise the store saves it.
+  useEffect(
+    () =>
+      registerEditorFill(entry.id, (transactionId) => {
+        const d = draftRef.current;
+        if (d.status !== 'filled') changeRef.current({ ...d, status: 'filled', transactionId });
+      }),
+    [entry.id],
+  );
+
   const errors = useMemo(() => {
     const r = draftToIn(draft, null);
     return r.ok ? {} : r.errors;
@@ -247,6 +270,29 @@ export function JournalEditor({ entry, transactions, ledger, onBack }: Props) {
   const override = finiteOrNull(draft.rMultiple);
   const computed = entryR(stop, null, draft.transactionId, lots);
   const effective = entryR(stop, override, draft.transactionId, lots);
+
+  const planned = draft.status === 'planned';
+  const rr = planRR(draft.side, finiteOrNull(draft.entry), stop, finiteOrNull(draft.target));
+
+  const markFilled = () => {
+    if (draft.side === 'short') {
+      change({ ...draft, status: 'filled' });
+      toast(
+        'Marked filled. The ledger has no short positions, so no transaction was created.',
+        'info',
+        6000,
+      );
+      return;
+    }
+    const ok = fillPlan({
+      ...live,
+      symbol: draft.symbol.trim().toUpperCase() || null,
+      side: draft.side,
+      entry: finiteOrNull(draft.entry),
+      quantity: finiteOrNull(draft.quantity),
+    });
+    if (!ok) toast('Set a symbol and entry price first', 'error');
+  };
 
   const pickTrade = (id: string) => {
     const t = transactions.find((x) => x.id === id);
@@ -334,6 +380,58 @@ export function JournalEditor({ entry, transactions, ledger, onBack }: Props) {
           <Trash2 size={16} />
         </button>
       </div>
+
+      {draft.status ? (
+        <div className="pf-plan" aria-label="Trade plan">
+          <span className={`pf-badge pf-badge-${draft.status}`}>
+            {draft.status === 'planned'
+              ? 'Planned'
+              : draft.status === 'filled'
+                ? 'Filled'
+                : 'Cancelled'}
+          </span>
+          <span className="pf-muted">
+            {[
+              draft.side === 'short' ? 'Short' : draft.side === 'long' ? 'Long' : null,
+              draft.entry ? `entry ${draft.entry}` : null,
+              draft.stop ? `stop ${draft.stop}` : null,
+              draft.target ? `target ${draft.target}` : null,
+              draft.quantity ? `qty ${draft.quantity}` : null,
+              rr === null ? null : `R:R ${rr.toFixed(2)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          {planned ? (
+            <span className="pf-plan-actions">
+              <button type="button" className="io-btn pf-btn" onClick={markFilled}>
+                Mark filled…
+              </button>
+              <button
+                type="button"
+                className="io-btn pf-btn"
+                onClick={() => change({ ...draft, status: 'cancelled' })}
+              >
+                Cancel plan
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="io-btn pf-btn"
+              onClick={() =>
+                change({
+                  ...draft,
+                  status: 'planned',
+                  transactionId: draft.status === 'filled' ? null : draft.transactionId,
+                })
+              }
+            >
+              Reopen plan
+            </button>
+          )}
+        </div>
+      ) : null}
 
       <div className="pf-form">
         <label className="pf-field wide">
@@ -436,6 +534,51 @@ export function JournalEditor({ entry, transactions, ledger, onBack }: Props) {
           />
           {errors.rMultiple ? <span className="pf-field-err">{errors.rMultiple}</span> : null}
         </label>
+        {draft.status ? (
+          <>
+            <label className="pf-field">
+              <span>Side</span>
+              <select
+                className="io-input"
+                value={draft.side ?? ''}
+                aria-invalid={!!errors.side}
+                onChange={(e) =>
+                  change({
+                    ...draft,
+                    side:
+                      e.target.value === 'long' || e.target.value === 'short'
+                        ? e.target.value
+                        : null,
+                  })
+                }
+              >
+                <option value="">Choose…</option>
+                <option value="long">Long</option>
+                <option value="short">Short</option>
+              </select>
+              {errors.side ? <span className="pf-field-err">{errors.side}</span> : null}
+            </label>
+            {(
+              [
+                ['entry', 'Entry'],
+                ['target', 'Target'],
+                ['quantity', 'Quantity'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="pf-field">
+                <span>{label}</span>
+                <input
+                  className="io-input"
+                  inputMode="decimal"
+                  value={draft[key]}
+                  aria-invalid={!!errors[key]}
+                  onChange={(e) => change({ ...draft, [key]: e.target.value })}
+                />
+                {errors[key] ? <span className="pf-field-err">{errors[key]}</span> : null}
+              </label>
+            ))}
+          </>
+        ) : null}
       </div>
       <div className="pf-muted">
         Result:{' '}

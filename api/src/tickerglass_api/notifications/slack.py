@@ -5,9 +5,11 @@ Slack renders `mrkdwn`, where `&`, `<` and `>` are control characters, so they a
 """
 
 import json
+from typing import Any
 
 from ..settings import Settings
 from . import DeliveryError, webhook
+from .channel_config import channel_allow_private
 
 TIMEOUT_S = 10.0
 #: Slack truncates long text itself; stay well under its 40k limit.
@@ -26,13 +28,23 @@ def build_text(title: str, body: str) -> str:
 
 
 def send(settings: Settings, title: str, body: str, *, timeout: float = TIMEOUT_S) -> None:
+    _post(settings, {"text": build_text(title, body)}, timeout)
+
+
+def send_blocks(
+    settings: Settings, text: str, blocks: list[dict[str, Any]], *, timeout: float = TIMEOUT_S
+) -> None:
+    """Block Kit message; `text` (already escaped) is what notifications show."""
+    _post(settings, {"text": text, "blocks": blocks}, timeout)
+
+
+def _post(settings: Settings, payload: dict[str, Any], timeout: float) -> None:
     if not settings.slack_webhook_url:
         raise DeliveryError("not configured", retryable=False)
-    payload = {"text": build_text(title, body)}
     webhook.post(
         settings.slack_webhook_url.strip(),
         json.dumps(payload).encode(),
         "application/json",
         timeout=timeout,
-        allow_private=True,
+        allow_private=channel_allow_private(settings, "slack"),
     )

@@ -65,7 +65,12 @@ export function SectorsSection({
   const loading = server && Object.keys(snaps).length === 0 && !known && failed.length === 0;
 
   let body;
-  if (loading) body = <Skeleton />;
+  if (loading)
+    body = (
+      <div className="ov-wait ov-wait-sectors">
+        <Skeleton />
+      </div>
+    );
   else if (failed.length > 0 && !known)
     body = (
       <ErrorBox
@@ -85,7 +90,8 @@ export function SectorsSection({
     );
   else
     body = (
-      <ul className="ov-sector-list" data-testid="ov-sectors-list">
+      // Another period is another ranking: it replaces the list in place.
+      <ul key={period} className="ov-sector-list io-enter" data-testid="ov-sectors-list">
         {rows.map((r) => {
           const span = barSpan(r.value, scale);
           return (

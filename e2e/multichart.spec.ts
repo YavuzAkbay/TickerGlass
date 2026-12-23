@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, pickTool, test } from './fixtures';
+import { expect, openIndicatorPicker, pickTool, test } from './fixtures';
 import { mockMarket, quote } from './market';
 import { seedActiveList, type MockServer } from './persistence';
 
@@ -174,7 +174,7 @@ test('an indicator added after focusing the second chart shows only there; undo 
   await focusCell(page, 1);
   await expect(cells(page).nth(0)).not.toHaveClass(/\bactive\b/);
 
-  await page.getByRole('button', { name: 'Indicators', exact: false }).first().click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await search.fill('Simple Moving Average');
   await expect(page.locator('.ind-row').first()).toBeVisible();

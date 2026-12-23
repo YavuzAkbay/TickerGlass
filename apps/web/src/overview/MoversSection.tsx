@@ -43,13 +43,13 @@ function MoverList({
   else if (!data || loading) body = <Skeleton />;
   else if (rows.length === 0)
     body = (
-      <p className="ov-mover-none" data-testid={`ov-movers-none-${kind}`}>
+      <p className="ov-mover-none io-enter" data-testid={`ov-movers-none-${kind}`}>
         {t('hl.none.title', { kind: label })}
       </p>
     );
   else
     body = (
-      <>
+      <div className="io-enter">
         <div className="hl-head ov-hl-head" aria-hidden="true">
           <span>{t('hl.col.symbol')}</span>
           <span className="hl-num">{t('hl.col.last')}</span>
@@ -64,7 +64,7 @@ function MoverList({
           label={label}
           onOpen={openInChart}
         />
-      </>
+      </div>
     );
 
   return (

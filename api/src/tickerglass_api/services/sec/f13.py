@@ -623,6 +623,9 @@ def update_state(engine: Engine, now: datetime, **changes: Any) -> None:
 MIN_FREE_BYTES = 2 * 1024**3
 #: A failed window is not tried again by the scheduled pass for this long.
 FAILED_RETRY = timedelta(hours=24)
+#: The data sets (about 200 MB) are not downloaded again for this long, not even when an ingest
+#: was cut short (the app was closed) or by "Ingest now".
+DOWNLOAD_GAP = timedelta(hours=1)
 _WORK_PREFIX = "tickerglass-13f-"
 
 
@@ -654,6 +657,23 @@ def _is_disk_full(exc: BaseException) -> bool:
     return isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT)
 
 
+def download_wait(
+    state: dict[str, Any], now: datetime, *, interrupted_only: bool = False
+) -> timedelta | None:
+    """How long until the data sets may be downloaded again, None when they may be now.
+    `interrupted_only` ignores a finished ingest (`publish` drops `downloaded_at`)."""
+    waits = []
+    for key in ("downloaded_at",) if interrupted_only else ("downloaded_at", "ingested_at"):
+        try:
+            left = datetime.fromisoformat(state[key]) + DOWNLOAD_GAP - now
+        except (KeyError, TypeError, ValueError):
+            continue
+        # A date in the future (the clock was changed) does not count.
+        if timedelta(0) < left <= DOWNLOAD_GAP:
+            waits.append(left)
+    return max(waits, default=None)
+
+
 def run_ingest(
     engine: Engine,
     client: SecClient,
@@ -670,6 +690,8 @@ def run_ingest(
     ago (`force` ingests anyway). Blocking: run it in a thread. `None` when there was nothing to
     do; `ProviderError` / `UpstreamUnavailable` when SEC or the data set fails (stored data
     stays, the window is remembered as failed)."""
+    if not force and download_wait(load_state(engine), now, interrupted_only=True) is not None:
+        return None
     windows = parse_windows(client.get_bytes(PAGE_URL))
     if not windows:
         raise F13Error("SEC EDGAR: no 13F data set links on the data sets page")
@@ -729,6 +751,7 @@ def _ingest(
     db: sqlite3.Connection | None = None
     try:
         db = _new_stage(work / "stage.sqlite")
+        update_state(engine, now, downloaded_at=now.isoformat())
         staged: list[Staged] = []
         for tag, window in (("cur", newest), ("prev", older)):
             if window is None:

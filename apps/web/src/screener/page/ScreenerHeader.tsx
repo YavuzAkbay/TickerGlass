@@ -5,6 +5,7 @@ import type { ViewMode } from '../../heatmap/viewMode';
 import { useT } from '../../i18n';
 import { DropdownMenu, type MenuItem } from '../../ui/Menu';
 import { IconButton } from '../../ui/IconButton';
+import { useIsMobile } from '../../ui/useMediaQuery';
 import { UNIVERSE_AS_OF } from '../universe/types';
 
 interface Props {
@@ -36,6 +37,7 @@ export function ScreenerHeader({
   status,
 }: Props) {
   const t = useT();
+  const phone = useIsMobile();
   const [menuBtn, setMenuBtn] = useState<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -67,14 +69,17 @@ export function ScreenerHeader({
       {view && onViewChange ? (
         <ViewToggle value={view} onChange={onViewChange} testId="scr-view" />
       ) : null}
-      <IconButton
-        icon={PanelRight}
-        label={t('scr.detailPane')}
-        tipSide="bottom"
-        active={detailOpen}
-        className="scr-head-btn"
-        onClick={onToggleDetail}
-      />
+      {/* On a phone the detail is a sheet that every tap on a row opens: nothing to toggle. */}
+      {phone ? null : (
+        <IconButton
+          icon={PanelRight}
+          label={t('scr.detailPane')}
+          tipSide="bottom"
+          active={detailOpen}
+          className="scr-head-btn"
+          onClick={onToggleDetail}
+        />
+      )}
       <IconButton
         ref={setMenuBtn}
         icon={MoreHorizontal}

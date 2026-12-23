@@ -3,6 +3,7 @@ import { getDrawingTool, type DrawingStyle } from '@tickerglass/engine';
 import {
   ArrowDownToLine,
   Bell,
+  Calculator,
   ArrowUpToLine,
   ClipboardCopy,
   Copy,
@@ -11,6 +12,7 @@ import {
   Layers,
   Link,
   Lock,
+  NotebookPen,
   Palette,
   Settings,
   Trash2,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import { openAlertDialog } from '../alerts/dialog/open';
 import { isBrickType } from '../alerts/dialog/sources';
+import { openPlanTrade, openPositionSize, POSITION_TYPES } from '../sizing/commands';
 import { useChartView } from '../store/chartView';
 import { getChart } from '../store/chart';
 import { useUiStore } from '../store/ui';
@@ -149,6 +152,19 @@ export function drawingMenuItems(ids: readonly string[]): MenuItem[] {
       onSelect: () => openAlertDialog({ drawingId: first.id }),
     });
   }
+  if (single && POSITION_TYPES.includes(first.type))
+    items.push(
+      {
+        label: 'Size position…',
+        icon: Calculator,
+        onSelect: () => openPositionSize(first.id),
+      },
+      {
+        label: 'Plan trade…',
+        icon: NotebookPen,
+        onSelect: () => openPlanTrade(first.id),
+      },
+    );
   items.push(
     { label: 'Clone', icon: Copy, shortcut: 'Alt+drag', onSelect: () => void cloneDrawings(sel) },
     {

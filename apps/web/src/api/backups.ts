@@ -68,7 +68,47 @@ export interface Retention {
   monthly: number;
 }
 
+/** The settings as edited in the app; secrets are never part of it. */
+export interface BackupConfig {
+  enabled: boolean;
+  /** A stored secret that must be entered again before backups run. */
+  problem: 'password' | 'storage' | null;
+  /** Backups are kept in a folder on the server; `folder` null: `standardFolder`. */
+  local: boolean;
+  folder: string | null;
+  standardFolder: string;
+  s3: { endpoint: string; bucket: string; region: string; accessKeyHint: string } | null;
+}
+
+/** Empty keys keep the stored ones. */
+export interface StorageInput {
+  endpoint: string;
+  bucket: string;
+  region?: string;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+}
+
+/** What `PUT /backups/config` changes; left out: unchanged. */
+export interface BackupChange {
+  enabled?: boolean;
+  local?: boolean;
+  folder?: string | null;
+  at?: string;
+  tz?: string;
+  includeCache?: boolean;
+  keepDaily?: number;
+  keepWeekly?: number;
+  keepMonthly?: number;
+  password?: string | null;
+  s3?: StorageInput | null;
+}
+
 export interface BackupsState {
+  /** null: this server has none to edit (or is older). */
+  config: BackupConfig | null;
+  /** The server can restart itself (`restartServer`). */
+  canRestart: boolean;
   enabled: boolean;
   supported: boolean;
   schedule: { at: string; tz: string; next: string | null } | null;
@@ -206,6 +246,28 @@ function parseFileError(raw: unknown): FileError[] {
   return target ? [{ target, error: str(e.error) ?? '' }] : [];
 }
 
+function parseConfig(raw: unknown): BackupConfig | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const c = obj(raw);
+  const s3 = obj(c.s3);
+  const endpoint = str(s3.endpoint);
+  return {
+    enabled: c.enabled === true,
+    problem: c.problem === 'password' || c.problem === 'storage' ? c.problem : null,
+    local: c.local === true,
+    folder: str(c.folder),
+    standardFolder: str(c.standardFolder) ?? '',
+    s3: endpoint
+      ? {
+          endpoint,
+          bucket: str(s3.bucket) ?? '',
+          region: str(s3.region) ?? '',
+          accessKeyHint: str(s3.accessKeyHint) ?? '',
+        }
+      : null,
+  };
+}
+
 /** `GET /backups` body; null when it is not an object at all. Missing fields get safe defaults. */
 export function parseBackups(raw: unknown): BackupsState | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -213,6 +275,8 @@ export function parseBackups(raw: unknown): BackupsState | null {
   const sched = b.schedule && typeof b.schedule === 'object' ? obj(b.schedule) : null;
   const runs = list(b.runs).flatMap((r) => parseRun(r) ?? []);
   return {
+    config: parseConfig(b.config),
+    canRestart: b.canRestart === true,
     enabled: b.enabled === true,
     supported: b.supported !== false,
     schedule: sched
@@ -239,6 +303,13 @@ export function isBackupsUnavailable(err: unknown): boolean {
 
 export async function fetchBackups(): Promise<BackupsState> {
   const state = parseBackups(await requestJson<unknown>('GET', '/backups'));
+  if (!state) throw new ApiError('Unexpected answer from the server', 200);
+  return state;
+}
+
+/** Change the backup settings; resolves to the new state. */
+export async function saveBackupConfig(change: BackupChange): Promise<BackupsState> {
+  const state = parseBackups(await requestJson<unknown>('PUT', '/backups/config', change));
   if (!state) throw new ApiError('Unexpected answer from the server', 200);
   return state;
 }

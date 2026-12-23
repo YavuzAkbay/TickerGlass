@@ -88,3 +88,21 @@
 .rb-dot.rb-triggered {
   background: var(--accent);
 }
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .rb {
+    gap: 4px;
+    font-size: 11px;
+  }
+  /* 40x40 targets, same looks; neighbours do not overlap. */
+  .rb-btn {
+    position: relative;
+    justify-content: center;
+    min-width: 40px;
+  }
+  .rb-btn::before {
+    content: '';
+    position: absolute;
+    inset: -14px 0;
+  }
+}

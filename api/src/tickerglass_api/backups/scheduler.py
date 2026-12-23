@@ -72,7 +72,14 @@ class BackupScheduler:
         last = self._service.last_ok_at()
         return last is None or self._service.now() - last > self._service.stale_after()
 
+    async def restart(self) -> None:
+        """Follow changed settings. A backup in progress goes on."""
+        await self.stop()
+        self.start()
+
     def start(self) -> None:
+        if self._task is not None:
+            return
         if not self._service.enabled:
             log.info("scheduled backups are off (no target configured, or disabled)")
             return
@@ -105,9 +112,13 @@ class BackupScheduler:
             await self._sleep(min(left, SCHEDULE_SLICE_S))
 
     async def _cycle(self, trigger: str) -> None:
-        """One scheduled run; never raises (except cancellation)."""
+        """One scheduled run; never raises (except cancellation). One thread does all of it:
+        cancelled (`restart`), it still finishes the run it claimed."""
+        await asyncio.to_thread(self._run, trigger)
+
+    def _run(self, trigger: str) -> None:
         try:
-            run_id = await asyncio.to_thread(self._service.claim, trigger)
+            run_id = self._service.claim(trigger)
         except RunInProgress as exc:
             log.info("scheduled backup skipped: %s", exc)
             return
@@ -118,8 +129,6 @@ class BackupScheduler:
             log.exception("scheduled backup could not start")
             return
         try:
-            await asyncio.to_thread(self._service.execute, run_id)
-        except asyncio.CancelledError:
-            raise
+            self._service.execute(run_id)
         except Exception:
             log.exception("scheduled backup failed")

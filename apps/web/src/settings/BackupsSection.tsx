@@ -1,4 +1,14 @@
-import { Download, Lock, Play, PlugZap, RotateCcw, Upload, X } from 'lucide-react';
+import {
+  ChevronDown,
+  DatabaseBackup,
+  Download,
+  Lock,
+  Play,
+  PlugZap,
+  RotateCcw,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { saveFile } from '../desktop/save';
 import {
@@ -7,10 +17,12 @@ import {
   fetchBackupRun,
   fetchBackups,
   isBackupsUnavailable,
+  saveBackupConfig,
   startBackupRun,
   stageRestore,
   testBackupTargets,
   uploadRestore,
+  type BackupChange,
   type BackupFile,
   type BackupRun,
   type BackupsState,
@@ -18,10 +30,14 @@ import {
   type TargetTest,
 } from '../api/backups';
 import { ApiError, errorMessage } from '../api/client';
-import { Row, Section } from '../dialogs/controls';
+import { restartServer, waitForRestart } from '../api/restart';
 import { useT } from '../i18n';
+import { ErrorBox } from '../ui/ErrorBox';
 import { confirmDialog } from '../ui/Prompt';
+import { Reveal } from '../ui/Reveal';
+import { Skeleton } from '../ui/Skeleton';
 import { toast } from '../ui/Toast';
+import { BackupSetup } from './BackupSetup';
 import {
   activeRun,
   backupsMode,
@@ -33,19 +49,25 @@ import {
   RUN_POLL_MS,
   runProblems,
   runStatusKey,
-  targetKindKey,
   targetLabel,
 } from './backupsModel';
 import { formatBytes } from './serverFormat';
-import { StatusRow } from './StatusRow';
+import { ActionRow, BusyIcon, Group, Lead, Switch } from './serverUi';
+
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 const fileKey = (f: Pick<BackupFile, 'target' | 'name'>) => `${f.target}/${f.name}`;
+const restoreKey = (f: BackupFile) => `restore ${fileKey(f)}`;
+
+/** Stored backups listed before "Show all". */
+const FILES_SHOWN = 5;
 
 export interface BackupsViewProps {
   state: BackupsState;
   /** The backup in progress, if any. */
   running: BackupRun | null;
-  /** What is being done right now (`run`, `test`, `upload`, `cancel`, or a file key). */
+  /** What is being done right now (`run`, `test`, `save`, `restart`, `upload`, `cancel`, a file key for its
+   *  download or its restore key). */
   busy: string | null;
   tests: readonly TargetTest[] | null;
   passphrase: string;
@@ -56,6 +78,9 @@ export interface BackupsViewProps {
   onRestore: (file: BackupFile) => void;
   onRestoreFile: (file: File) => void;
   onCancelPending: () => void;
+  onRestart: () => void;
+  /** Resolves to whether it was saved. */
+  onSave: (change: BackupChange) => Promise<boolean>;
 }
 
 /** The Backups section for a loaded status; all state and actions come from the parent. */
@@ -72,22 +97,28 @@ export function BackupsView({
   onRestore,
   onRestoreFile,
   onCancelPending,
+  onRestart,
+  onSave,
 }: BackupsViewProps) {
   const t = useT();
   const picker = useRef<HTMLInputElement>(null);
+  const [all, setAll] = useState(false);
   const mode = backupsMode(state);
   const idle = busy === null;
 
   if (mode === 'unsupported')
     return (
-      <Section title={t('bak.title')}>
-        <p className="dlg-note" data-testid="bak-unsupported">
+      <Group>
+        <p className="srv-pad srv-hint" data-testid="bak-unsupported">
           {t('bak.unsupported')}
         </p>
-      </Section>
+      </Group>
     );
 
   const enabled = mode === 'enabled';
+  const config = state.config;
+  /** Switched on, though a secret to enter again may hold it up. */
+  const on = config?.enabled ?? enabled;
   const files = newestFirst(state.files);
   const last = state.last;
   const problems = runProblems(last);
@@ -96,122 +127,116 @@ export function BackupsView({
   const inProgress = isBackupRunning(state, running);
   const lastRestore = state.lastRestore;
 
+  const settled = last && last.status !== 'running' ? last : null;
+  const failed = settled?.status === 'failed' || settled?.status === 'partial';
+  const scheduleText = sched
+    ? t('bak.scheduleLine', { at: sched.at, tz: sched.tz }).trim() +
+      (sched.next
+        ? // Same zone as the "Daily at" part, not the browser's.
+          ` · ${t('bak.scheduleNext', { time: formatBackupTime(sched.next, sched.tz || undefined) })}`
+        : '')
+    : null;
+
+  const fileRow = (f: BackupFile) => (
+    <li key={fileKey(f)} className="srv-item">
+      <div className="srv-lead-text">
+        <span>
+          {formatBackupTime(f.createdAt) || f.name}
+          {f.encrypted ? (
+            <span className="srv-lock" title={t('bak.encrypted')} aria-label={t('bak.encrypted')}>
+              <Lock size={12} />
+            </span>
+          ) : null}
+        </span>
+        <span className="srv-hint">
+          {targetLabel(state.targets, f.target)} · {formatBytes(f.size)}
+        </span>
+      </div>
+      <button
+        type="button"
+        className="io-icon-btn"
+        aria-label={t('bak.download')}
+        title={t('bak.download')}
+        disabled={!idle}
+        onClick={() => onDownload(f)}
+      >
+        <BusyIcon icon={Download} busy={busy === fileKey(f)} size={15} />
+      </button>
+      <button type="button" className="io-btn" disabled={!idle} onClick={() => onRestore(f)}>
+        <BusyIcon icon={RotateCcw} busy={busy === restoreKey(f)} size={13} /> {t('bak.restore')}
+      </button>
+    </li>
+  );
+
   return (
-    <Section title={t('bak.title')}>
-      {!enabled ? (
-        <p className="dlg-note" data-testid="bak-disabled">
-          {t('bak.disabled')}
-        </p>
-      ) : null}
-
-      {state.pending ? (
-        <div className="bak-banner" role="status" data-testid="bak-pending">
-          <p>
-            {t('bak.pending', {
-              source: state.pending.source || '—',
-              time: formatBackupTime(state.pending.stagedAt) || '—',
-            })}
-            {state.pending.revision
-              ? ` ${t('bak.pendingRevision', { revision: state.pending.revision })}`
-              : ''}
-          </p>
-          <button type="button" className="io-btn" disabled={!idle} onClick={onCancelPending}>
-            <X size={14} /> {t('bak.pendingCancel')}
-          </button>
-        </div>
-      ) : null}
-
-      {lastRestore ? (
-        <p
-          className={`dlg-note${lastRestore.status === 'failed' ? ' srv-warn' : ''}`}
-          role="status"
-          data-testid="bak-last-restore"
-          data-status={lastRestore.status}
-        >
-          {lastRestore.status === 'applied'
-            ? t('bak.lastRestoreApplied', {
-                source: lastRestore.source || '—',
-                time: formatBackupTime(lastRestore.at) || '—',
-              })
-            : t('bak.lastRestoreFailed', {
-                source: lastRestore.source || '—',
-                time: formatBackupTime(lastRestore.at) || '—',
-                error: lastRestore.error ?? t('bak.lastRestoreFailedNoDetail'),
+    <>
+      <Reveal open={state.pending !== null} className="srv-banner">
+        {state.pending ? (
+          <div className="srv-banner-in" role="status" data-testid="bak-pending">
+            <p>
+              {t(state.canRestart ? 'bak.pending' : 'bak.pendingManual', {
+                source: state.pending.source || '—',
+                time: formatBackupTime(state.pending.stagedAt) || '—',
               })}
-          {lastRestore.status === 'applied' && lastRestore.preRestore
-            ? ` ${t('bak.lastRestoreKept', { copy: lastRestore.preRestore })}`
-            : ''}
-        </p>
-      ) : null}
+            </p>
+            <button type="button" className="io-btn" disabled={!idle} onClick={onCancelPending}>
+              <BusyIcon icon={X} busy={busy === 'cancel'} /> {t('bak.pendingCancel')}
+            </button>
+            {state.canRestart ? (
+              <button
+                type="button"
+                className="io-btn io-btn-primary"
+                disabled={!idle || inProgress}
+                onClick={onRestart}
+              >
+                <BusyIcon icon={RotateCcw} busy={busy === 'restart'} />{' '}
+                {t(busy === 'restart' ? 'bak.restarting' : 'bak.restartNow')}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </Reveal>
 
-      {enabled ? (
-        <>
-          {sched ? (
-            <StatusRow
-              label={t('bak.schedule')}
-              value={
-                t('bak.scheduleLine', { at: sched.at, tz: sched.tz }).trim() +
-                (sched.next
-                  ? // Same zone as the "Daily at" part, not the browser's.
-                    ` · ${t('bak.scheduleNext', { time: formatBackupTime(sched.next, sched.tz || undefined) })}`
-                  : '')
+      <Group>
+        <Lead
+          icon={DatabaseBackup}
+          tone={(failed && !inProgress && on) || config?.problem ? 'error' : undefined}
+          title={t('bak.auto')}
+          detail={on && !config?.problem ? scheduleText : t('bak.autoOff')}
+        >
+          {config ? (
+            <Switch
+              label={t('bak.auto')}
+              checked={on}
+              disabled={!idle}
+              onChange={(next) =>
+                void onSave(next && !enabled ? { enabled: true, tz: zone() } : { enabled: next })
               }
             />
           ) : null}
-          {state.targets.map((target) => (
-            <div key={target.kind}>
-              <StatusRow
-                label={t(targetKindKey(target.kind))}
-                value={`${target.label}${target.configured ? '' : ` (${t('bak.notConfigured')})`}`}
-              />
-              {target.warning ? <p className="dlg-note srv-warn">{target.warning}</p> : null}
-            </div>
-          ))}
-          <StatusRow
-            label={t('bak.encryption')}
-            value={state.encrypted ? t('bak.encryptionOn') : t('bak.encryptionOff')}
-          />
-          {state.retention ? (
-            <StatusRow
-              label={t('bak.retention')}
-              value={t('bak.retentionLine', {
-                daily: state.retention.daily,
-                weekly: state.retention.weekly,
-                monthly: state.retention.monthly,
-              })}
-            />
-          ) : null}
-          <StatusRow
-            label={t('bak.cache')}
-            value={state.includeCache ? t('bak.cacheIncluded') : t('bak.cacheExcluded')}
-          />
-          <StatusRow
-            label={t('bak.lastRun')}
-            value={
-              last
-                ? t('bak.lastRunValue', {
-                    status: t(runStatusKey(last.status)),
-                    time: formatBackupTime(last.finishedAt ?? last.startedAt) || '—',
-                  })
-                : t('bak.noRuns')
+        </Lead>
+        {config?.problem ? (
+          <p className="srv-pad srv-hint srv-warn" role="alert" data-testid="bak-problem">
+            {t(`bak.problem.${config.problem}`)}
+          </p>
+        ) : null}
+        {enabled ? (
+          <ActionRow
+            title={
+              inProgress ? (
+                <span role="status" data-testid="bak-running">
+                  {t('bak.running')}
+                </span>
+              ) : (
+                `${t('bak.lastRun')}: ${t(settled ? runStatusKey(settled.status) : 'bak.noRuns').toLowerCase()}`
+              )
             }
-          />
-          {last && last.status !== 'running' && problems.length ? (
-            <p className="dlg-note srv-warn" data-testid="bak-problems">
-              {problems.join(' · ')}
-            </p>
-          ) : null}
-          {last && last.status !== 'running' && cleanup.length ? (
-            <p className="dlg-note srv-warn" data-testid="bak-cleanup-problems">
-              {t('bak.retentionFailed', { detail: cleanup.join(' · ') })}
-            </p>
-          ) : null}
-          {inProgress ? (
-            <p className="dlg-note" role="status" data-testid="bak-running">
-              {t('bak.running')}
-            </p>
-          ) : null}
-          <div className="srv-actions bak-actions">
+            hint={
+              settled && !inProgress
+                ? formatBackupTime(settled.finishedAt ?? settled.startedAt) || '—'
+                : undefined
+            }
+          >
             <button
               type="button"
               className="io-btn"
@@ -219,113 +244,147 @@ export function BackupsView({
               onClick={onRun}
               data-testid="bak-run"
             >
-              <Play size={14} /> {inProgress ? t('bak.running') : t('bak.runNow')}
+              <BusyIcon icon={Play} busy={inProgress || busy === 'run'} /> {t('bak.runNow')}
             </button>
+          </ActionRow>
+        ) : null}
+        {enabled && settled && problems.length ? (
+          <p className="srv-pad srv-hint srv-warn" data-testid="bak-problems">
+            {problems.join(' · ')}
+          </p>
+        ) : null}
+        {enabled && settled && cleanup.length ? (
+          <p className="srv-pad srv-hint srv-warn" data-testid="bak-cleanup-problems">
+            {t('bak.retentionFailed', { detail: cleanup.join(' · ') })}
+          </p>
+        ) : null}
+        {lastRestore ? (
+          <p
+            className={`srv-pad srv-hint${lastRestore.status === 'failed' ? ' srv-warn' : ''}`}
+            role="status"
+            data-testid="bak-last-restore"
+            data-status={lastRestore.status}
+          >
+            {lastRestore.status === 'applied'
+              ? t('bak.lastRestoreApplied', {
+                  source: lastRestore.source || '—',
+                  time: formatBackupTime(lastRestore.at) || '—',
+                })
+              : t('bak.lastRestoreFailed', {
+                  source: lastRestore.source || '—',
+                  time: formatBackupTime(lastRestore.at) || '—',
+                  error: lastRestore.error ?? t('bak.lastRestoreFailedNoDetail'),
+                })}
+            {lastRestore.status === 'applied' && lastRestore.preRestore
+              ? ` ${t('bak.lastRestoreKept', { copy: lastRestore.preRestore })}`
+              : ''}
+          </p>
+        ) : null}
+        {state.fileErrors.map((e) => (
+          <p
+            key={e.target}
+            className="srv-pad srv-hint srv-warn"
+            role="alert"
+            data-testid="bak-file-error"
+          >
+            {t('bak.fileError', {
+              target: targetLabel(state.targets, e.target),
+              error: e.error || t('bak.testFailNoDetail'),
+            })}
+          </p>
+        ))}
+      </Group>
+
+      {files.length || enabled ? (
+        <Group title={t('bak.files')}>
+          {files.length ? (
+            <ul className="srv-list" data-testid="bak-files">
+              {files.slice(0, FILES_SHOWN).map(fileRow)}
+            </ul>
+          ) : (
+            <p className="srv-pad srv-hint">{t('bak.noFiles')}</p>
+          )}
+          {files.length > FILES_SHOWN ? (
+            <>
+              <Reveal open={all}>
+                <ul className="srv-list">{files.slice(FILES_SHOWN).map(fileRow)}</ul>
+              </Reveal>
+              <button
+                type="button"
+                className="srv-more"
+                aria-expanded={all}
+                onClick={() => setAll(!all)}
+              >
+                {all ? t('bak.showFewer') : t('bak.showAll', { count: files.length })}
+                <ChevronDown size={14} />
+              </button>
+            </>
+          ) : null}
+        </Group>
+      ) : null}
+
+      {config && on ? (
+        <Group title={t('bak.setup')}>
+          <BackupSetup state={state} config={config} disabled={!idle} onSave={onSave} />
+          <div className="srv-feature">
+            <div className="srv-feature-status" role="status">
+              <Reveal open={!!tests?.length}>
+                {tests?.map((r) => (
+                  <p key={r.kind} className={`srv-hint${r.ok ? '' : ' srv-warn'}`}>
+                    {r.ok
+                      ? t('bak.testOk', { target: r.label || targetLabel(state.targets, r.kind) })
+                      : t('bak.testFail', {
+                          target: r.label || targetLabel(state.targets, r.kind),
+                          error: r.error ?? t('bak.testFailNoDetail'),
+                        })}
+                  </p>
+                ))}
+              </Reveal>
+            </div>
             <button type="button" className="io-btn" disabled={!idle} onClick={onTest}>
-              <PlugZap size={14} /> {t('bak.test')}
+              <BusyIcon icon={PlugZap} busy={busy === 'test'} /> {t('bak.test')}
             </button>
           </div>
-          {tests?.map((r) => (
-            <p key={r.kind} className={`dlg-note${r.ok ? '' : ' srv-warn'}`}>
-              {r.ok
-                ? t('bak.testOk', { target: r.label || targetLabel(state.targets, r.kind) })
-                : t('bak.testFail', {
-                    target: r.label || targetLabel(state.targets, r.kind),
-                    error: r.error ?? t('bak.testFailNoDetail'),
-                  })}
-            </p>
-          ))}
-        </>
+        </Group>
       ) : null}
 
-      {state.fileErrors.map((e) => (
-        <p key={e.target} className="dlg-note srv-warn" data-testid="bak-file-error">
-          {t('bak.fileError', {
-            target: targetLabel(state.targets, e.target),
-            error: e.error || t('bak.testFailNoDetail'),
-          })}
-        </p>
-      ))}
-
-      {files.length || enabled ? <h4 className="bak-subhead">{t('bak.files')}</h4> : null}
-      {files.length ? (
-        <ul className="bak-list" data-testid="bak-files">
-          {files.map((f) => (
-            <li key={fileKey(f)} className="bak-row">
-              <div className="bak-main">
-                <span className="bak-date">
-                  {formatBackupTime(f.createdAt) || f.name}
-                  {f.encrypted ? (
-                    <span
-                      className="bak-lock"
-                      title={t('bak.encrypted')}
-                      aria-label={t('bak.encrypted')}
-                    >
-                      <Lock size={12} />
-                    </span>
-                  ) : null}
-                </span>
-                <span className="bak-meta">
-                  {targetLabel(state.targets, f.target)} · {formatBytes(f.size)}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="io-btn"
-                disabled={!idle}
-                onClick={() => onDownload(f)}
-              >
-                <Download size={14} /> {t('bak.download')}
-              </button>
-              <button
-                type="button"
-                className="io-btn"
-                disabled={!idle}
-                onClick={() => onRestore(f)}
-              >
-                <RotateCcw size={14} /> {t('bak.restore')}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : enabled ? (
-        <p className="dlg-note">{t('bak.noFiles')}</p>
-      ) : null}
-
-      <Row label={t('bak.passphrase')} htmlFor="bak-passphrase">
-        <input
-          id="bak-passphrase"
-          type="password"
-          className="io-input"
-          autoComplete="off"
-          value={passphrase}
-          onChange={(e) => onPassphrase(e.target.value)}
-          disabled={!idle}
-        />
-      </Row>
-      <p className="dlg-note">{t('bak.passphraseHint')}</p>
-      <div className="srv-actions">
-        <input
-          ref={picker}
-          type="file"
-          hidden
-          aria-label={t('bak.restoreFromFile')}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) onRestoreFile(file);
-          }}
-        />
-        <button
-          type="button"
-          className="io-btn"
-          disabled={!idle}
-          onClick={() => picker.current?.click()}
-        >
-          <Upload size={14} /> {t('bak.restoreFromFile')}
-        </button>
-      </div>
-    </Section>
+      <Group title={t('bak.restoreTitle')}>
+        <div className="srv-field">
+          <label htmlFor="bak-passphrase">{t('bak.passphrase')}</label>
+          <div className="srv-field-line">
+            <input
+              id="bak-passphrase"
+              type="password"
+              className="io-input"
+              autoComplete="off"
+              value={passphrase}
+              onChange={(e) => onPassphrase(e.target.value)}
+              disabled={!idle}
+            />
+            <input
+              ref={picker}
+              type="file"
+              hidden
+              aria-label={t('bak.restoreFromFile')}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) onRestoreFile(file);
+              }}
+            />
+            <button
+              type="button"
+              className="io-btn"
+              disabled={!idle}
+              onClick={() => picker.current?.click()}
+            >
+              <BusyIcon icon={Upload} busy={busy === 'upload'} /> {t('bak.restoreFromFile')}
+            </button>
+          </div>
+          <p className="srv-hint">{t('bak.passphraseHint')}</p>
+        </div>
+      </Group>
+    </>
   );
 }
 
@@ -404,19 +463,15 @@ export function BackupsSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runId]);
 
-  if (unavailable) return null;
+  if (unavailable)
+    return (
+      <Group>
+        <p className="srv-pad srv-hint">{t('bak.unavailable')}</p>
+      </Group>
+    );
   if (error && !state)
-    return (
-      <Section title={t('bak.title')}>
-        <p className="dlg-note">{t('bak.loadFail', { error })}</p>
-      </Section>
-    );
-  if (!state)
-    return (
-      <Section title={t('bak.title')}>
-        <p className="dlg-note">…</p>
-      </Section>
-    );
+    return <ErrorBox message={t('bak.loadFail', { error })} retry={() => void load()} />;
+  if (!state) return <Skeleton />;
 
   const run = () => {
     setBusy('run');
@@ -444,6 +499,23 @@ export function BackupsSection() {
       .finally(() => setBusy(null));
   };
 
+  const save = async (change: BackupChange): Promise<boolean> => {
+    setBusy('save');
+    setTests(null);
+    try {
+      const next = await saveBackupConfig(change);
+      setState(next);
+      // Just switched on: the first copy right away, not tonight.
+      if (change.enabled && next.enabled && !next.last) run();
+      else setBusy(null);
+      return true;
+    } catch (err) {
+      toast(t('bak.saveFail', { error: errorMessage(err) }), 'error', 8000);
+      setBusy(null);
+      return false;
+    }
+  };
+
   const test = () => {
     setBusy('test');
     setTests(null);
@@ -464,7 +536,7 @@ export function BackupsSection() {
 
   const staged = (pending: PendingRestore | null) => {
     setState((s) => (s ? { ...s, pending } : s));
-    toast(t('bak.restoreStaged'), 'success');
+    toast(t(state.canRestart ? 'bak.restoreStaged' : 'bak.restoreStagedManual'), 'success');
     void load();
   };
 
@@ -476,7 +548,7 @@ export function BackupsSection() {
       danger: true,
     });
     if (!yes) return;
-    setBusy(fileKey(f));
+    setBusy(restoreKey(f));
     stageRestore(f.target, f.name)
       .then(staged)
       .catch((err) => toast(t('bak.restoreFail', { error: errorMessage(err) }), 'error', 6000))
@@ -499,6 +571,27 @@ export function BackupsSection() {
       })
       .catch((err) => toast(t('bak.restoreFail', { error: errorMessage(err) }), 'error', 6000))
       .finally(() => setBusy(null));
+  };
+
+  const restart = async () => {
+    const yes = await confirmDialog({
+      title: t('bak.restartTitle'),
+      message: t('bak.restartText'),
+      okLabel: t('bak.restartNow'),
+      danger: true,
+    });
+    if (!yes) return;
+    setBusy('restart');
+    try {
+      if (await waitForRestart(await restartServer())) {
+        location.reload();
+        return; // still busy until the page is gone
+      }
+      toast(t('bak.restartSlow'), 'error', 10_000);
+    } catch (err) {
+      toast(t('bak.restartFail', { error: errorMessage(err) }), 'error', 6000);
+    }
+    setBusy(null);
   };
 
   const cancelPending = () => {
@@ -526,6 +619,8 @@ export function BackupsSection() {
       onRestore={(f) => void restore(f)}
       onRestoreFile={(f) => void restoreFile(f)}
       onCancelPending={cancelPending}
+      onRestart={() => void restart()}
+      onSave={save}
     />
   );
 }

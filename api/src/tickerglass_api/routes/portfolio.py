@@ -337,64 +337,41 @@ def import_transactions(
     written. Rows whose `externalId` exists in the portfolio or repeats earlier in the payload
     are skipped. `dryRun` only counts. 413 if the body is larger than 32 MB."""
     _portfolio(session, portfolio_id)
-    rows, errors = pf.parse_import_rows(body.transactions)
-    if errors:
+    try:
+        return pf.import_transaction_rows(
+            session,
+            portfolio_id,
+            body.transactions,
+            source=body.source,
+            dry_run=body.dry_run,
+        )
+    except pf.ImportRowsInvalid as exc:
         raise HTTPException(
             422,
             {
-                "message": f"{len(errors)} invalid row(s); nothing imported",
-                "errors": [e.model_dump(mode="json", by_alias=True) for e in errors],
+                "message": f"{len(exc.errors)} invalid row(s); nothing imported",
+                "errors": [e.model_dump(mode="json", by_alias=True) for e in exc.errors],
             },
-        )
-    seen = set(
-        session.scalars(
-            select(m.PortfolioTransaction.external_id).where(
-                m.PortfolioTransaction.portfolio_id == portfolio_id,
-                m.PortfolioTransaction.external_id.is_not(None),
-            )
-        )
-    )
-    fresh: list[pf.TxIn] = []
-    skipped = 0
-    for r in rows:
-        if r.external_id is not None:
-            if r.external_id in seen:
-                skipped += 1
-                continue
-            seen.add(r.external_id)
-        fresh.append(r)
-    if body.dry_run or not fresh:
-        return pf.TxImportResult(batch=None, created=len(fresh), skipped=skipped, errors=[])
-    batch = s.new_id()
-    t = s.now()
-    first = pf.next_seq(session, portfolio_id)
-    session.add_all(
-        m.PortfolioTransaction(
-            id=s.new_id(),
-            portfolio_id=portfolio_id,
-            seq=first + n,
-            **pf.tx_values(r),
-            source=body.source,
-            import_batch=batch,
-            revision=1,
-            created_at=t,
-            updated_at=t,
-        )
-        for n, r in enumerate(fresh)
-    )
-    try:
-        session.commit()
-    except IntegrityError as exc:
-        session.rollback()
-        log.warning("import conflict: %s", exc.orig)
+        ) from None
+    except pf.ImportConflict:
         raise HTTPException(409, "import conflicts with stored data") from None
-    return pf.TxImportResult(batch=batch, created=len(fresh), skipped=skipped, errors=[])
 
 
 @router.delete("/portfolios/{portfolio_id}/imports/{batch}", response_model=pf.ImportUndo)
 def undo_import(session: OwnedSessionDep, portfolio_id: str, batch: str) -> pf.ImportUndo:
     """Removes every transaction of one import batch (0 if there is none)."""
     _portfolio(session, portfolio_id)
+    sources = set(
+        session.scalars(
+            select(m.PortfolioTransaction.source)
+            .where(
+                m.PortfolioTransaction.portfolio_id == portfolio_id,
+                m.PortfolioTransaction.import_batch == batch,
+            )
+            .distinct()
+        )
+    )
+    brokers = {x.removeprefix("sync:") for x in sources if x.startswith("sync:")}
     result = session.execute(
         delete(m.PortfolioTransaction).where(
             m.PortfolioTransaction.portfolio_id == portfolio_id,
@@ -402,6 +379,17 @@ def undo_import(session: OwnedSessionDep, portfolio_id: str, batch: str) -> pf.I
         )
     )
     n = store.rowcount(result)
+    # Undoing a broker sync batch: the next sync of that broker must read everything again.
+    for conn in session.scalars(
+        select(m.BrokerConnection).where(
+            m.BrokerConnection.portfolio_id == portfolio_id,
+            m.BrokerConnection.broker.in_(brokers),
+        )
+    ):
+        conn.cursor = None
+        if conn.last_batch == batch:
+            conn.last_batch = None
+            conn.last_result = None
     session.commit()
     return pf.ImportUndo(deleted=n)
 

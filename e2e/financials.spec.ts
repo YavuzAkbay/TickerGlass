@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, openIndicatorPicker, test } from './fixtures';
 
 declare global {
   interface Window {
@@ -31,7 +31,7 @@ async function periodsAroundBars(page: Page): Promise<string[]> {
 
 /** Adds the indicator whose dialog name is exactly `name`. */
 async function addIndicator(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Indicators', exact: false }).first().click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await search.fill(name);
   await page.locator('.ind-row-name', { hasText: new RegExp(`^${name}$`) }).click();

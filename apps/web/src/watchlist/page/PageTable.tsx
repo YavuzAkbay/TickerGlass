@@ -1,4 +1,4 @@
-import { useIsCoarsePointer } from '../../ui/useMediaQuery';
+import { useIsCoarsePointer, useIsMobile } from '../../ui/useMediaQuery';
 import { ArrowDown, ArrowUp, ListPlus, Rows3, Search, Settings2, X } from 'lucide-react';
 import {
   useEffect,
@@ -40,6 +40,7 @@ import {
 } from '../types';
 import { useUnavailableColumns } from '../columns/availability';
 import { useSnapshotColumns } from '../columns/useSnapshotColumns';
+import { minRowWidth, syncScroll } from '../../screener/page/headScroll';
 import { columnsMenu } from '../columns/columnsMenu';
 import { deleteColumnPreset, saveColumnPreset } from '../columns/presetActions';
 import { peekSymbolMeta, useSymbolMetaVersion, wantSymbolMetas } from './symbolMeta';
@@ -121,9 +122,12 @@ export function PageTable({
   const presets = useWatchlistPagePrefs((s) => s.presets);
   const perList = useWatchlistPagePrefs((s) => s.perList);
   const density = useWatchlistPagePrefs((s) => s.density);
-  const rowH = ROW_H[density];
+  const phone = useIsMobile();
+  // Phone rows are touch targets.
+  const rowH = phone ? Math.max(ROW_H[density], 40) : ROW_H[density];
   const chartSymbol = useChartView((s) => s.symbol);
   const quoteError = useQuoteStore((s) => s.error);
+  const coarse = useIsCoarsePointer();
   const anchor = useRef<string | null>(null);
 
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -139,6 +143,7 @@ export function PageTable({
   const typed = useRef({ text: '', at: 0 });
   const filterRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
 
   const symbols = useMemo(
     () => items.flatMap((i) => (i.type === 'symbol' ? [i.symbol] : [])),
@@ -318,7 +323,6 @@ export function PageTable({
     [onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd],
   );
   // Native HTML5 drag steals the touch long-press (row menu); skip it on touch.
-  const coarse = useIsCoarsePointer();
   const dndFor = canDrag && !coarse ? dnd : NO_DND;
   const dropPosOf = (row: Row): 'above' | 'below' | null =>
     drop && dragFrom !== null && drop.index === row.index && row.index !== dragFrom
@@ -442,6 +446,25 @@ export function PageTable({
     onDeletePreset: deleteColumnPreset,
     clearSort: { disabled: !sort, onSelect: () => setSort(null) },
     extra: [
+      // Touch has no header drag (and no Alt+Arrows): the same moves as menu entries.
+      ...(coarse
+        ? ([
+            {
+              label: t('wlp.moveColumns'),
+              submenu: columns.map((id, i): MenuItem => ({
+                label: PAGE_COLUMNS[id].title,
+                submenu: [
+                  { label: t('wlp.moveLeft'), disabled: i === 0, onSelect: () => moveBy(id, -1) },
+                  {
+                    label: t('wlp.moveRight'),
+                    disabled: i === columns.length - 1,
+                    onSelect: () => moveBy(id, 1),
+                  },
+                ],
+              })),
+            },
+          ] as MenuItem[])
+        : []),
       { type: 'separator' },
       {
         label: t('wlp.perList'),
@@ -469,10 +492,12 @@ export function PageTable({
     },
   ];
 
-  const template = pageTemplate(
+  const tracks = pageTemplate(
     columns,
     liveWidth ? { ...widths, [liveWidth.id]: liveWidth.px } : widths,
   );
+  // Phone: the sticky symbol column has room for the symbol and a badge.
+  const template = phone ? tracks.replace(/^minmax\(84px/, 'minmax(112px') : tracks;
 
   /** Alt+Left/Right on a header; focus follows the moved column and the move is announced. */
   const moveBy = (id: ColumnId, dir: -1 | 1) => {
@@ -593,10 +618,25 @@ export function PageTable({
         tabIndex={0}
         ref={gridRef}
         className="wlp-grid"
-        style={{ '--wlp-cols': template } as CSSProperties}
+        style={
+          {
+            '--wlp-cols': template,
+            '--wlp-min-w': `${minRowWidth(template, 22)}px`,
+          } as CSSProperties
+        }
         onKeyDown={onKeyDown}
       >
-        <div role="row" aria-rowindex={1} className="wlp-head">
+        <div
+          role="row"
+          aria-rowindex={1}
+          className="wlp-head"
+          ref={headRef}
+          // Only focus moving to a clipped header scrolls it on its own (arrow keys, column moves).
+          onScroll={(e) => {
+            if (e.currentTarget.contains(document.activeElement))
+              syncScroll(e.currentTarget, scrollerRef.current);
+          }}
+        >
           {symbolHead}
           {columns.map((id) => (
             <ColumnHeader
@@ -611,6 +651,7 @@ export function PageTable({
               drag={colDrag}
               onSort={toggleSort}
               onMove={moveBy}
+              touch={coarse}
               onDragState={setColDrag}
               onDropOn={dropColumn}
               onResizeLive={(cid, px) => setLiveWidth(px === null ? null : { id: cid, px })}
@@ -619,7 +660,13 @@ export function PageTable({
           ))}
           <span role="columnheader" className="wlp-th wlp-th-gutter" />
         </div>
-        <div role="presentation" ref={scrollerRef} className="wlp-body" {...freeze.bodyProps}>
+        <div
+          role="presentation"
+          ref={scrollerRef}
+          className="wlp-body"
+          {...freeze.bodyProps}
+          onScroll={(e) => syncScroll(e.currentTarget, headRef.current)}
+        >
           {rows.length ? (
             <>
               {windowSegments(

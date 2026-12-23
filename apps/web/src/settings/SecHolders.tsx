@@ -1,8 +1,10 @@
-import { Loader2 } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { Setting } from '../dialogs/controls';
 import type { Translate } from '../symbolInfo/helpers';
 import type { SecConfig } from '../api/insiders';
 import { fmtPeriod } from '../symbolInfo/holdersModel';
+import { Reveal } from '../ui/Reveal';
+import { BusyIcon, Group } from './serverUi';
 
 /** The toggle needs a User-Agent (saved or from the environment) before SEC may be called. */
 export const canToggleHolders = (cfg: SecConfig | null): boolean => !!cfg && cfg.configured;
@@ -50,7 +52,7 @@ export function SecHoldersView({ t, cfg, busy, onToggle, onIngest }: SecHoldersP
   const allowed = canToggleHolders(cfg);
   const enabled = h?.enabled === true;
   return (
-    <div className="srv-sec-holders" data-testid="sec-holders">
+    <Group testId="sec-holders">
       <Setting
         checked={enabled}
         label={t('srv.secHoldersToggle')}
@@ -62,36 +64,33 @@ export function SecHoldersView({ t, cfg, busy, onToggle, onIngest }: SecHoldersP
         disabled={!cfg || !h || busy || (!allowed && !enabled)}
         onChange={onToggle}
       />
-      {h && (enabled || h.period) ? (
-        <p className="dlg-note rs-num" data-testid="sec-holders-status" aria-live="polite">
-          {h.running ? (
-            <>
-              <Loader2 size={12} className="srv-spin srv-inline-icon" aria-hidden="true" />{' '}
-              {t('srv.secHoldersRunning')}
-            </>
-          ) : (
-            holdersStatusLine(h, t)
-          )}
+      <Reveal open={!!h && (enabled || !!h.period)}>
+        {h ? (
+          <div className="srv-feature">
+            <div className="srv-feature-status">
+              <p className="srv-hint" data-testid="sec-holders-status" aria-live="polite">
+                {h.running ? t('srv.secHoldersRunning') : holdersStatusLine(h, t)}
+              </p>
+            </div>
+            {enabled ? (
+              <button
+                type="button"
+                className="io-btn"
+                data-testid="sec-holders-ingest"
+                disabled={busy || h.running || !allowed}
+                onClick={onIngest}
+              >
+                <BusyIcon icon={Download} busy={h.running} /> {t('srv.secHoldersIngest')}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </Reveal>
+      <Reveal open={!!h?.error}>
+        <p className="srv-pad srv-hint srv-warn" role="alert" data-testid="sec-holders-error">
+          {t('srv.secHoldersError', { error: h?.error ?? '' })}
         </p>
-      ) : null}
-      {h?.error ? (
-        <p className="dlg-note srv-warn" role="alert" data-testid="sec-holders-error">
-          {t('srv.secHoldersError', { error: h.error })}
-        </p>
-      ) : null}
-      {h && enabled ? (
-        <div className="srv-actions">
-          <button
-            type="button"
-            className="io-btn"
-            data-testid="sec-holders-ingest"
-            disabled={busy || h.running || !allowed}
-            onClick={onIngest}
-          >
-            {t('srv.secHoldersIngest')}
-          </button>
-        </div>
-      ) : null}
-    </div>
+      </Reveal>
+    </Group>
   );
 }

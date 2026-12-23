@@ -1,5 +1,5 @@
 /* Rule builder (rb-). Tokens only; sits inside the screener page scope. */
-.rb {
+.scr-rb {
   flex: 0 0 auto;
   padding: 8px 10px;
   background: var(--panel);
@@ -224,7 +224,7 @@
 }
 .rb-input.rb-fx-input {
   width: 260px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 .rb-fx-list {
   position: absolute;
@@ -257,7 +257,7 @@
   background: var(--hover);
 }
 .rb-fx-id {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   color: var(--text-strong, var(--text));
 }
 .rb-fx-kind {
@@ -273,7 +273,7 @@
 .rb-fx-caret {
   /* io-input horizontal padding (rb-input) + border */
   padding-left: 7px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   line-height: 1;
   white-space: pre;
@@ -299,4 +299,107 @@
 .rb-fx-dialog .rb-fx,
 .rb-fx-dialog .rb-fx-box {
   display: flex;
+}
+/* Script columns manager (scc-). */
+.scc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12px;
+}
+.scc-note {
+  color: var(--muted);
+}
+.scc-note ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.scc-offline {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.scc-error {
+  /* Pulled toward the text colour: plain --down is under 4.5:1 on the light dialog. */
+  color: color-mix(in srgb, var(--down) 80%, var(--text));
+  max-height: 4.5em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.scc-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.scc-body .dlg-row-control > .io-input:not(.ind-num) {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+.rb-stale {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.scc-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--glass-edge);
+}
+.scc-item-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.scc-name {
+  font-size: 13px;
+  font-weight: 550;
+}
+.scc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.scc-body .rb-icon-btn {
+  flex: none;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+@media (pointer: coarse) {
+  .scc-body .rb-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+/* Narrow: the add buttons wrap under the AND/OR switch instead of breaking its labels. */
+.rb-group-head {
+  flex-wrap: wrap;
+}
+.rb-seg,
+.rb-seg-btn {
+  flex: none;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scc-body .rb-icon-btn {
+    transition: none;
+  }
 }

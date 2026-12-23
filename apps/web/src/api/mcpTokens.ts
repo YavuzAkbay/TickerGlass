@@ -79,18 +79,21 @@ export const revokeToken = (id: string): Promise<void> =>
 /** The endpoint AI clients connect to, same origin as the app. */
 export const MCP_PATH = '/api/mcp';
 
-/**
- * Whether the server serves `/api/mcp`: the API has no status field for it, but the endpoint
- * answers 404 while `MCP_ENABLED` is off and anything else (401, 405, 200...) when on. This is a
- * credential-free GET (so it is neither a failed sign-in nor a signed-out signal) via plain
- * `fetch`, because `requestJson` treats a 401 as the session having ended.
- * `unknown` when the server cannot be reached.
- */
-export async function probeMcp(): Promise<'on' | 'off' | 'unknown'> {
+/** Whether AI clients can connect; `unknown` when the server does not say. */
+export type McpStatus = 'on' | 'off' | 'unknown';
+
+const statusOf = (body: { enabled?: unknown } | undefined): McpStatus =>
+  typeof body?.enabled === 'boolean' ? (body.enabled ? 'on' : 'off') : 'unknown';
+
+export async function fetchMcpStatus(): Promise<McpStatus> {
   try {
-    const res = await fetch(MCP_PATH, { method: 'GET', credentials: 'omit' });
-    return res.status === 404 ? 'off' : 'on';
+    return statusOf(await requestJson('GET', '/server/mcp'));
   } catch {
     return 'unknown';
   }
+}
+
+/** Turn MCP on or off for the whole server (admin); at once. */
+export async function setMcpEnabled(enabled: boolean): Promise<McpStatus> {
+  return statusOf(await requestJson('PUT', '/server/mcp', { enabled }));
 }

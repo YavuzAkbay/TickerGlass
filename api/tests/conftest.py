@@ -12,7 +12,8 @@ from test_auth_oidc import idp, make_oidc  # noqa: F401
 from test_backups import env, fake_s3, template_db  # noqa: F401
 from test_userdata import client, race_client  # noqa: F401
 
-from tickerglass_api.notifications import webhook
+from tickerglass_api import restart
+from tickerglass_api.notifications import channel_config, webhook
 from tickerglass_api.settings import get_settings
 
 
@@ -28,11 +29,28 @@ def permissive_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "UPSTREAM_UNAVAILABLE_COOLDOWN_S": "0",
         # No background upkeep while a test runs.
         "CACHE_MAINTENANCE_ENABLED": "false",
+        # No requests to the economic calendar sources.
+        "MACRO_CALENDAR": "false",
     }.items():
         monkeypatch.setenv(name, value)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def no_app_channels() -> Iterator[None]:
+    """The in-process copy of app-entered channels never outlives a test."""
+    channel_config.replace_stored({})
+    yield
+    channel_config.replace_stored({})
+
+
+@pytest.fixture(autouse=True)
+def no_registered_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests that run `__main__` register their server; the next test must not see it."""
+    monkeypatch.setattr(restart, "_server", None)
+    monkeypatch.setattr(restart, "_requested", False)
 
 
 @pytest.fixture(autouse=True)

@@ -1,5 +1,6 @@
-import { Copy, Plus, Sigma, Trash2 } from 'lucide-react';
+import { Copy, History, Plus, Sigma, Trash2 } from 'lucide-react';
 import { useT, type MessageKey } from '../../i18n';
+import { isScriptFieldId } from '../server/scriptColumns';
 import type { FieldDef, RuleOp } from '../server/types';
 import { FieldPicker } from './FieldPicker';
 import { FormulaInput } from './FormulaInput';
@@ -41,6 +42,8 @@ interface Props {
   onChange: (next: EditGroup) => void;
   fields: readonly FieldDef[];
   issues: readonly RuleIssue[];
+  /** Opens the script columns manager (from the field picker). */
+  onManageScripts?: () => void;
 }
 
 /** The value widget of a formula rule is a plain number (or range) box. */
@@ -61,7 +64,7 @@ const FORMULA_DEF: FieldDef = {
  * field / operator / value and formula rules (expression / operator / value). Pure view
  * of `draft`; every edit hands the next draft up.
  */
-export function RuleBuilder({ draft, onChange, fields, issues }: Props) {
+export function RuleBuilder({ draft, onChange, fields, issues, onManageScripts }: Props) {
   const t = useT();
   const index = fieldIndex(fields);
   const hidden = fields.filter((f) => !f.available);
@@ -71,7 +74,7 @@ export function RuleBuilder({ draft, onChange, fields, issues }: Props) {
     if (def) onChange(addNode(draft, groupKey, newRule(def)));
   };
   return (
-    <section className="rb" aria-label={t('scr.rb.title')} data-testid="scr-rb">
+    <section className="scr-rb" aria-label={t('scr.rb.title')} data-testid="scr-rb">
       <GroupView
         group={draft}
         root={draft}
@@ -81,6 +84,7 @@ export function RuleBuilder({ draft, onChange, fields, issues }: Props) {
         issues={issues}
         onChange={onChange}
         onAdd={add}
+        onManageScripts={onManageScripts}
       />
       <div className="rb-foot">
         <span className="rb-count rs-num" data-testid="rb-count">
@@ -89,7 +93,7 @@ export function RuleBuilder({ draft, onChange, fields, issues }: Props) {
         {hidden.length ? (
           <span
             className="rb-hidden"
-            title={`${t('scr.rb.unavailableFields')}: ${hidden.map((f) => f.id).join(', ')}`}
+            title={`${t('scr.rb.unavailableFields')}: ${hidden.map((f) => f.label ?? f.id).join(', ')}`}
             data-testid="rb-hidden"
           >
             {t('scr.rb.hiddenN').replace('{n}', String(hidden.length))}
@@ -109,6 +113,7 @@ function GroupView({
   issues,
   onChange,
   onAdd,
+  onManageScripts,
 }: {
   group: EditGroup;
   root: EditGroup;
@@ -118,6 +123,7 @@ function GroupView({
   issues: readonly RuleIssue[];
   onChange: (next: EditGroup) => void;
   onAdd: (groupKey: string) => void;
+  onManageScripts: (() => void) | undefined;
 }) {
   const t = useT();
   return (
@@ -207,6 +213,7 @@ function GroupView({
                 issues={issues}
                 onChange={onChange}
                 onAdd={onAdd}
+                onManageScripts={onManageScripts}
               />
             ) : isFormula<EditFormula>(n) ? (
               <FormulaRow
@@ -224,6 +231,7 @@ function GroupView({
                 fields={fields}
                 issue={issues.find((i) => i.key === n.key)}
                 onChange={onChange}
+                onManageScripts={onManageScripts}
               />
             )}
           </li>
@@ -242,6 +250,32 @@ const ISSUE_KEYS: Record<RuleIssue['code'], MessageKey> = {
   bad_formula: 'scr.err.bad_formula',
   incomplete: 'scr.err.incomplete',
 };
+
+/** Whether the rule reads a script column (as field or operand) whose values are old. */
+export function staleRule(
+  rule: { field: string; value: unknown },
+  index: ReadonlyMap<string, FieldDef>,
+): boolean {
+  const v = rule.value;
+  const operand = v && typeof v === 'object' && 'field' in v ? String(v.field) : null;
+  return [rule.field, operand].some((id) => !!id && !!index.get(id)?.stale);
+}
+
+/** Plain wording for a rule that names a deleted or not yet computed script column. */
+export function scriptIssueKey(
+  rule: { field: string; value: unknown },
+  index: ReadonlyMap<string, FieldDef>,
+  code: RuleIssue['code'],
+): MessageKey | null {
+  const value = rule.value;
+  const operand =
+    value && typeof value === 'object' && 'field' in value ? String(value.field) : null;
+  const ids = [rule.field, ...(operand ? [operand] : [])].filter(isScriptFieldId);
+  if (code === 'unknown_field' && ids.some((id) => !index.has(id))) return 'scr.sc.deletedRule';
+  if (code === 'field_unavailable' && ids.some((id) => !index.get(id)?.available))
+    return 'scr.sc.noValues';
+  return null;
+}
 
 /** A formula rule: expression, comparison, number or range. */
 function FormulaRow({
@@ -343,6 +377,7 @@ function RuleRow({
   fields,
   issue,
   onChange,
+  onManageScripts,
 }: {
   rule: EditRule;
   root: EditGroup;
@@ -350,6 +385,7 @@ function RuleRow({
   fields: readonly FieldDef[];
   issue: RuleIssue | undefined;
   onChange: (next: EditGroup) => void;
+  onManageScripts: (() => void) | undefined;
 }) {
   const t = useT();
   const def = index.get(rule.field);
@@ -360,6 +396,7 @@ function RuleRow({
       <FieldPicker
         fields={fields}
         value={rule.field}
+        onManageScripts={onManageScripts}
         invalid={hard && (issue?.code === 'unknown_field' || issue?.code === 'field_unavailable')}
         onChange={(id) => {
           const next = index.get(id);
@@ -394,7 +431,9 @@ function RuleRow({
           onChange={(value) => onChange(updateRule(root, rule.key, { value }))}
         />
       ) : (
-        <span className="rb-unknown">{rule.field}</span>
+        <span className="rb-unknown">
+          {isScriptFieldId(rule.field) ? t('scr.sc.deleted') : rule.field}
+        </span>
       )}
       <span className="rb-spacer" />
       <button
@@ -418,9 +457,15 @@ function RuleRow({
       >
         <Trash2 size={13} aria-hidden="true" />
       </button>
+      {staleRule(rule, index) ? (
+        <div className="rb-issue soft rb-stale" data-testid="rb-stale">
+          <History size={11} aria-hidden="true" />
+          {t('scr.sc.stale')}
+        </div>
+      ) : null}
       {issue ? (
         <div className={`rb-issue${hard ? '' : ' soft'}`} role={hard ? 'alert' : undefined}>
-          {t(ISSUE_KEYS[issue.code])}
+          {t(scriptIssueKey(rule, index, issue.code) ?? ISSUE_KEYS[issue.code])}
         </div>
       ) : null}
     </div>

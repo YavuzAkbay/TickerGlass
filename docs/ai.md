@@ -23,8 +23,18 @@ The design notes are in [design/local-ai.md](design/local-ai.md).
    and prices from it, and not to give buy or sell advice. The answer streams back as it is
    written.
 
-The model never sees your other charts, watchlists, portfolio or account. Click the context line
-above any of your questions to see exactly what was sent.
+A chart question does not include your watchlists, portfolio or account. Four other features send
+their own data, only when you use them:
+
+| Feature                     | What the model gets                                                           |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| Journal coach               | portfolio name, journal statistics (with P&L), setups, tags, best/worst trade |
+| Watchlist review            | the list's name, symbols, sections, flags and market data                     |
+| Earnings recap              | the numbers of that report                                                    |
+| Daily digest **AI summary** | the digest text, including moves of what you hold if that section is on       |
+
+The digest summary is off by default; once on, it runs on schedule with the server's default model.
+In Ask AI, click the context line above any of your questions to see exactly what was sent.
 
 ## Set it up
 
@@ -146,8 +156,10 @@ sends this value.
 - **Chart picture.** With a model that reads images, tick **Send a picture of the chart too**. For
   a selection the picture is cropped to the selected bars plus some on each side, with the band
   visible.
-- **Stop** ends an answer; Ollama stops generating straight away. The trash button starts a new
-  conversation. Conversations are kept per chart until you reload the page; they are not saved.
+- **Stop** ends an answer; Ollama stops generating straight away. **New chat** starts a new
+  conversation. Conversations are saved in your TickerGlass database (at most 300, without the
+  pictures) and listed under **History**, where you can delete them; turn off **Save** in the panel
+  to keep new ones in memory only. They are in database backups, not in **Settings → Export**.
 - The chosen model and the picture setting are saved with your settings and follow you to other
   devices.
 
@@ -210,6 +222,26 @@ indicators and draw on the chart** in the panel to keep the model to words only.
 Small models usually ignore the tools and only talk: in our tests `qwen2.5:0.5b` wrote Python code
 instead of calling them, while a 26B model added RSI, found and drew the divergences and explained
 them. Use 7B or larger, ideally 9B+.
+
+## One-click reviews
+
+Three places outside the chat have their own AI card. TickerGlass computes the numbers and the model
+explains them; it gets no tools and cannot change anything.
+
+| Card                 | Where                                                                                                                       | What you get                                                                                  |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **Journal coach**    | Portfolio → Journal → **Stats** → **Coach me**                                                                              | Patterns in your [journal statistics](portfolio.md#stats) and one or two things to try        |
+| **Earnings recap**   | Symbol details → **Earnings** section → **Recap with AI**                                                                   | The latest report: EPS against the estimate, price reaction against SPY, quarterly trend      |
+| **Watchlist review** | A list's menu → **Review with AI**, or select symbols on the Watchlists screen → **Actions…** → **Review selected with AI** | The list's overall picture, its standouts and a few symbols worth a closer look, with numbers |
+
+- Ask follow-ups below the answer, up to 10 questions per thread. These threads are not saved and do
+  not appear under **History**.
+- A note tells you when the numbers changed since the answer; **Ask again** starts over.
+- With a cloud model, the card names the connection your data is sent to.
+- The Earnings section shows its figures without AI as well. It is hidden for symbols without a reported
+  EPS, such as crypto and most ETFs, and assumes US trading hours.
+- A watchlist review sends at most 60 symbols in full; further ones are only summarized. **Show data**
+  shows the table that is sent.
 
 ## Find stocks with a sentence (screens)
 
@@ -303,7 +335,7 @@ images and uses tools, then **Save**. Cloud models appear in the panel's model p
   of the server; `AI_CLOUD_RATE_PER_MIN` (default 30 requests per user per minute, each tool round
   counts) caps runaway use. Set a spending limit at the provider too.
 - **Privacy.** With a cloud connection, users' questions, the chart data and chart pictures go to
-  that provider. Saving a cloud connection requires ticking that you understand this. Addresses on
+  that provider, and so does the data of the features listed under [How it works](#how-it-works). Saving a cloud connection requires ticking that you understand this. Addresses on
   this machine or the private network (LM Studio, vLLM) count as local.
 - **Keys** are stored in the server database (`app_meta`), are never sent back to the browser
   (only the last four characters), and are part of database backups: enable backup encryption.

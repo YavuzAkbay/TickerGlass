@@ -318,6 +318,49 @@ class Note(ApiModel):
     updated_at: datetime
 
 
+# ------------------------------------------------------------ AI conversations
+
+MAX_AI_CONVERSATIONS = 300
+MAX_AI_MESSAGES = 400
+MAX_AI_BYTES = 2_000_000
+
+AiConvTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+AiConvSymbol = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, to_upper=True, min_length=1, max_length=64),
+]
+
+
+class AiConversationPut(ApiModel):
+    symbol: AiConvSymbol
+    title: AiConvTitle
+    model: Annotated[str | None, StringConstraints(max_length=200)] = None
+    #: Slimmed by the route (`userdata/aiconv.py`); the count and size limits answer 413.
+    messages: list[dict[str, Any]]
+
+
+class AiConversationPatch(ApiModel):
+    title: AiConvTitle
+
+
+class AiConversationSummary(ApiModel):
+    id: str
+    symbol: str
+    title: str
+    model: str | None
+    message_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class AiConversation(AiConversationSummary):
+    messages: list[dict[str, Any]]
+
+
+class AiConversationList(ApiModel):
+    items: list[AiConversationSummary]
+
+
 # ------------------------------------------------------------- user scripts
 
 

@@ -340,7 +340,7 @@
     align-self: center;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .al-tools {
     flex-wrap: wrap;
   }
@@ -405,4 +405,25 @@
 }
 .al-entry-link:hover {
   text-decoration: underline;
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .al-panel input,
+  .al-panel select,
+  .al-panel .al-tools .io-input {
+    font-size: 16px;
+  }
+  .al-tools .io-input,
+  .al-tools .io-btn,
+  .al-tools .io-icon-btn {
+    min-width: 40px;
+    height: 40px;
+  }
+  .al-badge,
+  .rs-badge,
+  .al-entry-head time,
+  .al-chip,
+  .nav-tab .rs-icon-badge {
+    font-size: 11px;
+  }
 }

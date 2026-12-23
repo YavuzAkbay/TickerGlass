@@ -2,6 +2,8 @@
 isolation), delivery through the alert outbox, the AI summary and the routes."""
 
 import asyncio
+import threading
+import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -24,7 +26,6 @@ from tickerglass_api.notifications.dispatcher import Dispatcher
 from tickerglass_api.ownership import scope_to_owner
 from tickerglass_api.services.digest import gather as gather_mod
 from tickerglass_api.services.digest.build import (
-    MAX_CHARS,
     BreadthLine,
     DigestData,
     Move,
@@ -32,7 +33,13 @@ from tickerglass_api.services.digest.build import (
 )
 from tickerglass_api.services.digest.job import DigestJob
 from tickerglass_api.services.digest.prefs import DigestPrefs, Sections
-from tickerglass_api.services.digest.schedule import close_day, preopen_day, preopen_due
+from tickerglass_api.services.digest.render.text import MAX_BODY
+from tickerglass_api.services.digest.schedule import (
+    close_day,
+    next_preopen,
+    preopen_day,
+    preopen_due,
+)
 from tickerglass_api.services.digest.summary import summarize
 
 NY = ZoneInfo("America/New_York")
@@ -63,28 +70,31 @@ def sample_data(edition: str = "close") -> DigestData:
 
 def test_builder_all_sections_sample() -> None:
     built = build_digest(sample_data())
-    assert built.subject == "TickerGlass close digest · 2026-12-16"
+    assert built.subject == (
+        "Market close · Wed 16 Dec: S&P 500 +0.45%, 310 stocks rose and 190 fell"
+    )
     body = built.body
     print(body)  # the sample quoted in the docs
-    assert "S&P 500: 62% above 50-day · 58% above 200-day · adv/dec 310/190" in body
-    assert "McClellan +12.3" in body
-    assert "SPY +0.45% · QQQ +0.80% · IWM -0.10%" in body
-    assert "Up: NVDA +4.20%, AAPL +2.10%" in body and "Down: TSLA -3.50%" in body
+    assert body.startswith("Market close · Wed 16 Dec 2026\n\nS&P 500 +0.45%, 310 stocks")
+    assert "Rising / falling: 310 / 190\nAbove 50-day average: 62%" in body
+    assert "McClellan oscillator: +12.3" in body
+    assert "S&P 500 (SPY) +0.45%\nNasdaq 100 (QQQ) +0.80%\nRussell 2000 (IWM) -0.10%" in body
+    assert "Stocks and ETFs\nNVDA +4.20%\nAAPL +2.10%\nTSLA -3.50%" in body
     assert "New highs (2): NVDA, AAPL" in body and "New lows (1): XYZ" in body
-    assert "Earnings next trading day (Thu 17 Dec; dates may be estimates)\nAMD, NKE" in body
+    assert "Earnings next trading day (Thu 17 Dec)\nAMD, NKE\nDates may be estimates" in body
     assert "Alerts since the last digest (2)" in body
     # Holdings only with the section on (the default is off)
     assert "Holdings" not in body
     assert set(built.sections) == {"market", "movers", "highs", "earnings", "alerts"}
     on = build_digest(sample_data(), Sections(holdings=True))
-    assert "Holdings (day move)\nAAPL +2.10%, MSFT -0.40%" in on.body
+    assert "Holdings\nAAPL +2.10%\nMSFT -0.40%" in on.body
 
 
 def test_builder_skips_empty_and_disabled_sections() -> None:
     data = DigestData(edition="preopen", day=PREOPEN_DAY, up=[Move("AAPL", 1.0)])
     built = build_digest(data)
-    assert built.subject == "TickerGlass pre-open digest · 2026-12-17"
-    assert "Market" not in built.body and "Earnings" not in built.body
+    assert built.subject == "Before the open · Thu 17 Dec"
+    assert "S&P" not in built.body and "Earnings" not in built.body
     assert built.sections == {"movers": 1}
     assert "Watchlist" in built.body
     off = build_digest(data, Sections(movers=False))
@@ -93,14 +103,14 @@ def test_builder_skips_empty_and_disabled_sections() -> None:
 
 def test_builder_empty_digest() -> None:
     built = build_digest(DigestData(edition="close", day=CLOSE_DAY))
-    assert built.body == "TickerGlass close digest · 2026-12-16\n\nNothing to report."
+    assert built.body == "Market close · Wed 16 Dec 2026\n\nNothing to report."
 
 
 def test_builder_summary_comes_first() -> None:
     data = sample_data()
     data.summary = "  A calm day.  "
     lines = build_digest(data).body.split("\n\n")
-    assert lines[1] == "A calm day."
+    assert lines[2] == "A calm day."  # after the heading and the headline
 
 
 def test_builder_caps_the_text_with_more_counts() -> None:
@@ -111,7 +121,7 @@ def test_builder_caps_the_text_with_more_counts() -> None:
     data.alert_total = 300
     data.alert_lines = [f"alert {i} " + "x" * 150 for i in range(10)]
     built = build_digest(data, Sections(holdings=True))
-    assert len(built.body) <= MAX_CHARS
+    assert len(built.body) <= MAX_BODY
     assert "… " in built.body and " more" in built.body
     # The cap list shows how many it dropped: 400 names, 20 shown at most -> 380+ more.
     assert "New highs (400):" in built.body
@@ -375,12 +385,12 @@ def test_close_digest_content_idempotency_and_delivery(
     body = d.body
     print("\n" + body)
     assert d.edition == "close" and d.day == CLOSE_DAY and d.status == "queued"
-    assert "S&P 500: 62% above 50-day" in body and "SPY +0.45%" in body
-    assert "Up: NVDA +4.20%" in body and "Down: TSLA -3.50%, AAPL -1.50%" in body
+    assert "Above 50-day average: 62%" in body and "S&P 500 (SPY) +0.45%" in body
+    assert "NVDA +4.20%\nTSLA -3.50%\nAAPL -1.50%" in body
     assert "New highs (1): NVDA" in body and "New lows (1): TSLA" in body
     assert "OLD" not in body  # a stale snapshot is never news
     assert "AMD" in body and "Earnings next trading day (Thu 17 Dec" in body
-    assert "NVDA > 200 · NVDA: NVDA crossed 200" in body
+    assert "NVDA > 200: NVDA crossed 200" in body
     assert "Holdings" not in body  # off by default
     assert d.alert_cursor > 0
     [dl] = deliveries(engine)
@@ -396,13 +406,15 @@ def test_close_digest_content_idempotency_and_delivery(
     assert asyncio.run(disp.process_due(NOW)) == 1
     assert net.last.full_url.startswith("https://ntfy.example/")
     assert deliveries(engine)[0].status == "sent"
-    assert b"Up: NVDA" in (net.last.data or b"")
+    sent = net.body()
+    assert sent["title"] == "Market close · Wed 16 Dec 2026"
+    assert "🟢 NVDA +4.20%\n🔴 TSLA -3.50%" in sent["message"]
 
     # The next digest only counts alerts after the previous one's cursor.
     put = j.send_one(alice, DigestPrefs(close=True, preopen=True), "preopen", PREOPEN_DAY)
     assert put is not None
     assert "Alerts since" not in put.body
-    assert "Largest gaps: NVDA +2.00%" in put.body  # gaps >= 1% from the fresh snapshot
+    assert "Largest gaps\nNVDA +2.00%" in put.body  # gaps >= 1% from the fresh snapshot
 
 
 def test_holdings_section_when_enabled(engine: Engine) -> None:
@@ -412,7 +424,7 @@ def test_holdings_section_when_enabled(engine: Engine) -> None:
     j = job(engine)
     prefs = DigestPrefs(close=True, channels=["ntfy"], sections=Sections(holdings=True))
     row = j.send_one(alice, prefs, "close", CLOSE_DAY)
-    assert row is not None and "Holdings (day move)\nAAPL -1.50%" in row.body
+    assert row is not None and "Holdings\nAAPL -1.50%" in row.body
 
 
 def test_sold_out_positions_are_not_holdings(engine: Engine) -> None:
@@ -579,7 +591,7 @@ def test_personal_webhook_is_ssrf_checked_when_queued_and_when_sent(
     asyncio.run(disp.process_due(NOW))
     assert net.last.full_url == "https://later.example/h"
     assert net.body()["digest"] == {"edition": "close", "day": "2026-12-16"}
-    assert net.body()["message"].startswith("TickerGlass close digest")
+    assert net.body()["message"].startswith("Market close")
 
 
 # ----------------------------------------------------------------- AI summary
@@ -596,7 +608,7 @@ def test_ai_summary_goes_on_top(engine: Engine) -> None:
     j = job(engine, ai_runtime=lambda: runtime_for(DemoBackend()))
     row = j.send_one(alice, DigestPrefs(close=True, ai=True, channels=["ntfy"]), "close", CLOSE_DAY)
     assert row is not None
-    first_block = row.body.split("\n\n")[1]
+    first_block = row.body.split("\n\n")[2]
     assert not first_block.startswith(("Market", "Watchlist"))  # the summary, then sections
 
 
@@ -677,7 +689,7 @@ def test_preview_stores_nothing_and_send_now_is_limited(multi_ntfy: Multi) -> No
     pre = alice.post("/api/digest/preview?edition=close")
     assert pre.status_code == 200
     out = pre.json()
-    assert out["subject"].startswith("TickerGlass close digest · ") and "body" in out
+    assert out["subject"].startswith("Market close · ") and "body" in out
     assert alice.get("/api/digest/history").json() == []
 
     # No channel chosen: nothing to send to.
@@ -850,6 +862,133 @@ def test_holdings_stay_out_of_other_sections_unless_enabled(engine: Engine) -> N
     )
     assert on is not None and "New highs (2): NVDA, SECRET" in on.body
     assert "SECRET" in on.body.split("Earnings")[1]
+
+
+def snapshot_run(
+    engine: Engine,
+    day: date = CLOSE_DAY,
+    status: str = "done",
+    finished: datetime | None = NOW + timedelta(minutes=1),
+) -> None:
+    with Session(engine) as s:
+        s.add(
+            m.ScreenerRun(
+                kind="snapshot",
+                trigger="schedule",
+                provider="demo",
+                target_date=day,
+                status=status,
+                total=1,
+                done=1,
+                failed=0,
+                tokens=0,
+                started_at=NOW,
+                finished_at=finished,
+            )
+        )
+        s.commit()
+
+
+LATER = NOW + timedelta(minutes=30)
+
+
+def test_close_digest_lost_to_a_restart_is_caught_up_once(engine: Engine) -> None:
+    alice = owner_id(engine)
+    seed_market(engine)
+    watch(engine, alice, ["NVDA"])
+    put_prefs(engine, alice, close=True, channels=["ntfy"])
+    snapshot_run(engine)  # finished, but the server stopped before the digest was stored
+    j = job(engine)
+    # Right after the run its own pass is still to come.
+    assert j.close_tick(NOW + timedelta(minutes=2)) == 0
+    assert j.close_tick(LATER) == 1
+    [d] = digests(engine)
+    assert (d.edition, d.day, d.status, d.partial) == ("close", CLOSE_DAY, "queued", False)
+    assert j.close_tick(LATER) == 0
+    assert j.run_edition("close", CLOSE_DAY) == 0
+    assert len(deliveries(engine)) == 1
+
+
+def test_the_loop_catches_up_by_itself(engine: Engine) -> None:
+    alice = owner_id(engine)
+    put_prefs(engine, alice, close=True, channels=["ntfy"])
+    snapshot_run(engine)
+    j = job(engine, tick_s=0.05)
+    j._now = lambda: LATER
+
+    async def go() -> None:
+        j.start()
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            if digests(engine):
+                break
+        await j.stop()
+
+    asyncio.run(go())
+    assert [d.day for d in digests(engine)] == [CLOSE_DAY]
+
+
+def test_catch_up_sends_nothing_of_the_past(engine: Engine) -> None:
+    alice = owner_id(engine)
+    put_prefs(engine, alice, close=True, channels=["ntfy"])
+    j = job(engine)
+    assert j.close_tick(LATER) == 0  # no run ever
+    snapshot_run(engine)
+    assert j.close_tick(NOW + timedelta(days=5)) == 0  # too old to be news
+    with system_maker(engine)() as s:  # switched on after the run
+        s.scalars(select(m.Setting).where(m.Setting.key == "digest")).one().updated_at = LATER
+        s.commit()
+    assert j.close_tick(LATER + timedelta(minutes=1)) == 0
+    assert digests(engine) == []
+
+
+def test_catch_up_waits_while_a_later_session_replaces_the_prices(engine: Engine) -> None:
+    put_prefs(engine, owner_id(engine), close=True, channels=["ntfy"])
+    snapshot_run(engine)
+    snapshot_run(engine, date(2026, 12, 17), "running", None)
+    j = job(engine)
+    assert j.close_tick(NOW + timedelta(days=1)) == 0
+
+
+def test_catch_up_gives_up_on_a_digest_that_keeps_failing(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    put_prefs(engine, owner_id(engine), close=True, channels=["ntfy"])
+    snapshot_run(engine)
+    j = job(engine)
+    calls: list[str] = []
+
+    def broken(who: str, *a: Any, **k: Any) -> None:
+        calls.append(who)
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(j, "send_one", broken)
+    for _ in range(6):
+        assert j.close_tick(LATER) == 0
+    assert len(calls) == 3
+
+
+def test_next_preopen_skips_days_without_trading() -> None:
+    at = lambda now: next_preopen(now, "08:30", NY, ())  # noqa: E731
+    assert at(utc(2026, 12, 17, 13, 0)) == utc(2026, 12, 17, 13, 30)
+    assert at(utc(2026, 12, 17, 13, 30)) == utc(2026, 12, 18, 13, 30)
+    assert at(utc(2026, 12, 18, 20)) == utc(2026, 12, 21, 13, 30)  # Friday to Monday
+    assert at(utc(2026, 12, 24, 20)) == utc(2026, 12, 28, 13, 30)  # over Christmas
+
+
+def test_schedule_route(multi_ntfy: Multi) -> None:
+    alice, state = multi_ntfy.alice, multi_ntfy.root.app.state
+    state.digest._now = lambda: utc(2026, 12, 17, 13, 0)
+    got = alice.get("/api/digest/schedule").json()
+    assert got["timeZone"] == "America/New_York"
+    assert got["preopenAt"] == "2026-12-17T13:30:00Z"
+    assert got["closeRunning"] is False
+    snapshot_run(state.engine, date(2026, 12, 16), "running", None)
+    assert alice.get("/api/digest/schedule").json()["closeRunning"] is True
+    state.market_stack.screener._settings = state.market_stack.screener._settings.model_copy(
+        update={"screener_enabled": False}
+    )
+    assert alice.get("/api/digest/schedule").json()["closeAfter"] is None
 
 
 def test_partial_digest_is_replaced_by_a_complete_run_until_sent(engine: Engine) -> None:
@@ -1036,3 +1175,165 @@ def test_preview_skips_ai_and_is_rate_limited(multi_ntfy: Multi) -> None:
 def test_prefs_route_refuses_a_late_preopen_time(multi_ntfy: Multi) -> None:
     res = multi_ntfy.alice.put("/api/digest/prefs", json={"preopenTime": "13:00"})
     assert res.status_code == 422
+
+
+def test_close_day_waits_for_the_nightly_run(engine: Engine) -> None:
+    j = job(engine)
+    after_close = datetime(2026, 12, 16, 21, 19, tzinfo=UTC)  # 16:19 New York
+    assert j.default_day("close", after_close) == CLOSE_DAY  # no run ever: nothing to wait for
+
+    def ran(day: date, status: str) -> None:
+        with Session(engine) as s:
+            s.add(
+                m.ScreenerRun(
+                    kind="snapshot",
+                    trigger="schedule",
+                    provider="demo",
+                    target_date=day,
+                    status=status,
+                    total=1,
+                    done=1,
+                    failed=0,
+                    tokens=0,
+                    started_at=NOW,
+                )
+            )
+            s.commit()
+
+    ran(date(2026, 12, 15), "done")
+    ran(CLOSE_DAY, "running")
+    assert j.default_day("close", after_close) == date(2026, 12, 15)
+    # Sending by hand then leaves today's scheduled digest alone.
+    alice = owner_id(engine)
+    prefs = put_prefs(engine, alice, close=True, channels=["ntfy"])
+    j.send_one(alice, prefs, "close", j.default_day("close", after_close), replace=True)
+    seed_market(engine)
+    assert j.run_edition("close", CLOSE_DAY) == 1
+    ran(CLOSE_DAY, "done")
+    assert j.default_day("close", after_close) == CLOSE_DAY
+
+
+class SlowBackend(DemoBackend):
+    """Thinks until released (or aborted), then writes one sentence."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.aborted = False
+
+    def open_chat(self, *a: Any, **k: Any) -> Any:
+        outer = self
+
+        class Stream:
+            def __iter__(self) -> Iterator[dict[str, Any]]:
+                yield {"t": "thinking", "text": "hmm"}
+                yield {"t": "delta", "text": "Half a"}
+                outer.release.wait(20)
+                if not outer.aborted:
+                    yield {"t": "delta", "text": " calm day."}
+
+            def abort(self) -> None:
+                if not outer.release.is_set():
+                    outer.aborted = True
+                    outer.release.set()
+
+        return Stream()
+
+
+def test_summary_that_runs_out_of_time_is_dropped_whole() -> None:
+    text = summarize(
+        runtime_for(SlowBackend()),
+        settings(),
+        "u",
+        "t",
+        cloud_allowed=lambda *_: True,
+        timeout_s=0.05,
+    )
+    assert text is None  # not "Half a"
+
+
+def test_send_now_with_ai_goes_on_in_the_background(multi_ntfy: Multi) -> None:
+    alice, bob = multi_ntfy.alice, multi_ntfy.bob
+    job = multi_ntfy.root.app.state.digest
+    # Something to report: without a section there is nothing to summarise.
+    snap(multi_ntfy.root.app.state.engine, "SPY", chg1d_pct=0.45)
+    job._now = lambda: NOW
+    backend = SlowBackend()
+    job._ai_runtime = lambda: runtime_for(backend)
+    prefs = {"close": True, "channels": ["ntfy"], "ai": True}
+    assert alice.put("/api/digest/prefs", json=prefs).status_code == 200
+    assert alice.get("/api/digest/send-now").json() is None
+    sent = alice.post("/api/digest/send-now?edition=close")
+    assert sent.status_code == 202 and sent.json()["status"] == "writing"
+    assert alice.get("/api/digest/send-now").json()["status"] == "writing"
+    assert bob.get("/api/digest/send-now").json() is None
+    assert alice.post("/api/digest/send-now?edition=close").status_code == 409
+    assert alice.get("/api/digest/history").json() == []
+    backend.release.set()
+    end = time.monotonic() + 10
+    while (state := alice.get("/api/digest/send-now").json())["status"] == "writing":
+        assert time.monotonic() < end
+        time.sleep(0.02)
+    assert state["status"] == "sent" and state["summary"] is True
+    [row] = alice.get("/api/digest/history").json()
+    assert row["content"]["summary"] == "Half a calm day."
+
+
+def test_no_digest_while_prices_are_being_replaced(multi_ntfy: Multi) -> None:
+    alice, state = multi_ntfy.alice, multi_ntfy.root.app.state
+    state.digest._now = lambda: datetime(2026, 12, 16, 22, 40, tzinfo=UTC)
+    alice.put("/api/digest/prefs", json={"close": True, "channels": ["ntfy"]})
+
+    def run(day: date, status: str) -> int:
+        with Session(state.engine) as s:
+            row = m.ScreenerRun(
+                kind="snapshot",
+                trigger="schedule",
+                provider="demo",
+                target_date=day,
+                status=status,
+                total=300,
+                done=100,
+                failed=0,
+                tokens=0,
+                started_at=NOW,
+            )
+            s.add(row)
+            s.commit()
+            return row.id
+
+    run(date(2026, 12, 15), "done")
+    current = run(CLOSE_DAY, "running")
+    for path in ("preview", "send-now"):
+        res = alice.post(f"/api/digest/{path}?edition=close")
+        assert res.status_code == 409
+        assert "100 of 300 symbols, about 20 min left" in res.json()["detail"]
+    assert alice.get("/api/digest/history").json() == []
+    with Session(state.engine) as s:
+        row = s.get(m.ScreenerRun, current)
+        assert row is not None
+        row.status = "done"
+        s.commit()
+    assert alice.post("/api/digest/preview?edition=close").json()["day"] == CLOSE_DAY.isoformat()
+    # A repeat of a finished run does not get in the way, and the refusals cost no attempt.
+    run(CLOSE_DAY, "running")
+    assert alice.post("/api/digest/send-now?edition=close").status_code == 200
+
+
+def test_crypto_of_the_last_utc_day_is_shown_with_its_date(engine: Engine) -> None:
+    alice = owner_id(engine)
+    seed_market(engine)
+    snap(engine, "BTC-USD", day=date(2026, 12, 15), chg1d_pct=-3.0, new_lo52=True)
+    snap(engine, "ETH-USD", day=date(2026, 12, 14), chg1d_pct=-9.0)  # stale
+    snap(engine, "MSFT", day=date(2026, 12, 15), chg1d_pct=8.0)  # a stock must be of the session
+    watch(engine, alice, ["NVDA", "BTC-USD", "ETH-USD", "MSFT"])
+    j = job(engine)
+    row = j.send_one(alice, DigestPrefs(close=True), "close", CLOSE_DAY)
+    assert row is not None
+    assert "Crypto (Tue 15 Dec, UTC)\nBTC-USD -3.00%" in row.body
+    assert "Crypto is for Tue 15 Dec (UTC)" in row.body  # under the new lows
+    assert "ETH-USD" not in row.body and "MSFT" not in row.body
+    # Once the crypto day of the session itself is there, it needs no date.
+    snap(engine, "ETH-USD", chg1d_pct=1.0)
+    again = j.send_one(alice, DigestPrefs(close=True), "close", CLOSE_DAY, replace=True)
+    assert again is not None and "\nCrypto\nETH-USD +1.00%" in again.body
+    assert "BTC-USD" not in again.body

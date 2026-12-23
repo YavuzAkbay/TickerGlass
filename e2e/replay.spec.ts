@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openOverflowItem, test } from './fixtures';
+import { expect, openIndicatorPicker, openOverflowItem, test } from './fixtures';
 
 type ReplayStatus = 'off' | 'picking' | 'loading' | 'paused' | 'playing' | 'ended';
 
@@ -192,7 +192,7 @@ test('compare overlays are refetched through the clipped feed', async ({ page })
 });
 
 test('an indicator follows the replay step by step', async ({ page }) => {
-  await page.getByRole('button', { name: 'Indicators', exact: false }).first().click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await search.fill('Simple Moving Average');
   await expect(page.locator('.ind-row').first()).toBeVisible();

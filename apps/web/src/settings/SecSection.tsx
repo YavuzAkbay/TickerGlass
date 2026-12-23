@@ -7,12 +7,14 @@ import {
   startInsiderSweep,
   type SecConfig,
 } from '../api/insiders';
-import { Row, Section } from '../dialogs/controls';
 import { useT } from '../i18n';
 import { invalidateHolders, invalidateInsiders } from '../symbolInfo/api';
+import { ErrorBox } from '../ui/ErrorBox';
+import { Reveal } from '../ui/Reveal';
 import { toast } from '../ui/Toast';
 import { SecHoldersView, applyIngestAnswer } from './SecHolders';
 import { SecInsiderSweepView, applySweepAnswer } from './SecInsiderSweep';
+import { Group } from './serverUi';
 
 /** Poll interval of the 13F ingest status while it runs. */
 export const HOLDERS_POLL_MS = 5000;
@@ -27,6 +29,8 @@ export function SecSection() {
   const [cfg, setCfg] = useState<SecConfig | null>(null);
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /** Counts the Retry clicks after a failed load. */
+  const [attempt, setAttempt] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [holdersBusy, setHoldersBusy] = useState(false);
@@ -39,13 +43,14 @@ export function SecSection() {
         if (!alive) return;
         setCfg(c);
         setValue(c.userAgent ?? '');
+        setError(null);
       },
       (err) => alive && setError(errorMessage(err)),
     );
     return () => {
       alive = false;
     };
-  }, []);
+  }, [attempt]);
 
   const running = cfg?.holders?.running === true;
   useEffect(() => {
@@ -185,52 +190,58 @@ export function SecSection() {
   const fromEnv = cfg?.locked === true;
   const dirty = value.trim() !== (cfg?.userAgent ?? '');
   return (
-    <Section title={t('srv.sec')}>
-      {error ? <p className="dlg-note">{error}</p> : null}
-      <Row label={t('srv.secUserAgent')} htmlFor="sec-user-agent">
-        <input
-          id="sec-user-agent"
-          className="io-input"
-          spellCheck={false}
-          autoComplete="off"
-          placeholder="Acme Research ops@acme.example"
-          maxLength={200}
-          value={value}
-          readOnly={fromEnv}
-          disabled={!cfg}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </Row>
-      <p className="dlg-note">{t('srv.secHint')}</p>
-      {saveError ? (
-        <p className="dlg-note srv-warn" role="alert" data-testid="sec-error">
-          {saveError}
-        </p>
-      ) : null}
-      {fromEnv ? (
-        <p className="dlg-note" data-testid="sec-env-note">
-          {t('srv.secFromEnv')}
-        </p>
-      ) : (
-        <div className="srv-actions">
-          <button
-            type="button"
-            className="io-btn"
-            disabled={!cfg || saving || !dirty}
-            onClick={() => save(value.trim() || null)}
-          >
-            {t('srv.secSave')}
-          </button>
-          <button
-            type="button"
-            className="io-btn"
-            disabled={!cfg || saving || !cfg.userAgent}
-            onClick={() => save(null)}
-          >
-            {t('srv.secClear')}
-          </button>
+    <>
+      {error ? <ErrorBox message={error} retry={() => setAttempt((n) => n + 1)} /> : null}
+      <Group>
+        <div className="srv-field">
+          <label htmlFor="sec-user-agent">{t('srv.secUserAgent')}</label>
+          <div className="srv-field-line">
+            <input
+              id="sec-user-agent"
+              className="io-input"
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="Acme Research ops@acme.example"
+              maxLength={200}
+              value={value}
+              readOnly={fromEnv}
+              disabled={!cfg}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            {fromEnv ? null : (
+              <>
+                <button
+                  type="button"
+                  className={`io-btn${dirty ? ' io-btn-primary' : ''}`}
+                  disabled={!cfg || saving || !dirty}
+                  onClick={() => save(value.trim() || null)}
+                >
+                  {t('srv.secSave')}
+                </button>
+                <button
+                  type="button"
+                  className="io-btn"
+                  disabled={!cfg || saving || !cfg.userAgent}
+                  onClick={() => save(null)}
+                >
+                  {t('srv.secClear')}
+                </button>
+              </>
+            )}
+          </div>
+          <p className="srv-hint">{t('srv.secHint')}</p>
+          {fromEnv ? (
+            <p className="srv-hint" data-testid="sec-env-note">
+              {t('srv.secFromEnv')}
+            </p>
+          ) : null}
         </div>
-      )}
+        <Reveal open={saveError !== null}>
+          <p className="srv-pad srv-hint srv-warn" role="alert" data-testid="sec-error">
+            {saveError}
+          </p>
+        </Reveal>
+      </Group>
       <SecHoldersView
         t={t}
         cfg={cfg}
@@ -245,6 +256,6 @@ export function SecSection() {
         onToggle={toggleInsiders}
         onSweep={sweepInsiders}
       />
-    </Section>
+    </>
   );
 }

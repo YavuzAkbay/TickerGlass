@@ -183,7 +183,7 @@ button.se-diag:hover {
   color: var(--text-muted);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .se-body {
     flex-direction: column;
     height: 100%;

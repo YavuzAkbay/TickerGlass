@@ -1,3 +1,4 @@
+import base64
 import ipaddress
 import re
 from datetime import date
@@ -10,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import (
     AliasChoices,
     Field,
+    PrivateAttr,
     SecretStr,
     ValidationInfo,
     field_validator,
@@ -48,6 +50,10 @@ class Settings(BaseSettings):
     # a model-level check, every input) -- the settings hold secrets. Secrets also have
     # `repr=False`, so `repr(Settings())` and tracebacks never show them.
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    #: Set only on the copies `notifications.channel_config.channel_settings` makes: the
+    #: channels whose values come from the app rather than the environment.
+    _app_channels: frozenset[str] | None = PrivateAttr(default=None)
 
     database_url: str = "sqlite:///./data/tickerglass.db"
     #: Market data source: an id from `providers.registry.PROVIDERS` ("yahoo" yfinance,
@@ -90,7 +96,7 @@ class Settings(BaseSettings):
     #: earlier, keeping a share of the day for the user's own requests.
     upstream_daily_limit: int | None = None
     upstream_cooldown_initial_s: float = 30
-    #: Also caps an upstream `retry_after`; 0 disables the rate-limit cooldown.
+    #: A longer upstream `retry_after` is honoured (up to a day); 0 disables the cooldown.
     upstream_cooldown_max_s: float = 900
     upstream_unavailable_cooldown_s: float = 10
     #: Provider-level retries after network failures.
@@ -167,9 +173,18 @@ class Settings(BaseSettings):
     cache_maintenance_enabled: bool = True
     cache_maintenance_interval_s: float = 21600
 
+    #: Economic release calendar from BEA, Census and the Federal Reserve (docs/calendar.md).
+    #: Off: no requests are made and the endpoint answers `enabled: false`.
+    macro_calendar: bool = True
+
     #: User-Agent for SEC EDGAR requests, e.g. "Example Co admin@example.com" (docs/sec.md); SEC
     #: asks automated clients to name themselves with a contact. Wins over the in-app setting.
     sec_user_agent: str | None = None
+    #: Key sealing broker-sync credentials (AES-256-GCM): base64 of 32 bytes. Unset: derived from
+    #: `AUTH_SECRET`, else a random key file next to the SQLite database. Secret (`SecretStr`).
+    broker_secret_key: SecretStr | None = Field(default=None, repr=False)
+    #: Hours between automatic broker syncs of connections with auto-sync on (0 = off).
+    broker_sync_interval_hours: float = Field(default=12, ge=0, le=24 * 30)
     # Alerts (docs/alerts.md §4.1). Secrets live only here, never in the browser.
     alerts_webhook_url: str | None = None
     alerts_webhook_secret: str | None = Field(default=None, repr=False)
@@ -480,7 +495,12 @@ class Settings(BaseSettings):
         return _split_list(value)
 
     @field_validator(
-        "ollama_url", "ai_provider", "ai_default_model", "ai_keep_alive", mode="before"
+        "ollama_url",
+        "ai_provider",
+        "ai_default_model",
+        "ai_keep_alive",
+        "broker_secret_key",
+        mode="before",
     )
     @classmethod
     def _blank_is_unset(cls, value: Any) -> Any:
@@ -669,6 +689,19 @@ class Settings(BaseSettings):
     def _backup_dir_absolute(cls, value: str | None) -> str | None:
         if value is not None and not PurePath(value).is_absolute():
             raise ValueError("BACKUP_DIR must be an absolute path")
+        return value
+
+    @field_validator("broker_secret_key", mode="after")
+    @classmethod
+    def _broker_secret_key_valid(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        try:
+            ok = len(base64.b64decode(value.get_secret_value(), validate=True)) == 32
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ValueError("BROKER_SECRET_KEY must be base64 of exactly 32 bytes")
         return value
 
     @field_validator("backup_passphrase", mode="after")

@@ -37,6 +37,10 @@ export interface Config {
   scriptCpuTotalPct: number;
   /** Resident memory cap of the script child process, MB. */
   scriptProcessMb: number;
+  /** Run the screener's script columns (docs/alerts.md §2.9). */
+  screener: boolean;
+  /** Resident memory cap of the screener's own script child process, MB. */
+  screenerProcessMb: number;
   logLevel: LogLevel;
 }
 
@@ -49,6 +53,14 @@ function int(env: Env, name: string, def: number, min: number, max = Number.MAX_
   if (!Number.isInteger(n) || n < min || n > max)
     throw new ConfigError(`${name} must be an integer in ${min}..${max}, got '${raw}'`);
   return n;
+}
+
+function bool(env: Env, name: string, def: boolean) {
+  const raw = env[name]?.trim().toLowerCase();
+  if (raw === undefined || raw === '') return def;
+  if (raw !== 'true' && raw !== 'false')
+    throw new ConfigError(`${name} must be true|false, got '${raw}'`);
+  return raw === 'true';
 }
 
 export function deriveWsUrl(apiUrl: string): string {
@@ -93,6 +105,8 @@ export function loadConfig(env: Env = process.env): Config {
     scriptCpuPct: int(env, 'ALERTS_SCRIPT_CPU_PCT', 20, 1, 100),
     scriptCpuTotalPct: int(env, 'ALERTS_SCRIPT_CPU_TOTAL_PCT', 50, 1, 100),
     scriptProcessMb: int(env, 'ALERTS_SCRIPT_PROCESS_MB', 768, 128, 65_536),
+    screener: bool(env, 'ALERTS_SCREENER', true),
+    screenerProcessMb: int(env, 'ALERTS_SCREENER_PROCESS_MB', 256, 128, 65_536),
     logLevel: level,
   };
 }

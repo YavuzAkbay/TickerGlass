@@ -6,7 +6,8 @@ switches.
 
 ## Decisions
 
-- **Opt-in.** `ARCHIVE_ENABLED` (default `false`). Disabled, the archive is neither read nor
+- **Opt-in.** Switched on in Settings → Server (stored in `app_meta`, wins once set); `ARCHIVE_ENABLED` (default
+  `false`) is the default until then. Disabled, the archive is neither read nor
   written; stored rows stay.
 - **Own table, write-through.** The `bars` cache stays what the app reads. `archive_bars` mirrors
   what is written to it and gives older bars back when a series is backfilled again. The read path

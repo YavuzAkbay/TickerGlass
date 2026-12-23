@@ -737,6 +737,7 @@ export function createService(deps: ServiceDeps): Service {
       lastError,
       waiting,
       metrics: metrics.snapshot(fires.pending),
+      screener: config.screener,
     };
   }
 

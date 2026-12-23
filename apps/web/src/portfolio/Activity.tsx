@@ -1,4 +1,14 @@
-import { ChevronRight, Copy, Pencil, ReceiptText, Search, Trash2, Upload, X } from 'lucide-react';
+import {
+  ChevronRight,
+  Copy,
+  MoreHorizontal,
+  Pencil,
+  ReceiptText,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { errorMessage } from '../api/client';
 import type { Portfolio, Transaction } from '../api/portfolio';
@@ -83,6 +93,7 @@ function TxRow({ t }: { t: Transaction }) {
   const long = useLongPress((x, y) => rowMenu(t, x, y));
   return (
     <li
+      className="pf-tx"
       onContextMenu={(e) => {
         e.preventDefault();
         rowMenu(t, e.clientX, e.clientY);
@@ -101,6 +112,19 @@ function TxRow({ t }: { t: Transaction }) {
         {t.source !== 'manual' ? (
           <span className="pf-row-sub pf-row-r">{t.source.replace('import:', '')}</span>
         ) : null}
+      </button>
+      {/* Touch only: the same menu as right-click, without the long press. */}
+      <button
+        type="button"
+        className="pf-tx-more"
+        aria-label={`More actions for ${KIND_LABEL[t.kind].toLowerCase()}${t.symbol ? ` ${t.symbol}` : ''}, ${fmtDateTime(t.time)}`}
+        aria-haspopup="menu"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          rowMenu(t, r.right, r.bottom);
+        }}
+      >
+        <MoreHorizontal size={16} />
       </button>
     </li>
   );

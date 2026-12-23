@@ -43,6 +43,8 @@ function InsidersBody({ symbol }: { symbol: string | null }) {
   const res = useCachedFetch(insidersCache, symbol);
   const [openOnly, setOpenOnly] = useState(true);
   const [all, setAll] = useState(false);
+  // Only a filter the user changed replays the entrance of the table.
+  const [picked, setPicked] = useState(false);
   if (res.unsupported) return <Empty>{t('si.insidersUnsupported')}</Empty>;
   if (!symbol || res.loading) return <Skeleton lines={3} />;
   if (res.error)
@@ -64,17 +66,17 @@ function InsidersBody({ symbol }: { symbol: string | null }) {
   const shown = all ? trades : trades.slice(0, ROWS);
   const s = data.summary;
   return (
-    <div className="si-ins" data-testid="si-insiders-body">
+    <div className="si-ins io-enter" data-testid="si-insiders-body">
       {s && hasActivity(s) ? (
         <div className="si-ins-summary rs-num" data-testid="si-insiders-summary">
-          <span className={netDirection(s)}>
+          <span className={`si-seg-text ${netDirection(s)}`}>
             {t(s.net_value < 0 ? 'si.insidersNetSell' : 'si.insidersNetBuy', {
               value: money(s.net_value),
               days: s.days,
             })}
           </span>
-          <span className="si-when">
-            {' · '}
+          <span className="si-when">{' · '}</span>
+          <span className="si-when si-seg-text">
             {t('si.insidersCounts', {
               buyers: t(s.buyers === 1 ? 'si.insidersBuyers.one' : 'si.insidersBuyers.other', {
                 n: s.buyers,
@@ -97,7 +99,10 @@ function InsidersBody({ symbol }: { symbol: string | null }) {
           className="si-ins-chip"
           aria-pressed={openOnly}
           data-testid="si-insiders-filter"
-          onClick={() => setOpenOnly((v) => !v)}
+          onClick={() => {
+            setOpenOnly((v) => !v);
+            setPicked(true);
+          }}
         >
           {t('si.insidersOpenOnly')}
         </button>
@@ -112,7 +117,8 @@ function InsidersBody({ symbol }: { symbol: string | null }) {
       ) : (
         <>
           <table
-            className="si-ins-table"
+            key={String(openOnly)}
+            className={`si-ins-table${picked ? ' io-enter' : ''}`}
             data-testid="si-insiders-table"
             aria-label={t('si.insidersTable')}
           >
@@ -127,7 +133,7 @@ function InsidersBody({ symbol }: { symbol: string | null }) {
             </thead>
             <tbody>
               {shown.map((r, i) => (
-                <TradeRow key={`${r.accession}-${i}`} row={r} />
+                <TradeRow key={`${r.accession}-${i}`} row={r} extra={i >= ROWS} />
               ))}
             </tbody>
           </table>
@@ -142,7 +148,7 @@ function InsidersBody({ symbol }: { symbol: string | null }) {
   );
 }
 
-function TradeRow({ row }: { row: InsiderTrade }) {
+function TradeRow({ row, extra }: { row: InsiderTrade; extra: boolean }) {
   const t = useT();
   const value = tradeValue(row);
   const tone = !isOpenMarket(row) ? '' : row.acquired ? 'up' : 'down';
@@ -153,13 +159,21 @@ function TradeRow({ row }: { row: InsiderTrade }) {
     .filter(Boolean)
     .join(' · ');
   return (
-    <tr data-testid="si-insiders-row" data-code={row.code}>
+    <tr
+      className={extra ? 'io-enter' : undefined}
+      data-testid="si-insiders-row"
+      data-code={row.code}
+    >
       <td className="rs-num si-ins-date">{fmtEventDate(row.t)}</td>
       <td className="si-ins-who">
         <span className="si-ins-owner" title={row.owner}>
           {row.owner}
         </span>
-        {sub ? <span className="si-sub si-ins-sub">{sub}</span> : null}
+        {sub ? (
+          <span className="si-sub si-ins-sub" title={sub}>
+            {sub}
+          </span>
+        ) : null}
       </td>
       <td className={tone}>
         {row.url ? (

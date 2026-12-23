@@ -21,6 +21,7 @@ from ...providers.base import ProviderError, UpstreamUnavailable
 from ...providers.exchanges import split_symbol
 from ...providers.http import Send, urllib_send
 from ...settings import Settings
+from ..holds import UpstreamHold
 from .client import OpenStream, SecClient
 from .config import resolve_identity
 
@@ -98,6 +99,7 @@ class SecSource:
         self._open_stream = open_stream
         self._now = clock or (lambda: datetime.now(UTC))
         self._tickers_lock = threading.Lock()
+        self._tickers_failed_at: datetime | None = None
         self._cik_lock = locks or CikLocks()
 
     def client(self) -> SecClient | None:
@@ -106,7 +108,12 @@ class SecSource:
         agent = identity.user_agent
         if agent is None:
             return None
-        return SecClient(lambda: agent, send=self._send, open_stream=self._open_stream)
+        return SecClient(
+            lambda: agent,
+            send=self._send,
+            open_stream=self._open_stream,
+            hold=UpstreamHold(self._engine, "sec"),
+        )
 
     def resolve(self, symbol: str) -> tuple[str, tuple[int, str] | None]:
         """`(status, (cik, name))`: status `ok`, `unsupported`, `not_configured` or `unknown`.
@@ -144,9 +151,15 @@ class SecSource:
             newest = session.scalar(select(func.max(SecTicker.updated_at)))
         if newest is not None and now - utc(newest) < TICKERS_FRESH:
             return
+        failed_at = self._tickers_failed_at
+        if failed_at is not None and now - failed_at < RETRY_AFTER_FAILURE:
+            if newest is not None:
+                return
+            raise UpstreamUnavailable("SEC EDGAR failed recently; not retrying yet")
         try:
             data = client.get_json(TICKERS_URL)
         except (UpstreamUnavailable, ProviderError):
+            self._tickers_failed_at = now
             if newest is not None:
                 log.info("SEC ticker map refresh failed: using the stored map")
                 return

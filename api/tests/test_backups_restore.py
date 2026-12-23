@@ -349,6 +349,22 @@ def test_startup_applies_the_restore_then_migrates(
         "last_error VARCHAR(500), PRIMARY KEY (id), "
         "FOREIGN KEY(log_id) REFERENCES alert_log (id) ON DELETE CASCADE)"
     )
+    con.execute("DROP TABLE screener_script_values")
+    con.execute("DROP TABLE screener_script_columns")
+    con.execute("DROP TABLE macro_events")
+    con.execute("DROP TABLE ai_conversations")
+    con.execute("DROP TABLE broker_connections")
+    # Before the trade plan: `journal_entries` without the plan columns and their CHECKs.
+    con.execute("DROP TABLE journal_entries")
+    con.execute(
+        "CREATE TABLE journal_entries (id VARCHAR(36) NOT NULL, portfolio_id VARCHAR(36) NOT NULL, "
+        "transaction_id VARCHAR(36), symbol VARCHAR(32), note_id VARCHAR(36), setup VARCHAR(80), "
+        "tags JSON NOT NULL, stop FLOAT, r_multiple FLOAT, revision INTEGER NOT NULL, "
+        "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY (id), "
+        "FOREIGN KEY(note_id) REFERENCES notes (id) ON DELETE SET NULL, "
+        "FOREIGN KEY(portfolio_id) REFERENCES portfolios (id) ON DELETE CASCADE, "
+        "FOREIGN KEY(transaction_id) REFERENCES portfolio_transactions (id) ON DELETE SET NULL)"
+    )
     con.execute("DROP TABLE screener_insiders")
     con.execute("DROP TABLE f13_holders")
     con.execute("DROP TABLE f13_securities")
@@ -913,12 +929,13 @@ def test_main_dispatches_the_backup_subcommand(
     assert "no backups found" in capsys.readouterr().out
 
 
-def test_main_default_path_is_plain_uvicorn_run(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_with_several_workers_is_plain_uvicorn_run(monkeypatch: pytest.MonkeyPatch) -> None:
     from tickerglass_api import __main__ as entry
 
     calls: list[dict[str, Any]] = []
     monkeypatch.setattr("sys.argv", ["tickerglass-api"])
     monkeypatch.setenv("API_PORT", "8123")
+    monkeypatch.setenv("WEB_CONCURRENCY", "2")
     monkeypatch.delenv("TG_DESKTOP", raising=False)
     get_settings.cache_clear()
     monkeypatch.setattr(entry.uvicorn, "run", lambda *a, **kw: calls.append(kw))

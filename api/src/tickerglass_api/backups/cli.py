@@ -21,11 +21,12 @@ from pathlib import Path
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..db import make_engine, sqlite_path
+from ..services.brokers.secretbox import make_box
 from ..settings import Settings, get_settings
 from . import restore
 from .crypto import BackupCryptoError, decrypt_stream, is_encrypted
 from .naming import parse_name
-from .runner import BackupService, NoTargets, NotSupported, RunInProgress
+from .runner import PROBLEMS, BackupService, NoTargets, NotSupported, RunInProgress
 from .targets import NotFound, TargetError
 
 EXIT_OK = 0
@@ -48,6 +49,22 @@ def _passphrase(settings: Settings, *, confirm_prompt: str = "Backup passphrase:
 
 def _service(settings: Settings) -> BackupService:
     return BackupService(make_engine(settings.database_url), settings)
+
+
+def _with_app_settings(settings: Settings) -> Settings:
+    """The settings with what was set in the app on top. Exits when a stored secret cannot be
+    read: a backup must not be written without its password."""
+    db_file = sqlite_path(settings.database_url)
+    if db_file is None or not db_file.is_file():
+        return settings
+    service = _service(settings)
+    try:
+        service.load_config(make_box(settings))
+    except SQLAlchemyError:  # not migrated yet: nothing can be stored in it
+        return settings
+    if service.problem is not None:
+        raise SystemExit(_err(PROBLEMS[service.problem]))
+    return service.settings
 
 
 def cmd_run(settings: Settings, _: argparse.Namespace) -> int:
@@ -198,4 +215,10 @@ def main(argv: Sequence[str]) -> int:
     args = build_parser().parse_args(list(argv))
     settings = get_settings()
     handlers = {"run": cmd_run, "list": cmd_list, "restore": cmd_restore, "decrypt": cmd_decrypt}
+    if (
+        args.command in ("run", "list")
+        or args.command == "restore"
+        and str(args.source).startswith("s3://")
+    ):
+        settings = _with_app_settings(settings)
     return handlers[args.command](settings, args)

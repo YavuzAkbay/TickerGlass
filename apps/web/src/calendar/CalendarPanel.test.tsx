@@ -47,7 +47,9 @@ describe('CalendarPanel', () => {
     const html = renderToStaticMarkup(<CalendarPanel />);
     expect(html).toContain('<option value="watchlists" selected="">Watchlists</option>');
     expect(html).toContain('<option value="30" selected="">30 days</option>');
-    expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(2);
+    // Both kinds and the Companies view.
+    expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(3);
+    expect(html).toMatch(/aria-pressed="true" data-testid="cal-view-companies"/);
     expect(html).toContain('aria-busy="true"');
   });
 });

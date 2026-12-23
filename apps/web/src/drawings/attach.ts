@@ -8,6 +8,8 @@ import {
   type DrawingStyle,
 } from '@tickerglass/engine';
 import { useLayoutGrid } from '../layout/store';
+import { POSITION_TYPES } from '../sizing/commands';
+import { positionStyleFromPrefs, useSizingPrefs } from '../sizing/prefs';
 import { addIndicator } from '../indicators/actions';
 import type { ChartSession } from '../chart/session';
 import { runInSession, scopedOn } from '../store/chart';
@@ -300,7 +302,12 @@ export function attachDrawings(
     on('toolFinished', ({ type, drawingId, active }) => {
       if (drawingId) {
         // The user's saved default style applies to drawings made with the tool.
-        const style = useDrawingTemplates.getState().defaults[type];
+        const saved = useDrawingTemplates.getState().defaults[type];
+        // New position drawings also take the saved position-size inputs.
+        const sizing = POSITION_TYPES.includes(type)
+          ? positionStyleFromPrefs(useSizingPrefs.getState())
+          : {};
+        const style = saved || Object.keys(sizing).length ? { ...saved, ...sizing } : undefined;
         const def = getDrawingTool(type);
         const d = chart.getDrawing(drawingId);
         // A saved icon default must not replace the sticker that was just placed,

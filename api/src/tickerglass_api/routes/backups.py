@@ -16,9 +16,11 @@ from typing import Any, BinaryIO, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from .. import restart
+from ..backups import config as backup_config
 from ..backups import restore as restore_mod
 from ..backups.multipart import MultipartError, MultipartReader, PartInfo, boundary_of
 from ..backups.naming import parse_name
@@ -80,6 +82,30 @@ def summary(svc: BackupService) -> dict[str, Any]:
     }
 
 
+def _config_view(svc: BackupService) -> dict[str, Any]:
+    """The settings as the app edits them. Secrets are only said to be set."""
+    s = svc.settings
+    assert svc.data_dir is not None
+    standard = str(svc.data_dir / backup_config.DEFAULT_FOLDER)
+    key_id = s.backup_s3_access_key_id or ""
+    return {
+        # Switched on and somewhere to write to; `problem` may still hold it up.
+        "enabled": s.backup_enabled and (bool(svc.targets()) or svc.problem is not None),
+        "problem": svc.problem,
+        "local": s.backup_dir is not None,
+        "folder": s.backup_dir if s.backup_dir and s.backup_dir != standard else None,
+        "standardFolder": standard,
+        "s3": {
+            "endpoint": s.backup_s3_endpoint,
+            "bucket": s.backup_s3_bucket,
+            "region": s.backup_s3_region,
+            "accessKeyHint": key_id[-4:] if len(key_id) >= 12 else "",
+        }
+        if s.backup_s3_endpoint and s.backup_s3_bucket
+        else None,
+    }
+
+
 # ----------------------------------------------------------------------- status
 
 
@@ -95,6 +121,7 @@ def get_backups(_: AdminDep, request: Request) -> dict[str, Any]:
     base: dict[str, Any] = {
         "enabled": svc.enabled,
         "supported": svc.supported,
+        "canRestart": restart.available(),
         "schedule": schedule,
         "encrypted": svc.encrypted,
         "includeCache": s.backup_include_cache,
@@ -107,6 +134,7 @@ def get_backups(_: AdminDep, request: Request) -> dict[str, Any]:
     if not svc.supported or svc.data_dir is None:
         return {
             **base,
+            "config": None,
             "targets": [],
             "running": False,
             "last": None,
@@ -133,6 +161,7 @@ def get_backups(_: AdminDep, request: Request) -> dict[str, Any]:
     runs = svc.recent_runs(10)
     return {
         **base,
+        "config": _config_view(svc),
         "targets": targets,
         "running": svc.running,
         "last": runs[0] if runs else None,
@@ -151,6 +180,49 @@ def get_backups(_: AdminDep, request: Request) -> dict[str, Any]:
         "pending": restore_mod.pending_info(svc.data_dir),
         "lastRestore": restore_mod.last_result(svc.data_dir),
     }
+
+
+class S3Body(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=500)
+    bucket: str = Field(min_length=1, max_length=255)
+    region: str | None = Field(default=None, max_length=100)
+    #: Both keys: omitted or empty keeps the stored one.
+    accessKeyId: str | None = Field(default=None, max_length=500, repr=False)
+    secretAccessKey: str | None = Field(default=None, max_length=1000, repr=False)
+
+
+class BackupConfigBody(BaseModel):
+    """Omitted: unchanged."""
+
+    enabled: bool | None = None
+    #: Whether to keep backups in a folder on the server; `folder` null: the standard one.
+    local: bool | None = None
+    folder: str | None = Field(default=None, max_length=1000)
+    at: str | None = Field(default=None, max_length=5)
+    tz: str | None = Field(default=None, max_length=100)
+    includeCache: bool | None = None
+    keepDaily: int | None = Field(default=None, ge=1, le=3650)
+    keepWeekly: int | None = Field(default=None, ge=0, le=520)
+    keepMonthly: int | None = Field(default=None, ge=0, le=240)
+    #: null: stop encrypting.
+    password: str | None = Field(default=None, max_length=1000, repr=False)
+    #: null: stop using online storage.
+    s3: S3Body | None = None
+
+
+@router.put("/config")
+async def put_config(body: BackupConfigBody, who: AdminDep, request: Request) -> dict[str, Any]:
+    """Change the backup settings; in force at once and kept across restarts. Answers like
+    `GET /backups`."""
+    svc = supported_service(request)
+    try:
+        await run_in_threadpool(
+            svc.change_config, request.app.state.channel_box, body.model_dump(exclude_unset=True)
+        )
+    except backup_config.BackupConfigError as exc:
+        raise HTTPException(422, svc.redact(str(exc))) from None
+    await request.app.state.backup_scheduler.restart()
+    return await run_in_threadpool(get_backups, who, request)
 
 
 # ------------------------------------------------------------------------- runs

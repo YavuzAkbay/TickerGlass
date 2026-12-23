@@ -6,6 +6,7 @@ import { commands } from '../../commands/registry';
 import { useT } from '../../i18n';
 import { DropdownMenu, type MenuItem } from '../../ui/Menu';
 import { IconButton } from '../../ui/IconButton';
+import { useIsMobile } from '../../ui/useMediaQuery';
 import { isFlagRef } from '../model';
 import type { ListRef } from '../types';
 import { listActionItems } from '../../sidebar/watchlist/ListSwitcher';
@@ -35,6 +36,7 @@ export function PageHeader({
   minimal,
 }: Props) {
   const t = useT();
+  const phone = useIsMobile();
   const [menuBtn, setMenuBtn] = useState<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -90,16 +92,19 @@ export function PageHeader({
             onClick={() => commands.execute('watchlist.searchAdd')}
           >
             <Plus size={14} />
-            {t('wlp.addSymbol')}
+            <span className="wlp-add-label">{t('wlp.addSymbol')}</span>
           </button>
-          <IconButton
-            icon={PanelRight}
-            label={t('wlp.detailPane')}
-            tipSide="bottom"
-            active={detailOpen}
-            className="wlp-head-btn"
-            onClick={onToggleDetail}
-          />
+          {/* On a phone the detail is a sheet that every tap on a row opens: nothing to toggle. */}
+          {phone ? null : (
+            <IconButton
+              icon={PanelRight}
+              label={t('wlp.detailPane')}
+              tipSide="bottom"
+              active={detailOpen}
+              className="wlp-head-btn"
+              onClick={onToggleDetail}
+            />
+          )}
           <IconButton
             ref={setMenuBtn}
             icon={MoreHorizontal}

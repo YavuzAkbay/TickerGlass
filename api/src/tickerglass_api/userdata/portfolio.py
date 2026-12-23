@@ -26,6 +26,7 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import models as m
@@ -48,8 +49,8 @@ IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp")
 
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,36}$")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
-_SOURCE = re.compile(r"^(manual|import:[A-Za-z0-9_.-]{1,32})$")
-_IMPORT_SOURCE = re.compile(r"^import:[A-Za-z0-9_.-]{1,32}$")
+_SOURCE = re.compile(r"^(manual|(import|sync):[A-Za-z0-9_.-]{1,32})$")
+_IMPORT_SOURCE = re.compile(r"^(import|sync):[A-Za-z0-9_.-]{1,32}$")
 
 
 def utc(dt: datetime) -> datetime:
@@ -416,6 +417,77 @@ class ImportUndo(PfModel):
     deleted: int
 
 
+class ImportRowsInvalid(Exception):
+    """`import_rows` found invalid rows; nothing was written."""
+
+    def __init__(self, errors: list[RowError]) -> None:
+        super().__init__(f"{len(errors)} invalid row(s); nothing imported")
+        self.errors = errors
+
+
+class ImportConflict(Exception):
+    """The rows collided with stored data on commit (e.g. a concurrent import); rolled back."""
+
+
+def import_transaction_rows(
+    session: Session,
+    portfolio_id: str,
+    raw_rows: list[dict[str, Any]],
+    *,
+    source: str,
+    dry_run: bool,
+) -> TxImportResult:
+    """The import core shared by the CSV route and broker sync. Every row is validated first
+    (`ImportRowsInvalid`, nothing written); rows whose `externalId` is stored or repeats earlier
+    in the payload are skipped; `dry_run` only counts. The caller checked the portfolio."""
+    rows, errors = parse_import_rows(raw_rows)
+    if errors:
+        raise ImportRowsInvalid(errors)
+    seen = set(
+        session.scalars(
+            select(m.PortfolioTransaction.external_id).where(
+                m.PortfolioTransaction.portfolio_id == portfolio_id,
+                m.PortfolioTransaction.external_id.is_not(None),
+            )
+        )
+    )
+    fresh: list[TxIn] = []
+    skipped = 0
+    for r in rows:
+        if r.external_id is not None:
+            if r.external_id in seen:
+                skipped += 1
+                continue
+            seen.add(r.external_id)
+        fresh.append(r)
+    if dry_run or not fresh:
+        return TxImportResult(batch=None, created=len(fresh), skipped=skipped, errors=[])
+    batch = str(uuid.uuid4())
+    t = datetime.now(UTC)
+    first = next_seq(session, portfolio_id)
+    session.add_all(
+        m.PortfolioTransaction(
+            id=str(uuid.uuid4()),
+            portfolio_id=portfolio_id,
+            seq=first + n,
+            **tx_values(r),
+            source=source,
+            import_batch=batch,
+            revision=1,
+            created_at=t,
+            updated_at=t,
+        )
+        for n, r in enumerate(fresh)
+    )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        log.warning("import conflict: %s", exc.orig)
+        raise ImportConflict from None
+    return TxImportResult(batch=batch, created=len(fresh), skipped=skipped, errors=[])
+
+
 def format_validation_error(exc: ValidationError) -> str:
     parts: list[str] = []
     for err in exc.errors():
@@ -441,6 +513,11 @@ def parse_import_rows(rows: list[dict[str, Any]]) -> tuple[list[TxIn], list[RowE
 # ----------------------------------------------------------------- journal
 
 
+JournalStatus = Literal["planned", "filled", "cancelled"]
+JournalSide = Literal["long", "short"]
+PlanPositive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+
 class JournalIn(PfModel):
     #: Must belong to the same portfolio (422 otherwise).
     transaction_id: Id | None = None
@@ -453,6 +530,20 @@ class JournalIn(PfModel):
     stop: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
     #: Manual R override.
     r_multiple: Num | None = None
+    #: Trade plan: NULL = ordinary entry. `planned` needs side, entry and stop.
+    status: JournalStatus | None = None
+    side: JournalSide | None = None
+    entry: PlanPositive | None = None
+    target: PlanPositive | None = None
+    quantity: PlanPositive | None = None
+
+    @model_validator(mode="after")
+    def _check_plan(self) -> "JournalIn":
+        if self.status == "planned":
+            for name in ("side", "entry", "stop"):
+                if getattr(self, name) is None:
+                    raise ValueError(f"planned: {name} is required")
+        return self
 
 
 class JournalUpdate(JournalIn):
@@ -470,6 +561,11 @@ class JournalEntry(PfModel):
     tags: list[str]
     stop: float | None
     r_multiple: float | None
+    status: JournalStatus | None
+    side: JournalSide | None
+    entry: float | None
+    target: float | None
+    quantity: float | None
     has_screenshot: bool
     revision: int
     created_at: datetime
@@ -487,6 +583,11 @@ def journal_out(row: m.JournalEntry, has_screenshot: bool) -> JournalEntry:
         tags=[str(t) for t in row.tags],
         stop=row.stop,
         r_multiple=row.r_multiple,
+        status=row.status,  # type: ignore[arg-type]
+        side=row.side,  # type: ignore[arg-type]
+        entry=row.entry_price,
+        target=row.target,
+        quantity=row.quantity,
         has_screenshot=has_screenshot,
         revision=row.revision,
         created_at=utc(row.created_at),
@@ -503,6 +604,11 @@ def journal_values(x: JournalIn) -> dict[str, Any]:
         "tags": x.tags,
         "stop": x.stop,
         "r_multiple": x.r_multiple,
+        "status": x.status,
+        "side": x.side,
+        "entry_price": x.entry,
+        "target": x.target,
+        "quantity": x.quantity,
     }
 
 

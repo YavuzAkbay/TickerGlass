@@ -16,6 +16,9 @@ import { useWatchlistStore } from '../../watchlist/store';
 import { Sparkline } from '../../sidebar/watchlist/Sparkline';
 import { openContextMenu } from '../../ui/ContextMenu';
 import { IconButton } from '../../ui/IconButton';
+import { useBackLayer } from '../../ui/useBackLayer';
+import { useIsMobile } from '../../ui/useMediaQuery';
+import { useSwipeDown } from '../../ui/useSwipeDown';
 import { toast } from '../../ui/Toast';
 import { SymbolInfo } from '../../symbolInfo/SymbolInfo';
 import { UNIVERSE_AS_OF, type Universe } from '../universe/types';
@@ -44,10 +47,15 @@ export function ScreenerDetail({ symbol, universe, onOpen, onClose }: Props) {
   const lists = useWatchlistStore((s) => s.lists);
   const [period, setPeriod] = useState<(typeof PERIODS)[number]['key']>('3M');
   const limit = PERIODS.find((p) => p.key === period)!.limit;
+  // Phone: the pane is a sheet over the table, so Back and a swipe down on its header close it.
+  const phone = useIsMobile();
+  const close = () => onClose?.();
+  useBackLayer(!!symbol && !!entry && !!onClose, close);
+  const swipe = useSwipeDown(close);
 
   if (!symbol || !entry)
     return (
-      <div className="scr-detail scr-detail-none">
+      <div key="none" className="scr-detail scr-detail-none">
         <ChartLine size={30} strokeWidth={1.2} aria-hidden="true" />
         <div className="scr-empty-title">{t('scr.detailNoneTitle')}</div>
         <div className="scr-empty-text">{t('scr.detailNoneText')}</div>
@@ -84,8 +92,8 @@ export function ScreenerDetail({ symbol, universe, onOpen, onClose }: Props) {
   };
 
   return (
-    <div className="scr-detail" data-testid="scr-detail">
-      <header className="scr-detail-head">
+    <div key="open" className="scr-detail" data-testid="scr-detail">
+      <header className="scr-detail-head" {...(phone ? swipe : {})}>
         <div className="scr-detail-id">
           <span className="scr-detail-symbol rs-num">{symbol}</span>
           <span className="scr-detail-name">{entry.name}</span>

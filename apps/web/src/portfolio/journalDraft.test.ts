@@ -5,7 +5,9 @@ import {
   addTags,
   draftFromEntry,
   draftToIn,
+  filterByStatus,
   filterEntries,
+  planRR,
   entryR,
   filterOptions,
   lotsByOpenTx,
@@ -23,6 +25,11 @@ const entry = (patch: Partial<JournalEntry>): JournalEntry => ({
   stop: null,
   rMultiple: null,
   hasScreenshot: false,
+  status: null,
+  side: null,
+  entry: null,
+  target: null,
+  quantity: null,
   revision: 1,
   createdAt: '',
   updatedAt: '',
@@ -61,6 +68,11 @@ describe('draftToIn', () => {
         tags: ['a'],
         stop: 140.5,
         rMultiple: 2,
+        status: null,
+        side: null,
+        entry: null,
+        target: null,
+        quantity: null,
       },
     });
   });
@@ -130,5 +142,66 @@ describe('entryR', () => {
     expect(entryR(null, null, 't1', lots)).toBeNull();
     expect(entryR(95, null, null, lots)).toBeNull();
     expect(entryR(95, null, 'nope', lots)).toBeNull();
+  });
+});
+
+describe('plan fields', () => {
+  const plan = entry({
+    status: 'planned',
+    side: 'long',
+    entry: 100,
+    stop: 95,
+    target: 110,
+    quantity: 20,
+    symbol: 'AAPL',
+  });
+
+  it('round-trips a plan so an edit does not wipe it', () => {
+    const r = draftToIn(draftFromEntry(plan), null);
+    expect(r.ok && r.value).toMatchObject({
+      status: 'planned',
+      side: 'long',
+      entry: 100,
+      stop: 95,
+      target: 110,
+      quantity: 20,
+    });
+  });
+  it('keeps an ordinary entry null', () => {
+    const r = draftToIn(draftFromEntry(entry({})), null);
+    expect(r.ok && r.value).toMatchObject({
+      status: null,
+      side: null,
+      entry: null,
+      target: null,
+      quantity: null,
+    });
+  });
+  it('requires side, entry and stop for a planned entry', () => {
+    const d = { ...draftFromEntry(plan), side: null, entry: '', stop: '' };
+    const r = draftToIn(d, null);
+    expect(!r.ok && Object.keys(r.errors).sort()).toEqual(['entry', 'side', 'stop']);
+    expect(draftToIn({ ...d, status: 'cancelled' }, null).ok).toBe(true);
+  });
+  it('checks the stop and target sides of a plan', () => {
+    const base = draftFromEntry(plan);
+    const bad = draftToIn({ ...base, stop: '101' }, null);
+    expect(!bad.ok && bad.errors.stop).toBeDefined();
+    const badT = draftToIn({ ...base, target: '99' }, null);
+    expect(!badT.ok && badT.errors.target).toBeDefined();
+    expect(draftToIn({ ...base, side: 'short', stop: '105', target: '90' }, null).ok).toBe(true);
+  });
+  it('rejects non-positive plan numbers', () => {
+    const r = draftToIn({ ...draftFromEntry(plan), target: '0', quantity: '-1' }, null);
+    expect(!r.ok && Object.keys(r.errors).sort()).toEqual(['quantity', 'target']);
+  });
+  it('filters by status and computes reward to risk', () => {
+    const list = [plan, entry({ id: 'f', status: 'filled' }), entry({ id: 'o' })];
+    expect(filterByStatus(list, 'all')).toHaveLength(3);
+    expect(filterByStatus(list, 'planned').map((e) => e.id)).toEqual(['e']);
+    expect(planRR('long', 100, 95, 110)).toBe(2);
+    expect(planRR('short', 100, 105, 90)).toBe(2);
+    expect(planRR('long', 100, 105, 110)).toBeNull();
+    expect(planRR('long', 100, 95, null)).toBeNull();
   });
 });

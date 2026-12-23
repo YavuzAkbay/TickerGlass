@@ -1,7 +1,8 @@
-import { Bell } from 'lucide-react';
+import { Bell, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import type { FilingAlertIn } from '../api/filings';
+import { useUiStore } from '../store/ui';
 import { NotifyPicker } from '../alerts/NotifyPicker';
 import {
   filingAlertKey,
@@ -15,6 +16,7 @@ import {
 import { useAlerts } from '../alerts/store';
 import { useT } from '../i18n';
 import { Popover } from '../ui/Popover';
+import { Reveal } from '../ui/Reveal';
 import { toast } from '../ui/Toast';
 import {
   ALERT_GROUPS,
@@ -90,7 +92,8 @@ export function FilingAlertForm({
   const t = useT();
   const channels = useAlerts((s) => s.channels);
   const [draft, setDraft] = useState<AlertDraft>(() => alertDraft(initial));
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
+  const spinner = <LoaderCircle size={13} className="io-spin" aria-hidden="true" />;
   const ok = canSaveAlert(draft);
   const rootRef = useRef<HTMLDivElement>(null);
   const idPrefix = `fa-${useId()}`;
@@ -100,7 +103,7 @@ export function FilingAlertForm({
 
   const save = async () => {
     if (!ok) return;
-    setBusy(true);
+    setBusy('save');
     const body: FilingAlertIn = {
       groups: draft.groups,
       notify: draft.notify,
@@ -118,11 +121,11 @@ export function FilingAlertForm({
     } catch (err) {
       toast(`${t('si.filingAlertFailed')}: ${errorMessage(err)}`, 'error', 6000);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
   const remove = async () => {
-    setBusy(true);
+    setBusy('remove');
     try {
       await removeFilingAlert(symbol);
       toast(t('si.filingAlertRemoved'), 'success');
@@ -130,7 +133,7 @@ export function FilingAlertForm({
     } catch (err) {
       toast(`${t('si.filingAlertFailed')}: ${errorMessage(err)}`, 'error', 6000);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -174,29 +177,37 @@ export function FilingAlertForm({
           onChange={(notify) => setDraft((d) => ({ ...d, notify }))}
           channels={channels}
           compact
+          onManage={() => {
+            onDone();
+            useUiStore.getState().openDialog('settings', { tab: 'channels' });
+          }}
           idPrefix={idPrefix}
         />
       </div>
-      {!ok ? <div className="si-fa-hint">{t('si.filingAlertNeedGroup')}</div> : null}
+      <Reveal open={!ok}>
+        <div className="si-fa-hint">{t('si.filingAlertNeedGroup')}</div>
+      </Reveal>
       <div className="si-fa-actions">
         {initial ? (
           <button
             type="button"
             className="io-btn"
-            disabled={busy}
+            disabled={busy !== null}
             data-testid="si-filings-remove"
             onClick={() => void remove()}
           >
+            {busy === 'remove' ? spinner : null}
             {t('si.filingAlertRemove')}
           </button>
         ) : null}
         <button
           type="button"
           className="io-btn io-btn-primary"
-          disabled={busy || !ok}
+          disabled={busy !== null || !ok}
           data-testid="si-filings-save"
           onClick={() => void save()}
         >
+          {busy === 'save' ? spinner : null}
           {t(initial ? 'si.filingAlertSave' : 'si.filingAlertCreate')}
         </button>
       </div>

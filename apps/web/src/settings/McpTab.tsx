@@ -1,15 +1,19 @@
-import { Copy, KeyRound, TriangleAlert, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, Plug, TriangleAlert, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { errorMessage } from '../api/client';
 import {
   MAX_ACTIVE_TOKENS,
   NAME_MAX_LEN,
+  fetchMcpStatus,
   listTokens,
-  probeMcp,
+  setMcpEnabled,
+  type McpStatus,
   type McpToken,
   type McpTokenCreated,
 } from '../api/mcpTokens';
+import { useIsAdmin } from '../auth/access';
 import { useT } from '../i18n';
+import { toast } from '../ui/Toast';
 import { Row, Section } from '../dialogs/controls';
 import { copyFlow, createFlow, revokeFlow, type Translate } from './mcpActions';
 import {
@@ -25,13 +29,16 @@ import {
   withRevoked,
   activeCount,
 } from './mcpModel';
+import { Group, Lead, Switch } from './serverUi';
 
 /** Settings → MCP: the signed-in user's tokens for AI clients (docs/mcp.md). */
 export function McpTab() {
   const t = useT();
   const [tokens, setTokens] = useState<McpToken[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [endpoint, setEndpoint] = useState<'on' | 'off' | 'unknown'>('unknown');
+  const [endpoint, setEndpoint] = useState<McpStatus>('unknown');
+  const [switching, setSwitching] = useState(false);
+  const admin = useIsAdmin();
   // The clock for Active / Expired, taken when the list loads (not on every render).
   const [now, setNow] = useState(() => Date.now());
   const [name, setName] = useState('');
@@ -56,12 +63,22 @@ export function McpTab() {
   useEffect(() => {
     let alive = true;
     void load();
-    void probeMcp().then((s) => alive && setEndpoint(s));
+    void fetchMcpStatus().then((s) => alive && setEndpoint(s));
     return () => {
       alive = false;
       setCreated(null);
     };
   }, []);
+
+  const toggle = async (on: boolean) => {
+    setSwitching(true);
+    try {
+      setEndpoint(await setMcpEnabled(on));
+    } catch (err) {
+      toast(t('mcp.switchFail', { error: errorMessage(err) }), 'error', 6000);
+    }
+    setSwitching(false);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -95,6 +112,9 @@ export function McpTab() {
       tokens={tokens}
       loadError={loadError}
       endpoint={endpoint}
+      admin={admin}
+      switching={switching}
+      onToggle={(on) => void toggle(on)}
       name={name}
       expiry={expiry}
       busy={busy}
@@ -119,7 +139,11 @@ export interface McpViewProps {
   /** null while loading. */
   tokens: McpToken[] | null;
   loadError: string | null;
-  endpoint: 'on' | 'off' | 'unknown';
+  endpoint: McpStatus;
+  /** May turn MCP on and off. */
+  admin: boolean;
+  switching: boolean;
+  onToggle: (on: boolean) => void;
   name: string;
   expiry: string;
   busy: boolean;
@@ -146,12 +170,24 @@ export function McpView(p: McpViewProps) {
     <>
       <Section title={t('settings.tab.mcp')}>
         <p className="dlg-note">{t('mcp.intro')}</p>
-        {p.endpoint === 'off' ? (
-          <p className="mcp-off" role="status" data-testid="mcp-off">
-            <TriangleAlert size={14} className="srv-inline-icon" />
-            {t('mcp.off')}
-          </p>
-        ) : null}
+        {p.endpoint === 'unknown' ? null : (
+          <Group testId="mcp-status">
+            <Lead
+              icon={Plug}
+              title={t('mcp.switch')}
+              detail={t(p.endpoint === 'on' ? 'mcp.on' : p.admin ? 'mcp.offAdmin' : 'mcp.offUser')}
+            >
+              {p.admin ? (
+                <Switch
+                  label={t('mcp.switch')}
+                  checked={p.endpoint === 'on'}
+                  disabled={p.switching}
+                  onChange={p.onToggle}
+                />
+              ) : null}
+            </Lead>
+          </Group>
+        )}
       </Section>
 
       {p.created ? <Reveal {...p} created={p.created} /> : null}
@@ -176,7 +212,7 @@ export function McpView(p: McpViewProps) {
           <>
             <div className="srv-row">
               <span className="srv-label">{t('mcp.active')}</span>
-              <span className="srv-value" data-testid="mcp-count">
+              <span className="srv-value rs-num" data-testid="mcp-count">
                 {t('mcp.activeCount', { count: activeCount(tokens, now), max: MAX_ACTIVE_TOKENS })}
               </span>
             </div>

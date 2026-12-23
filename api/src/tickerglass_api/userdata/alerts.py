@@ -408,6 +408,48 @@ class ChannelTest(AlertModel):
     )
 
 
+class ChannelFieldOut(AlertModel):
+    name: str
+    secret: bool
+    required: bool
+    set: bool
+    #: Always null for a secret field.
+    value: str | None
+    #: A secret address masked to its scheme and host.
+    hint: str | None
+
+
+class ChannelConfigOut(AlertModel):
+    id: str
+    configured: bool
+    source: Literal["env", "app"] | None
+    fields: list[ChannelFieldOut]
+
+
+class ChannelConfigsOut(AlertModel):
+    channels: list[ChannelConfigOut]
+
+
+class ChannelConfigIn(AlertModel):
+    #: `Settings` field name -> value; null or blank clears, an omitted field is kept.
+    values: dict[str, str | None] = Field(max_length=20)
+
+
+class TelegramChatsIn(AlertModel):
+    bot_token: str | None = Field(default=None, max_length=200)
+
+
+class TelegramChat(AlertModel):
+    id: str
+    title: str
+    type: str
+
+
+class TelegramChatsOut(AlertModel):
+    bot: str | None
+    chats: list[TelegramChat]
+
+
 class WaitingAlert(AlertModel):
     """An alert the service keeps off its series for now (its user script is out for a while)."""
 
@@ -473,6 +515,8 @@ class ServiceHeartbeat(AlertModel):
     polled_series: Annotated[int, Field(ge=0, le=MAX_COUNTER)]
     last_error: Annotated[str, StringConstraints(max_length=1000)] | None = None
     waiting: Annotated[list[WaitingAlert], Field(max_length=500)] = Field(default_factory=list)
+    #: false = this service does not compute screener script columns (absent: it does).
+    screener: bool | None = Field(default=None, exclude=True)
     #: Raw `metrics` object, checked against `HeartbeatMetrics` by the route: an invalid one is
     #: dropped (the rest of the heartbeat is kept), so it must not fail this model.
     metrics: Any = Field(default=None, exclude=True)

@@ -56,7 +56,7 @@ export function IncomeBars({
   const nowAt = bars.findIndex((b) => b.current);
   const divider = nowAt >= 0 && nowAt < bars.length - 1 ? (nowAt + 1) * (bw + GAP) - GAP / 2 : null;
   return (
-    <div className="pf-inc-chart">
+    <div className="pf-inc-chart io-enter">
       <svg
         className="pf-inc-svg"
         viewBox={`0 0 ${W} ${H + AXIS}`}

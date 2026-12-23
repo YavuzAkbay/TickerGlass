@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/client';
 import type { JournalEntry, Portfolio, Transaction } from '../api/portfolio';
 
 const api = vi.hoisted(() => ({
@@ -10,12 +11,17 @@ const api = vi.hoisted(() => ({
   deleteTransaction: vi.fn(),
   putScreenshot: vi.fn(),
   createPortfolio: vi.fn(),
+  updateJournalEntry: vi.fn(),
+  journalConflict: (e: { body?: { detail?: { current?: unknown } } }) =>
+    e.body?.detail?.current ?? null,
 }));
 vi.mock('../api/portfolio', () => api);
 
 import {
   addTransaction,
   attachScreenshot,
+  fillPlan,
+  registerEditorFill,
   loadPortfolios,
   openComposer,
   openEditor,
@@ -75,6 +81,11 @@ const entry = (id: string, transactionId: string | null): JournalEntry => ({
   stop: null,
   rMultiple: null,
   hasScreenshot: false,
+  status: null,
+  side: null,
+  entry: null,
+  target: null,
+  quantity: null,
   revision: 1,
   createdAt: '',
   updatedAt: '',
@@ -171,6 +182,78 @@ describe('portfolio store', () => {
     const s = usePortfolio.getState();
     expect(s.journal[0]?.hasScreenshot).toBe(true);
     expect(s.shotVersion.j).toBe(1);
+  });
+});
+
+describe('fillPlan', () => {
+  const plan = {
+    ...entry('j', null),
+    status: 'planned' as const,
+    side: 'long' as const,
+    symbol: 'AAPL',
+    entry: 101.5,
+    quantity: 20,
+    stop: 95,
+  };
+
+  const open = async () => {
+    api.listPortfolios.mockResolvedValue([pf('a')]);
+    api.listJournal.mockResolvedValue([plan]);
+    await loadPortfolios();
+  };
+
+  it('opens the buy form from the plan and hands the created transaction to the editor', async () => {
+    await open();
+    const done = vi.fn();
+    const off = registerEditorFill('j', done);
+    expect(fillPlan(plan)).toBe(true);
+    const c = usePortfolio.getState().composer;
+    expect(c?.editing).toBeNull();
+    expect(c?.form).toMatchObject({ kind: 'buy', symbol: 'AAPL', price: '101.5', quantity: '20' });
+    expect(done).not.toHaveBeenCalled(); // closing the form without saving changes nothing
+    c?.onCreated?.(tx('t9', 9));
+    expect(done).toHaveBeenCalledWith('t9');
+    off();
+  });
+
+  it('saves the fill from the store when no editor is open', async () => {
+    await open();
+    fillPlan(plan);
+    api.updateJournalEntry.mockResolvedValue({
+      ...plan,
+      status: 'filled',
+      transactionId: 't9',
+      revision: 2,
+    });
+    usePortfolio.getState().composer?.onCreated?.(tx('t9', 9));
+    await vi.waitFor(() => expect(usePortfolio.getState().journal[0]?.status).toBe('filled'));
+    expect(api.updateJournalEntry).toHaveBeenCalledWith(
+      'j',
+      expect.objectContaining({ status: 'filled', transactionId: 't9', entry: 101.5, revision: 1 }),
+    );
+  });
+
+  it('retries once on a revision conflict', async () => {
+    await open();
+    fillPlan(plan);
+    const cur = { ...plan, revision: 5, setup: 'Theirs' };
+    api.updateJournalEntry
+      .mockRejectedValueOnce(new ApiError('conflict', 409, { detail: { current: cur } }))
+      .mockResolvedValueOnce({ ...cur, status: 'filled', transactionId: 't9', revision: 6 });
+    usePortfolio.getState().composer?.onCreated?.(tx('t9', 9));
+    await vi.waitFor(() => expect(usePortfolio.getState().journal[0]?.status).toBe('filled'));
+    expect(api.updateJournalEntry).toHaveBeenLastCalledWith(
+      'j',
+      expect.objectContaining({ setup: 'Theirs', revision: 5 }),
+    );
+  });
+
+  it('does not open for shorts or plans without a symbol or entry', async () => {
+    await open();
+    expect(fillPlan({ ...plan, side: 'short' })).toBe(false);
+    expect(fillPlan({ ...plan, symbol: null })).toBe(false);
+    expect(fillPlan({ ...plan, entry: null })).toBe(false);
+    expect(usePortfolio.getState().composer).toBeNull();
   });
 });
 

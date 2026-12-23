@@ -12,7 +12,7 @@ import threading
 import time
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -971,6 +971,28 @@ def test_ingest_route(multi: Multi) -> None:
     assert holders["window"] == CUR_ZIP and holders["filers"] == 5 and holders["securities"] == 3
     assert holders["ingestedAt"] and holders["error"] is None
     assert svc.get("AAPL")["status"] in {"ok", "unknown", "unmapped"}
+    # The 200 MB are not downloaded again at once, whoever clicks.
+    for _ in range(100):
+        if not owner.get("/api/sec/config").json()["holders"]["running"]:
+            break
+        time.sleep(0.1)
+    engine = owner.app.state.engine  # type: ignore[attr-defined]
+    f13.update_state(engine, datetime.now(UTC), ingested_at=datetime.now(UTC).isoformat())
+    res = owner.post("/api/sec/holders/ingest")
+    assert res.status_code == 409 and "less than an hour ago" in res.json()["detail"]
+
+
+def test_an_interrupted_download_is_not_repeated_at_once(db: Engine) -> None:
+    svc, streams, *_ = make(db)
+
+    def stop() -> None:
+        raise f13.F13Aborted("the app was closed")
+
+    with pytest.raises(f13.F13Aborted):
+        svc.ingest(progress=stop)
+    calls = len(streams.calls)
+    assert calls == 1
+    assert svc.ingest() is None and len(streams.calls) == calls
 
 
 def test_cusip_override_route(multi: Multi) -> None:

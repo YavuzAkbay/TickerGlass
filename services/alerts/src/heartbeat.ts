@@ -14,6 +14,8 @@ export interface HeartbeatStats {
   lastError: string | null;
   waiting: { alertId: string; reason: string; resumeAt: number }[];
   metrics: MetricsSnapshot;
+  /** The screener's script columns are on. */
+  screener?: boolean;
 }
 
 /** The most waiting alerts one heartbeat carries (the API accepts 500). */
@@ -23,6 +25,8 @@ export class Heartbeat {
   private cancel: (() => void) | null = null;
   /** The API rejected a heartbeat with `metrics` (422): an older API, so stop sending them. */
   private metricsRejected = false;
+  /** The same for `screener`. */
+  private screenerRejected = false;
 
   constructor(
     private readonly api: Pick<ApiClient, 'heartbeat'>,
@@ -58,6 +62,7 @@ export class Heartbeat {
         resumeAt: new Date(w.resumeAt).toISOString(),
       })),
       ...(this.metricsRejected ? {} : { metrics: s.metrics }),
+      ...(s.screener === undefined || this.screenerRejected ? {} : { screener: s.screener }),
     };
     try {
       await this.send(hb);
@@ -66,17 +71,34 @@ export class Heartbeat {
     }
   }
 
-  /** POST; a 422 for a heartbeat that carried `metrics` is retried once without them. */
+  /**
+   * POST; a 422 is retried without the fields an older API does not know: first without
+   * `screener`, then without `metrics` as well.
+   */
   private async send(hb: ServiceHeartbeat): Promise<void> {
+    const unknownField = (err: unknown) => err instanceof ApiError && err.status === 422;
+    const { screener, ...older } = hb;
     try {
       await this.api.heartbeat(hb);
+      return;
     } catch (err) {
-      if (!(err instanceof ApiError) || err.status !== 422 || hb.metrics === undefined) throw err;
-      const { metrics: _dropped, ...rest } = hb;
-      await this.api.heartbeat(rest);
-      // Accepted without them: the metrics were the problem (an API that predates them).
-      this.metricsRejected = true;
-      this.log.info('API does not accept heartbeat metrics; upgrade the API');
+      if (!unknownField(err) || (screener === undefined && hb.metrics === undefined)) throw err;
+      if (screener !== undefined) {
+        try {
+          await this.api.heartbeat(older);
+          this.screenerRejected = true;
+          this.log.info('API does not accept the screener flag; upgrade the API');
+          return;
+        } catch (again) {
+          if (!unknownField(again) || older.metrics === undefined) throw again;
+        }
+      }
     }
+    const { metrics: _dropped, ...oldest } = older;
+    await this.api.heartbeat(oldest);
+    // Accepted without them: the metrics were the problem (an API that predates them).
+    this.metricsRejected = true;
+    this.screenerRejected ||= screener !== undefined;
+    this.log.info('API does not accept heartbeat metrics; upgrade the API');
   }
 }

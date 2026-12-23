@@ -508,6 +508,10 @@
 .scr-head {
   flex: 0 0 auto;
   height: 30px;
+  /* Follows the rows' horizontal scroll (ResultsTable). */
+  /* The same (empty, unpainted) vertical scrollbar as the body: same width, same scroll range.
+     Not `scrollbar-gutter`: Chrome then stops 8px short of the far right. */
+  overflow: hidden scroll;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   color: var(--muted);
@@ -526,6 +530,16 @@
 }
 .scr-th.right {
   justify-content: flex-end;
+}
+/* A long label is cut at its end, also in right-aligned headers. */
+.scr-th-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scr-th-mark {
+  display: inline-flex;
+  flex: none;
 }
 .scr-th:hover,
 .scr-th.sorted {
@@ -560,10 +574,18 @@
   justify-content: center;
   cursor: default;
 }
+/* Every row is as wide as its tracks, so the body scrolls exactly as far as the header. */
+.scr-row {
+  min-width: var(--scr-min-w);
+}
+
+.scr-body::-webkit-scrollbar-corner {
+  background: transparent;
+}
 .scr-body {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
   overscroll-behavior: contain;
 }
 .scr-row {
@@ -604,9 +626,12 @@
   font-weight: 600;
 }
 .scr-sym-text {
+  flex: 0 0 auto;
+}
+.scr-sym .rb {
+  flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-x: clip;
 }
 .scr-cell {
   overflow: hidden;
@@ -1049,7 +1074,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .scr-header {
     height: 44px;
   }
@@ -1417,7 +1442,7 @@
   flex-direction: column;
   gap: 4px;
   margin: 4px 0 0;
-  padding: 6px 8px;
+  padding: 6px 8px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   font-size: 12px;
@@ -1426,11 +1451,6 @@
   padding: 0 4px;
   color: var(--muted);
   font-size: 10px;
-}
-.scr-alert label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .scr-symbols-text {
@@ -1522,4 +1542,181 @@
 }
 .scr-sym {
   font-weight: 600;
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  /* Header: the snapshot pill takes a row of its own when it does not fit beside the actions. */
+  .scr-header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 44px;
+    padding-block: 2px;
+  }
+  .scr-header .scr-banner {
+    flex: 0 1 auto;
+    order: 1;
+    min-height: 40px;
+    margin-left: 0;
+  }
+  .scr-header .scr-banner-btn {
+    height: 40px;
+  }
+  .scr-head-btn,
+  .scr-tool-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .scr-rules-btn {
+    width: auto;
+  }
+  /* One scrolling row; the faded edge says there is more. */
+  .scr-toolbar {
+    height: 50px;
+    padding-right: 28px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .scr-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+  .scr-toolbar > * {
+    flex: 0 0 auto;
+  }
+  .scr-toolbar-spacer {
+    display: none;
+  }
+  .scr-filter {
+    width: 180px;
+    height: 40px;
+  }
+  .scr-drop,
+  .scr-tab {
+    height: 40px;
+  }
+  .scr-rule-summary {
+    max-width: 200px;
+  }
+  .scr-badge {
+    top: -3px;
+    font-size: 11px;
+  }
+  .scr-strip {
+    min-height: 44px;
+  }
+  .scr-preset-chip,
+  .scr-live-toggle {
+    height: 40px;
+  }
+  .scr-chip,
+  .scr-chip-clear {
+    height: 40px;
+  }
+  .scr-chip button {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* Table: header follows the rows, the symbol column stays. */
+  .scr-head {
+    height: 40px;
+  }
+  .scr-head .scr-th {
+    align-self: stretch;
+  }
+  .scr-head > :first-child,
+  .scr-row > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    align-self: stretch;
+    margin: 0 -8px 0 -9px;
+    padding: 0 8px 0 9px;
+    background: var(--panel);
+  }
+  /* Sticky offsets start inside the scroller's padding: the header has 12px of it. */
+  .scr-head > :first-child {
+    left: -12px;
+  }
+  .scr-row > :first-child {
+    background:
+      linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent)), var(--bg);
+  }
+  .scr-row:hover {
+    --row-tint: var(--hover);
+  }
+  .scr-row.current,
+  .scr-row.active {
+    --row-tint: var(--active-bg);
+  }
+  .scr-sym .rb {
+    overflow: visible;
+  }
+
+  .scr-foot {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 8px;
+    padding: 4px 10px;
+  }
+  .scr-foot-count {
+    flex: 1 0 auto;
+  }
+  .scr-foot-spacer {
+    display: none;
+  }
+  .scr-pager-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .io-btn[data-testid='scr-pagesize-btn'] {
+    height: 40px;
+    white-space: nowrap;
+  }
+  .scr-root select,
+  .scr-root input,
+  .scr-root textarea,
+  .scr-root .rb-select,
+  .scr-root .rb-input {
+    font-size: 16px;
+  }
+  .scr-root .hm-select {
+    height: 40px;
+  }
+
+  /* The sheet: this beats the narrow-window rule above that hides the side pane. */
+  .scr-detail:not(.scr-detail-none) {
+    display: flex;
+  }
+  .scr-detail > * {
+    flex-shrink: 0;
+  }
+  /* Dragging the header down closes the sheet (useSwipeDown). */
+  .scr-detail-head {
+    touch-action: none;
+  }
+  /* The way into the chart comes first. */
+  .scr-detail-head {
+    order: -3;
+  }
+  .scr-detail-price {
+    order: -2;
+  }
+  .scr-detail-actions {
+    order: -1;
+  }
+  .scr-detail-actions .io-btn,
+  .scr-detail-trend-head button,
+  .scr-detail-close {
+    height: 40px;
+  }
+  .scr-detail-close {
+    width: 40px;
+  }
+  .scr-detail-badge,
+  .scr-detail-state,
+  .scr-screens-head,
+  .scr-alert legend {
+    font-size: 11px;
+  }
 }

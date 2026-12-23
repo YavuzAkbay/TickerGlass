@@ -1,3 +1,4 @@
+import { useIsMobile } from '../../ui/useMediaQuery';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListPlus, NotebookPen, Plus, Search } from 'lucide-react';
 import { commands } from '../../commands/registry';
@@ -30,6 +31,7 @@ export function WatchlistsPage() {
   const flags = useWatchlistStore((s) => s.flags);
   const activeId = useWatchlistPrefs((s) => s.activeId);
   const detailOpen = useWatchlistPagePrefs((s) => s.detailOpen);
+  const phone = useIsMobile();
   const setDetailOpen = useWatchlistPagePrefs((s) => s.setDetailOpen);
   const view = useWatchlistPagePrefs((s) => s.view);
   const setView = useWatchlistPagePrefs((s) => s.setView);
@@ -207,7 +209,7 @@ export function WatchlistsPage() {
             orderRef={displayOrderRef}
           />
         )}
-        {detailOpen ? (
+        {detailOpen || phone ? (
           <PageDetail
             symbol={focus}
             listRef={active}

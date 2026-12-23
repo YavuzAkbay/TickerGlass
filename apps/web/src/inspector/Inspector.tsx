@@ -15,7 +15,10 @@ import {
   type InspectorState,
 } from '../store/ui';
 import { IconButton } from '../ui/IconButton';
+import { useBackLayer } from '../ui/useBackLayer';
+import { useCloseOnPick } from '../ui/useCloseOnPick';
 import { useIsMobile } from '../ui/useMediaQuery';
+import { useSwipeDown } from '../ui/useSwipeDown';
 import '../sidebar/sidebar.css';
 import { DrawingSettings } from './DrawingSettings';
 import { IndicatorSettings } from './IndicatorSettings';
@@ -73,6 +76,9 @@ function InspectorBody({ view, id, tab, saveTemplate }: InspectorState) {
   const floating = !mobile && view !== 'symbol';
   const { attach, style: floatStyle, handle } = useFloatingPanel(floating);
   const symbol = useChartView((s) => s.symbol);
+  useBackLayer(true, close);
+  useCloseOnPick(mobile, close);
+  const swipe = useSwipeDown(close);
   const [openedOn] = useState(symbol);
   const missing = (view === 'drawing' && !drawing) || (view === 'indicator' && !indicatorType);
   // Drawings belong to a symbol: switching symbols leaves the edited drawing off screen.
@@ -143,7 +149,7 @@ function InspectorBody({ view, id, tab, saveTemplate }: InspectorState) {
             onKeyDown={onResizeKey}
           />
         )}
-        <header className="inspector-head" {...handle}>
+        <header className="inspector-head" {...(mobile ? swipe : handle)}>
           <h2 className="inspector-title" tabIndex={-1}>
             {title}
           </h2>

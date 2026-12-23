@@ -9,13 +9,20 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAlerts } from '../../alerts/store';
+import type { AlertChannels } from '../../api/alerts';
 import { errorMessage } from '../../api/client';
+import { useIsAdmin } from '../../auth/access';
+import { ChannelChips } from '../../channels/ChannelChips';
+import { CHANNEL_IDS, isConnected } from '../../channels/model';
 import { useT } from '../../i18n';
 import { shareScreen } from '../../share/open';
+import { useUiStore } from '../../store/ui';
 import { Popover } from '../../ui/Popover';
 import { confirmDialog, promptName } from '../../ui/Prompt';
 import { toast } from '../../ui/Toast';
 import { createScreen, deleteScreen, listScreens, saveScreen, screenConflict } from '../server/api';
+import { screenUsesScript } from '../server/scriptColumns';
 import { specKey } from '../server/spec';
 import type { Preset, Screen, ScreenAlert, ScreenNotify, ScreenSpec } from '../server/types';
 
@@ -41,20 +48,18 @@ const DEFAULT_NOTIFY: ScreenNotify = {
   slack: false,
   mattermost: false,
 };
-const CHANNELS = [
-  'webhook',
-  'telegram',
-  'email',
-  'ntfy',
-  'gotify',
-  'apprise',
-  'slack',
-  'mattermost',
-] as const;
+/** A new screen alert goes to every connected channel. */
+function defaultNotify(channels: AlertChannels | null): ScreenNotify {
+  const on = CHANNEL_IDS.filter((id) => isConnected(channels, id));
+  if (!on.length) return { ...DEFAULT_NOTIFY };
+  return { ...DEFAULT_NOTIFY, webhook: false, ...Object.fromEntries(on.map((id) => [id, true])) };
+}
 
 /** Saved screens: save as, load, rename, delete, alert toggle; built-in presets below. */
 export function SavedScreensMenu({ draft, columns, activeId, presets, onLoad, onActive }: Props) {
   const t = useT();
+  const admin = useIsAdmin();
+  const channels = useAlerts((s) => s.channels);
   const [btn, setBtn] = useState<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const [screens, setScreens] = useState<Screen[]>([]);
@@ -174,12 +179,14 @@ export function SavedScreensMenu({ draft, columns, activeId, presets, onLoad, on
   };
 
   const setAlert = (screen: Screen, next: ScreenAlert) => void patch(screen, { alert: next });
+  /** Alerts cannot use script columns; an enabled one can still be switched off. */
+  const alertBlocked = (screen: Screen) => !screen.alert?.enabled && screenUsesScript(screen.spec);
   const toggleAlert = (screen: Screen) =>
     setAlert(
       screen,
       screen.alert
         ? { ...screen.alert, enabled: !screen.alert.enabled }
-        : { enabled: true, notify: { ...DEFAULT_NOTIFY } },
+        : { enabled: true, notify: defaultNotify(channels) },
     );
 
   return (
@@ -207,6 +214,7 @@ export function SavedScreensMenu({ draft, columns, activeId, presets, onLoad, on
         onClose={() => setOpen(false)}
         placement="bottom-start"
         className="scr-screens-pop"
+        sheet
         ignore={[btn]}
       >
         <div className="scr-screens" data-testid="scr-screens">
@@ -241,93 +249,106 @@ export function SavedScreensMenu({ draft, columns, activeId, presets, onLoad, on
             </div>
           ) : (
             <ul className="scr-screens-list">
-              {screens.map((s) => (
-                <li
-                  key={s.id}
-                  className={s.id === activeId ? 'on' : ''}
-                  data-testid={`scr-screen-${s.id}`}
-                >
-                  <button
-                    type="button"
-                    className="scr-screens-load"
-                    data-testid="scr-screen-load"
-                    onClick={() => {
-                      onLoad(s.spec, s.id);
-                      setOpen(false);
-                    }}
+              {screens.map((s) => {
+                const blocked = alertBlocked(s);
+                return (
+                  <li
+                    key={s.id}
+                    className={s.id === activeId ? 'on' : ''}
+                    data-testid={`scr-screen-${s.id}`}
                   >
-                    {s.name}
-                  </button>
-                  <button
-                    type="button"
-                    className={`rb-icon-btn${s.alert?.enabled ? ' on' : ''}`}
-                    aria-pressed={!!s.alert?.enabled}
-                    aria-label={t('scr.scr.alertToggle').replace('{name}', s.name)}
-                    title={t('scr.scr.alertLabel')}
-                    data-testid="scr-screen-alert"
-                    onClick={() => toggleAlert(s)}
-                  >
-                    {s.alert?.enabled ? (
-                      <Bell size={13} aria-hidden="true" />
-                    ) : (
-                      <BellOff size={13} aria-hidden="true" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="rb-icon-btn"
-                    aria-label={t('share.menu.shareScreen', { name: s.name })}
-                    title={t('share.menu.share')}
-                    data-testid="scr-screen-share"
-                    onClick={() => {
-                      setOpen(false);
-                      shareScreen(s.name, s.spec);
-                    }}
-                  >
-                    <Share2 size={13} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="rb-icon-btn"
-                    aria-label={t('scr.scr.rename')}
-                    title={t('scr.scr.rename')}
-                    onClick={() => void rename(s)}
-                  >
-                    <Pencil size={13} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="rb-icon-btn"
-                    aria-label={t('scr.scr.delete')}
-                    title={t('scr.scr.delete')}
-                    onClick={() => void remove(s)}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+                    <button
+                      type="button"
+                      className="scr-screens-load"
+                      data-testid="scr-screen-load"
+                      onClick={() => {
+                        onLoad(s.spec, s.id);
+                        setOpen(false);
+                      }}
+                    >
+                      {s.name}
+                    </button>
+                    <button
+                      type="button"
+                      className={`rb-icon-btn${s.alert?.enabled ? ' on' : ''}`}
+                      aria-pressed={!!s.alert?.enabled}
+                      aria-label={t('scr.scr.alertToggle').replace('{name}', s.name)}
+                      title={blocked ? t('scr.sc.noAlert') : t('scr.scr.alertLabel')}
+                      disabled={blocked}
+                      data-testid="scr-screen-alert"
+                      onClick={() => toggleAlert(s)}
+                    >
+                      {s.alert?.enabled ? (
+                        <Bell size={13} aria-hidden="true" />
+                      ) : (
+                        <BellOff size={13} aria-hidden="true" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="rb-icon-btn"
+                      aria-label={t('share.menu.shareScreen', { name: s.name })}
+                      title={t('share.menu.share')}
+                      data-testid="scr-screen-share"
+                      onClick={() => {
+                        setOpen(false);
+                        shareScreen(s.name, s.spec);
+                      }}
+                    >
+                      <Share2 size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="rb-icon-btn"
+                      aria-label={t('scr.scr.rename')}
+                      title={t('scr.scr.rename')}
+                      onClick={() => void rename(s)}
+                    >
+                      <Pencil size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="rb-icon-btn"
+                      aria-label={t('scr.scr.delete')}
+                      title={t('scr.scr.delete')}
+                      onClick={() => void remove(s)}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
+          {screens.some(alertBlocked) ? (
+            <div className="scr-screens-empty" data-testid="scr-alert-blocked">
+              {t('scr.sc.noAlert')}
+            </div>
+          ) : null}
 
           {active?.alert?.enabled ? (
             <fieldset className="scr-alert" data-testid="scr-alert-panel">
               <legend>{t('scr.scr.alertLabel')}</legend>
-              {CHANNELS.map((ch) => (
-                <label key={ch}>
-                  <input
-                    type="checkbox"
-                    checked={!!active.alert!.notify[ch]}
-                    data-testid={`scr-alert-${ch}`}
-                    onChange={(e) =>
-                      setAlert(active, {
-                        enabled: true,
-                        notify: { ...active.alert!.notify, [ch]: e.target.checked },
-                      })
-                    }
-                  />
-                  {t(`scr.scr.ch.${ch}`)}
-                </label>
-              ))}
+              <ChannelChips
+                channels={channels}
+                selected={(ch) => !!active.alert!.notify[ch]}
+                onToggle={(ch, on) =>
+                  setAlert(active, {
+                    enabled: true,
+                    notify: { ...active.alert!.notify, [ch]: on },
+                  })
+                }
+                onManage={
+                  admin
+                    ? () => {
+                        setOpen(false);
+                        useUiStore.getState().openDialog('settings', { tab: 'channels' });
+                      }
+                    : undefined
+                }
+                label={t('scr.scr.alertLabel')}
+                testId="scr-alert"
+              />
             </fieldset>
           ) : null}
 

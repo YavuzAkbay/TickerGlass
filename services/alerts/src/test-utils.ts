@@ -20,6 +20,7 @@ import { ApiClient, type StateRow, type StoredDrawing } from './api';
 import type { Clock } from './clock';
 import { loadConfig, type Config } from './config';
 import type { ControlLike } from './control';
+import type { ScreenerResults, ScreenerSeries, ScreenerWork } from './screener/protocol';
 import { createLogger } from './log';
 import { createService, type Service } from './service';
 import type { StoredScript } from './scripts/catalog';
@@ -268,6 +269,22 @@ export class FakeApi {
   activeProvider: string | null | undefined = 'yahoo';
   server!: Server;
   url = '';
+  /** Due screener columns, handed out in order; one leaves the queue when it is done or stale. */
+  screenerQueue: ScreenerWork[] = [];
+  screenerSeries: Record<string, ScreenerSeries> = {};
+  screenerResults: ScreenerResults[] = [];
+  screenerBarsCalls: { symbols: string[]; asOf: string; token: unknown }[] = [];
+  screenerWorkCalls = 0;
+  /** The routes are missing (an API without script columns). */
+  screenerMissing = false;
+  /** Keys that are no longer current: their results get 409. */
+  screenerStale = new Set<string>();
+  /** Statuses answered (in order) to the next results requests, which are not taken. */
+  screenerResultFails: number[] = [];
+  /** Every results request, taken or not. */
+  screenerPosts: ScreenerResults[] = [];
+  /** When set, GET .../bars waits for it (after recording the call). */
+  screenerBarsGate: Promise<void> | null = null;
 
   async listen(): Promise<void> {
     this.server = createServer((req, res) => void this.handle(req, res));
@@ -308,6 +325,36 @@ export class FakeApi {
     if (path === '/api/providers' && m === 'GET') {
       if (this.activeProvider === undefined) return send(404, { detail: 'not found' });
       return send(200, { active: this.activeProvider, providers: [] });
+    }
+    if (path.startsWith('/api/screener/scripts/')) {
+      if (this.screenerMissing) {
+        this.screenerWorkCalls++;
+        return send(404, { detail: 'not found' });
+      }
+      if (path.endsWith('/work')) {
+        this.screenerWorkCalls++;
+        return send(200, this.screenerQueue[0] ?? null);
+      }
+      if (path.endsWith('/bars')) {
+        const symbols = (url.searchParams.get('symbols') ?? '').split(',');
+        const asOf = url.searchParams.get('asOf') ?? '';
+        this.screenerBarsCalls.push({ symbols, asOf, token: req.headers['x-alerts-token'] });
+        if (this.screenerBarsGate) await this.screenerBarsGate;
+        const series = Object.fromEntries(
+          symbols
+            .filter((x) => Object.hasOwn(this.screenerSeries, x))
+            .map((x) => [x, this.screenerSeries[x]]),
+        );
+        return send(200, { series });
+      }
+      const r = body as ScreenerResults;
+      this.screenerPosts.push(r);
+      const fail = this.screenerResultFails.shift();
+      if (fail !== undefined) return send(fail, { detail: 'refused' });
+      const stale = this.screenerStale.has(r.key);
+      if (!stale) this.screenerResults.push(r);
+      if (stale || r.done) this.screenerQueue = this.screenerQueue.filter((w) => w.key !== r.key);
+      return stale ? send(409, { detail: 'the column changed' }) : send(200, { ok: true });
     }
     if (path === '/api/drawings') return send(200, { drawings: this.drawings });
     if (path === '/api/user-scripts' && m === 'GET') {

@@ -22,6 +22,8 @@ interface Props {
   align: 'left' | 'right';
   sortable: boolean;
   sort: SortSpec | null;
+  /** Touch: no drag (the columns menu has Move left/right). */
+  touch: boolean;
   /** The data source cannot fill this column (explained in the tooltip). */
   unavailable: boolean;
   drag: ColumnDrop | null;
@@ -141,7 +143,7 @@ export function ColumnHeader(p: Props) {
       className={`wlp-th${active ? ' sorted' : ''}${p.align === 'right' ? ' right' : ''}${p.drag?.from === p.id ? ' dragging' : ''}${isDrop ? (p.drag!.after ? ' drop-after' : ' drop-before') : ''}`}
       title={`${tip} (${t('wlp.colReorderHint')})`}
       tabIndex={0}
-      draggable
+      draggable={!p.touch}
       onClick={() => p.sortable && p.onSort(p.id)}
       onKeyDown={onKeyDown}
       onDragStart={onDragStart}

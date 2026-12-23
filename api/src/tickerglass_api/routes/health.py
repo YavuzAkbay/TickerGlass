@@ -10,6 +10,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, text
 
+from ..restart import BOOT_HEADER, BOOT_ID
+
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -56,6 +58,6 @@ async def ready(request: Request) -> JSONResponse:
                 log.warning("readiness: database check failed (%s)", type(exc).__name__)
         state.ready_failing = not db_ok
     if started and db_ok:
-        return JSONResponse({"status": "ok"})
+        return JSONResponse({"status": "ok"}, headers={BOOT_HEADER: BOOT_ID})
     checks = {"startup": "ok" if started else "fail", "db": "ok" if db_ok else "fail"}
     return JSONResponse({"status": "unavailable", "checks": checks}, status_code=503)

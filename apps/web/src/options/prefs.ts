@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isObj } from '../persist/net';
 
-export const OPT_TABS = ['chain', 'smile'] as const;
+export const OPT_TABS = ['chain', 'smile', 'builder'] as const;
 export type OptTab = (typeof OPT_TABS)[number];
 
 export const OPT_SIDES = ['both', 'calls', 'puts'] as const;

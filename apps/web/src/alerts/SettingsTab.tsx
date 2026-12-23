@@ -1,35 +1,15 @@
 /** Settings -> Alerts tab (docs/alerts.md §5.6). Changes apply immediately (`alerts.prefs`). */
-import { useEffect, useState } from 'react';
-import { errorMessage } from '../api/client';
-import * as alertsApi from '../api/alerts';
-import type { AlertChannels } from '../api/alerts';
+import { useState } from 'react';
+import { useIsAdmin } from '../auth/access';
+import { CHANNEL_IDS, CHANNEL_NAMES, isConnected } from '../channels/model';
 import { Row, Section, Setting } from '../dialogs/controls';
+import { useT } from '../i18n';
 import { toast } from '../ui/Toast';
 import { browserPermission, requestBrowserPermission, type NotifPermission } from './notify';
 import { SOUND_NAMES, useAlertPrefs, type SoundName } from './prefs';
 import { playSound } from './sound';
-
-const CHANNELS = [
-  'webhook',
-  'telegram',
-  'email',
-  'ntfy',
-  'gotify',
-  'apprise',
-  'slack',
-  'mattermost',
-] as const;
-
-const CHANNEL_LABELS: Record<(typeof CHANNELS)[number], string> = {
-  webhook: 'Webhook',
-  telegram: 'Telegram',
-  email: 'Email',
-  ntfy: 'ntfy',
-  gotify: 'Gotify',
-  apprise: 'Apprise',
-  slack: 'Slack',
-  mattermost: 'Mattermost',
-};
+import { useAlerts } from './store';
+import '../channels/channels.css';
 
 const PERMISSION_TEXT: Record<NotifPermission, string> = {
   granted: 'Allowed',
@@ -38,35 +18,13 @@ const PERMISSION_TEXT: Record<NotifPermission, string> = {
   unsupported: 'Not supported by this browser',
 };
 
-export function AlertsSettingsTab() {
+export function AlertsSettingsTab({ onManageChannels }: { onManageChannels: () => void }) {
+  const t = useT();
+  const admin = useIsAdmin();
   const prefs = useAlertPrefs();
   const [permission, setPermission] = useState<NotifPermission>(browserPermission);
-  const [channels, setChannels] = useState<AlertChannels | null>(null);
-  const [channelsError, setChannelsError] = useState<string | null>(null);
-  const [testing, setTesting] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    alertsApi
-      .getAlertChannels()
-      .then((c) => live && setChannels(c))
-      .catch((err) => live && setChannelsError(errorMessage(err)));
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const test = async (channel: (typeof CHANNELS)[number]) => {
-    setTesting(channel);
-    try {
-      await alertsApi.testAlertChannel(channel);
-      toast(`Test sent to ${channel}`, 'success');
-    } catch (err) {
-      toast(`Test failed: ${errorMessage(err)}`, 'error');
-    } finally {
-      setTesting(null);
-    }
-  };
+  const channels = useAlerts((st) => st.channels);
+  const connected = CHANNEL_IDS.filter((id) => isConnected(channels, id));
 
   return (
     <>
@@ -145,23 +103,19 @@ export function AlertsSettingsTab() {
           )}
         </Row>
       </Section>
-      <Section title="Channels">
-        {channelsError && <div role="alert">{channelsError}</div>}
-        {!channels && !channelsError && <div>Loading...</div>}
-        {channels &&
-          CHANNELS.map((c) => (
-            <Row key={c} label={CHANNEL_LABELS[c]}>
-              <span>{channels[c]?.configured ? 'Configured' : 'Not configured'}</span>
-              <button
-                type="button"
-                className="io-btn"
-                disabled={!channels[c]?.configured || testing !== null}
-                onClick={() => void test(c)}
-              >
-                Send test
-              </button>
-            </Row>
-          ))}
+      <Section title={t('settings.tab.channels')}>
+        <Row label={t('chan.connectedTo')}>
+          <span className="chn-names">
+            {connected.length
+              ? connected.map((id) => CHANNEL_NAMES[id]).join(', ')
+              : t('chan.noneYet')}
+          </span>
+          {admin ? (
+            <button type="button" className="io-btn" onClick={onManageChannels}>
+              {t('chan.manage')}
+            </button>
+          ) : null}
+        </Row>
       </Section>
     </>
   );

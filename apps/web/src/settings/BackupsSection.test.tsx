@@ -27,10 +27,22 @@ const render = (
       onRestore={() => undefined}
       onRestoreFile={() => undefined}
       onCancelPending={() => undefined}
+      onRestart={() => undefined}
+      onSave={() => Promise.resolve(true)}
     />,
   );
 
+const config = {
+  enabled: true,
+  problem: null,
+  local: true,
+  folder: null,
+  standardFolder: '/data/backups',
+  s3: { endpoint: 'https://s3.example.com', bucket: 'tg', region: 'auto', accessKeyHint: '2345' },
+};
+
 const full = {
+  config,
   schedule: { at: '03:30', tz: 'Europe/Berlin', next: '2026-11-13T02:30:00Z' },
   targets: [
     { kind: 'local', label: '/backups', configured: true, warning: 'Same disk as the database' },
@@ -75,10 +87,11 @@ describe('BackupsView', () => {
     expect(html).not.toContain('Restore from file');
   });
 
-  it('disabled: explains how to enable, no run controls, still offers restore from file', () => {
-    const html = render(make({ enabled: false }));
-    expect(html).toContain('BACKUP_DIR');
-    expect(html).toContain('BACKUP_S3_ENDPOINT');
+  it('disabled: one switch turns it on, no other setup, still offers restore from file', () => {
+    const html = render(make({ enabled: false, config: { ...config, enabled: false } }));
+    expect(html).toMatch(/role="switch"[^>]*aria-label="Automatic backups"/);
+    expect(html).not.toMatch(/[A-Z]+_[A-Z]+|environment/);
+    expect(html).not.toContain('When, where and how');
     expect(html).not.toContain('Run now');
     expect(html).toContain('Restore from file');
   });
@@ -87,18 +100,19 @@ describe('BackupsView', () => {
     const html = render(make(full));
     expect(html).toContain('Daily at 03:30 Europe/Berlin');
     expect(html).toContain('· next ');
-    expect(html).toContain('Same disk as the database');
-    expect(html).toContain('On (AES-256)');
-    expect(html).toContain('Partly failed');
+    expect(html).toContain('Same disk as the app');
+    expect(html).toContain('/data/backups');
+    expect(html).toContain('tg · https://s3.example.com');
+    expect(html).toContain('only be opened with your password');
+    expect(html).toContain('Last backup: partly failed');
     expect(html).toContain('s3: S3 AccessDenied');
-    expect(html).toContain('Newest 7 daily · 4 weekly · 6 monthly');
-    expect(html).toContain('Left out (refetched after a restore)');
+    expect(html).toMatch(/<option value="7-4-6" selected="">About 6 months/);
     expect(html).toContain('Run now');
-    expect(html).toContain('Test targets');
+    expect(html).toContain('Check the connection');
     expect(html.indexOf('4.0 KB')).toBeGreaterThan(-1);
     expect(html.indexOf('4.0 KB')).toBeLessThan(html.indexOf('2.0 KB'));
     expect(html.match(/title="Encrypted"/g)).toHaveLength(1);
-    expect(html.match(/ Download</g)).toHaveLength(2);
+    expect(html.match(/aria-label="Download"/g)).toHaveLength(2);
     expect(html.match(/ Restore</g)).toHaveLength(2);
     expect(html).not.toContain('bak-pending');
   });
@@ -106,14 +120,25 @@ describe('BackupsView', () => {
   it('shows the passphrase field with its hint, always', () => {
     const html = render(make(full));
     expect(html).toContain('type="password"');
-    expect(html).toContain('only for encrypted backups');
-    expect(render(make({ enabled: false }))).toContain('only for encrypted backups');
+    expect(html).toContain('only needed for password-protected backups');
+    expect(render(make({ enabled: false }))).toContain(
+      'only needed for password-protected backups',
+    );
   });
 
   it('enabled without backups says so', () => {
     expect(render(make({ targets: [{ kind: 'local', label: '/b' }] }))).toContain(
       'No backups stored yet.',
     );
+  });
+
+  it('a secret that can no longer be read: says what to do, setup stays open', () => {
+    const html = render(
+      make({ ...full, enabled: false, config: { ...config, problem: 'password' } }),
+    );
+    expect(html).toContain('Backups are paused: the backup password');
+    expect(html).toContain('When, where and how');
+    expect(html).not.toContain('Run now');
   });
 
   it('running: progress note and the run button is disabled', () => {
@@ -131,8 +156,15 @@ describe('BackupsView', () => {
     );
     expect(html).toContain('bak-pending');
     expect(html).toContain('local/a.db.gz');
-    expect(html).toContain('Restart the server to finish');
+    expect(html).toContain('restored when the server restarts');
     expect(html).toContain('Cancel restore');
+    expect(html).not.toContain('Restart now');
+  });
+
+  it('pending restore: a restart button when the server can restart itself', () => {
+    const pending = { source: 'upload', stagedAt: '2026-11-12T03:00:00Z', revision: 'abc' };
+    expect(render(make({ ...full, canRestart: true, pending }))).toContain('Restart now');
+    expect(render(make({ ...full, canRestart: true }))).not.toContain('Restart now');
   });
 
   it('shows target test results', () => {
@@ -142,7 +174,7 @@ describe('BackupsView', () => {
         { kind: 's3', label: 'bucket/tickerglass/', ok: false, error: 'S3 NoSuchBucket' },
       ],
     });
-    expect(html).toContain('/backups: reachable');
+    expect(html).toContain('/backups: working');
     expect(html).toContain('bucket/tickerglass/: S3 NoSuchBucket');
   });
 

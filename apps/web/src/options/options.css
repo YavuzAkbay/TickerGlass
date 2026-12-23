@@ -45,10 +45,26 @@
   cursor: pointer;
   transition:
     color var(--dur-1) var(--ease-out),
-    background var(--dur-1) var(--ease-out);
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
 }
-.opt-chip:hover {
+.opt-chip:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--hover);
   color: var(--text);
+}
+.opt-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.opt-chip:active:not(:disabled) {
+  scale: 0.97;
+  transition: scale var(--dur-press) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .opt-chip:active:not(:disabled) {
+    scale: none;
+  }
 }
 .opt-chip[aria-pressed='true'] {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
@@ -221,4 +237,344 @@
   color: var(--faint);
   font-size: 11px;
   line-height: 1.4;
+}
+
+/* Strategy builder (options/strategy/Builder.tsx, PayoffChart.tsx). */
+.opt-pick-btn {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.opt-pick:hover {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.opt-pick-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.opt-pick-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  text-decoration: underline;
+}
+.opt-noquote {
+  color: var(--down);
+  font-size: 10.5px;
+}
+.opt-sb-warn {
+  color: var(--faint);
+  font-size: 11px;
+}
+.opt-sb-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.opt-sb {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.opt-sb-tools {
+  padding: 0 6px;
+}
+.opt-sb-tools .opt-select {
+  flex: 1 1 150px;
+}
+/* One control height across the toolbar. */
+.opt-sb-tools .opt-chip,
+.opt-sb .opt-sb-tools .opt-sb-num {
+  height: 30px;
+}
+.opt-sb-tools .opt-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.opt-sb .opt-sb-num {
+  width: 64px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: right;
+}
+.opt-sb-legs th,
+.opt-sb-legs td {
+  text-align: left;
+}
+.opt-sb-sel {
+  height: 26px;
+  max-width: 130px;
+  padding: 0 20px 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.opt-sb-side[aria-pressed='true'] {
+  color: var(--accent-text);
+}
+.opt-sb-prem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.opt-sb-mid,
+.opt-sb-rm {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+/* Nine figures: three full rows rather than an orphan in the last one. */
+.opt-sb-sum {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0 6px;
+}
+.opt-tone-up,
+.opt-sum-cell dd.opt-tone-up {
+  color: var(--up, var(--text));
+}
+.opt-tone-down,
+.opt-sum-cell dd.opt-tone-down {
+  color: var(--down, var(--text));
+}
+.opt-approx {
+  color: var(--faint);
+  font-weight: 500;
+}
+.opt-pay {
+  padding: 0 6px;
+}
+.opt-pay:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: 8px;
+}
+.opt-pay-svg {
+  display: block;
+  max-width: 640px;
+  margin: 0 auto;
+  overflow: visible;
+  touch-action: none;
+}
+.opt-pay-zero {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.opt-pay-profit {
+  fill: var(--up-soft);
+}
+.opt-pay-loss {
+  fill: var(--down-soft);
+}
+.opt-pay-c-expiry {
+  stroke: var(--accent);
+  color: var(--accent-text);
+}
+.opt-pay-c-today {
+  stroke: var(--muted);
+  color: var(--muted);
+}
+.opt-pay-c-slider {
+  stroke: var(--text);
+  color: var(--text);
+}
+.opt-pay-be {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.opt-pay-cross {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.opt-pay-dot {
+  fill: var(--panel);
+  stroke-width: 1.6;
+}
+.opt-pay-readout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Its own line, so the values do not rewrap while the pointer moves. */
+.opt-pay-price {
+  flex-basis: 100%;
+  color: var(--muted);
+  text-align: center;
+}
+.opt-pay-hint {
+  margin: 2px 0 0;
+  color: var(--faint);
+  font-size: 11px;
+  text-align: center;
+}
+.opt-sb-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.opt-sb-date input {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.opt-sb-date output {
+  min-width: 14ch;
+  text-align: right;
+}
+.opt-sb-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.opt-sb-settings label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.opt-sb-saved {
+  margin: 0 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control, 8px);
+  background: var(--input-bg);
+}
+.opt-sb-save {
+  display: flex;
+  gap: 6px;
+}
+.opt-sb-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  font-size: 12px;
+}
+.opt-sb-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.opt-sb-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: 0 -4px;
+  padding: 0 0 0 4px;
+  border-radius: 10px;
+  font-size: 12px;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.opt-sb-list li:hover {
+  background: var(--hover);
+}
+.opt-sb-saved-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opt-sb-saved-sym {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* Narrow panel: each leg is two rows (side, qty, type, strike, remove / expiry, price, iv). */
+@container (max-width: 520px) {
+  .opt-sb-legs,
+  .opt-sb-legs tbody {
+    display: block;
+    width: 100%;
+  }
+  .opt-sb-legs thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .opt-sb-legs tr {
+    display: grid;
+    grid-template-columns: auto 64px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'side qty type strike rm'
+      'expiry expiry prem prem iv';
+    align-items: center;
+    gap: 4px 6px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .opt-sb-legs td {
+    height: auto;
+    padding: 0;
+    min-width: 0;
+    white-space: normal;
+  }
+  .opt-sb-c-side {
+    grid-area: side;
+  }
+  .opt-sb-c-qty {
+    grid-area: qty;
+  }
+  .opt-sb-c-type {
+    grid-area: type;
+  }
+  .opt-sb-c-strike {
+    grid-area: strike;
+  }
+  .opt-sb-c-rm {
+    grid-area: rm;
+  }
+  .opt-sb-c-expiry {
+    grid-area: expiry;
+  }
+  .opt-sb-c-prem {
+    grid-area: prem;
+  }
+  .opt-sb-c-iv {
+    grid-area: iv;
+  }
+  .opt-sb-legs .opt-sb-sel {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .opt-chip,
+  .opt-select,
+  .opt-sb-mid,
+  .opt-sb-rm,
+  .opt-sb-tools .opt-chip,
+  .opt-sb .opt-sb-tools .opt-sb-num,
+  .opt-sb .opt-sb-num,
+  .opt-sb-sel,
+  .opt-sb-name,
+  .opt-sb-date input {
+    height: 40px;
+  }
+  .opt-sb-rm {
+    min-width: 40px;
+  }
 }

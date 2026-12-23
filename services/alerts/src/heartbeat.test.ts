@@ -73,3 +73,48 @@ describe('Heartbeat metrics fallback', () => {
     expect(lines.some((l) => l.level === 'info')).toBe(false);
   });
 });
+
+describe('Heartbeat screener flag', () => {
+  const flags = (sent: ServiceHeartbeat[]) =>
+    sent.map((h) => [h.screener, h.metrics !== undefined]);
+  const run = (fail: (hb: ServiceHeartbeat) => ApiError | null) => {
+    const sent: ServiceHeartbeat[] = [];
+    const api = {
+      heartbeat: async (hb: ServiceHeartbeat): Promise<void> => {
+        sent.push(hb);
+        const err = fail(hb);
+        if (err) throw err;
+      },
+    };
+    const log = createLogger('error', () => {});
+    const withFlag = () => ({ ...stats(), screener: false });
+    return { sent, beat: new Heartbeat(api, new FakeClock(0), log, withFlag, 'test', 0) };
+  };
+
+  it('is sent, and dropped alone for an API that does not know it', async () => {
+    const { beat, sent } = run((hb) =>
+      hb.screener !== undefined ? new ApiError('HTTP 422', 422) : null,
+    );
+    await beat.beat();
+    await beat.beat();
+    expect(flags(sent)).toEqual([
+      [false, true],
+      [undefined, true],
+      [undefined, true],
+    ]);
+  });
+
+  it('goes with the metrics for an API that knows neither', async () => {
+    const { beat, sent } = run((hb) =>
+      hb.screener !== undefined || hb.metrics ? new ApiError('HTTP 422', 422) : null,
+    );
+    await beat.beat();
+    await beat.beat();
+    expect(flags(sent)).toEqual([
+      [false, true],
+      [undefined, true],
+      [undefined, false],
+      [undefined, false],
+    ]);
+  });
+});

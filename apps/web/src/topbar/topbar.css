@@ -125,13 +125,25 @@
 .tb-fit3 .tb-palette-text {
   display: none;
 }
+.top-bar.tb-fit3 .tb-deck {
+  flex: none;
+  min-width: 172px;
+}
 .top-bar.tb-fit3 .tb-palette {
   flex: none;
   justify-content: center;
   width: 32px;
   min-width: 32px;
-  margin: 0 4px;
   padding: 0;
+}
+.top-bar.tb-fit3 .tb-ind {
+  flex: 1;
+}
+.top-bar.tb-fit4 .tb-deck {
+  min-width: 92px;
+}
+.tb-fit4 .tb-ind-label {
+  display: none;
 }
 /* Even the last level is too wide: scroll rather than overlap. */
 .top-bar.tb-overflow {
@@ -435,6 +447,68 @@
   color: var(--muted);
 }
 
+/* ---- search deck: the command box and the Indicators button share one field ---- */
+.tb-deck {
+  display: flex;
+  flex: 0 1 580px;
+  align-items: center;
+  /* useFitLevel reads this as the least the deck needs. */
+  min-width: 316px;
+  height: 34px;
+  margin: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--raised);
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+.tb-deck:hover {
+  border-color: var(--border-strong);
+}
+.tb-deck .tb-palette {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+.tb-ind {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 26px;
+  margin-right: 3px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+.tb-ind:hover {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+.tb-ind-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--muted);
+  font: 500 11px/18px var(--font-num);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 /* ---- phones: search, interval, chart type and indicators; the rest is in "More" ---- */
 @media (hover: none) {
   /* No hover on touch: the favorite/remove icons of an interval row are always shown. */
@@ -442,7 +516,7 @@
     opacity: 1;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   :root:root {
     /* Taller bar for finger-sized targets (the app grid reads it for its first row). */
     --bar-h: 48px;

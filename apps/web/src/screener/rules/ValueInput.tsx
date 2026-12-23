@@ -113,7 +113,7 @@ const asNumber = (v: RuleValue | null): number | null => (typeof v === 'number' 
 export function ValueInput({ def, op, value, fields, onChange, invalid }: Props) {
   const t = useT();
   const kind = valueKind(def, op);
-  const others = sameDimension(fields, def);
+  const others = sameDimension(fields, def, op);
   const asField =
     typeof value === 'object' && value !== null && !Array.isArray(value) && !('pct' in value);
 

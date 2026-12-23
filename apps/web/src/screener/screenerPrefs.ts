@@ -17,9 +17,9 @@ import {
   isFormulaColumn,
   MAX_FORMULA_COLUMNS,
   normalizeServerColumns,
-  SERVER_ALL_COLUMNS,
   SERVER_PAGE_SIZES,
   type FormulaColumnId,
+  type ScriptColumnId,
   type ServerColumn,
   type ServerColumnId,
 } from './server/columns';
@@ -287,6 +287,10 @@ interface ScreenerPrefsState extends ScreenerPrefs {
   applySpec: (spec: ScreenSpec, screenId: string | null) => void;
   setActiveScreen: (id: string | null) => void;
   toggleServerColumn: (id: ServerColumnId) => void;
+  /** Show or hide a script column. */
+  toggleScriptColumn: (id: ScriptColumnId) => void;
+  /** Remove columns that no longer exist (deleted script columns). */
+  dropServerColumns: (ids: readonly string[]) => void;
   /** Add a formula column (no-op when present or at the limit); `label` names it. */
   addFormulaColumn: (formula: string, label?: string) => void;
   removeFormulaColumn: (id: FormulaColumnId) => void;
@@ -302,7 +306,8 @@ interface ScreenerPrefsState extends ScreenerPrefs {
  * and columns grew.
  * Version 4: server screener draft (`draft`, `activeScreenId`, `serverColumns`).
  * Also additive, without a bump: `view` (table | heatmap), `groupBy`, formula columns in
- * `serverColumns` and their `formulaLabels`.
+ * `serverColumns` and their `formulaLabels`, script columns (`script:<id>`) in
+ * `serverColumns`.
  * Purely additive: older data parses unchanged and the new keys take their defaults.
  */
 export const SCREENER_PREFS_VERSION = 4;
@@ -378,12 +383,21 @@ export const useScreenerPrefs = create<ScreenerPrefsState>()(
         set((s) => {
           const has = s.serverColumns.includes(id);
           return {
-            serverColumns: [
-              ...SERVER_ALL_COLUMNS.filter((c) => (c === id ? !has : s.serverColumns.includes(c))),
-              ...s.serverColumns.filter(isFormulaColumn),
-            ],
+            serverColumns: normalizeServerColumns(
+              has ? s.serverColumns.filter((c) => c !== id) : [...s.serverColumns, id],
+            ),
           };
         }),
+      toggleScriptColumn: (id) =>
+        set((s) => ({
+          serverColumns: normalizeServerColumns(
+            s.serverColumns.includes(id)
+              ? s.serverColumns.filter((c) => c !== id)
+              : [...s.serverColumns, id],
+          ),
+        })),
+      dropServerColumns: (ids) =>
+        set((s) => ({ serverColumns: s.serverColumns.filter((c) => !ids.includes(c)) })),
       addFormulaColumn: (formula, label) =>
         set((s) => {
           const id = formulaColumnId(formula);

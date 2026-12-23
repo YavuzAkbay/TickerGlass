@@ -293,7 +293,7 @@
   font-weight: 550;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .hm-toolbar {
     flex-wrap: wrap;
   }
@@ -308,5 +308,19 @@
 @media (prefers-reduced-motion: reduce) {
   .hm-tile {
     transition: none;
+  }
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .hm-toggle-btn {
+    min-width: 40px;
+    height: 40px;
+  }
+  .hm-select {
+    height: 40px;
+    font-size: 16px;
+  }
+  .hm-legend-ticks {
+    font-size: 11px;
   }
 }

@@ -1,0 +1,90 @@
+﻿{
+ "events": [
+  {
+   "description": "&lt;p&gt;Meeting of December 8-9&lt;/p&gt;",
+   "title": "FOMC Minutes",
+   "time": "2:00 p.m.",
+   "month": "2026-12",
+   "days": "30",
+   "type": "FOMC"
+  },
+  {
+   "title": "G.17 - Industrial Production and Capacity Utilization",
+   "time": "9:15 a.m.",
+   "month": "2027-08",
+   "days": "17",
+   "type": "Stat"
+  },
+  {
+   "title": "G.17 - Industrial Production and Capacity Utilization",
+   "time": "9:15 a.m.",
+   "month": "2027-12",
+   "days": "16",
+   "type": "Stat"
+  },
+  {
+   "title": "G.17 - Industrial Production and Capacity Utilization",
+   "time": "9:15 a.m.",
+   "month": "2027-11",
+   "days": "17",
+   "type": "Stat"
+  },
+  {
+   "description": "&lt;p&gt;Meeting of January 27-28&lt;/p&gt;",
+   "title": " FOMC Minutes",
+   "time": "2:00 p.m.",
+   "month": "2026-02",
+   "days": "18",
+   "type": "FOMC"
+  },
+  {
+   "title": "G.17 - Industrial Production and Capacity Utilization ",
+   "time": "9:15 a.m.",
+   "month": "2026-07",
+   "days": "17",
+   "type": "Stat"
+  },
+  {
+   "description": "&lt;p&gt;Two-day meeting, December 12 - 13&lt;br /&gt;&#10;Press Conference&lt;/p&gt;",
+   "title": "FOMC meeting",
+   "time": "2:00 p.m.",
+   "month": "2017-12",
+   "days": "13",
+   "type": "FOMC"
+  },
+  {
+   "description": "&lt;p&gt;Two-day meeting, December 8 - 9&lt;/p&gt;&#10;&#10;&lt;p&gt;Press Conference&lt;/p&gt;",
+   "title": "FOMC Meeting",
+   "time": "2:00 p.m.",
+   "month": "2026-12",
+   "days": "9",
+   "type": "FOMC"
+  },
+  {
+   "title": "H.8 - Assets and Liabilities of Commercial Banks in the U.S.",
+   "time": "4:15 p.m.",
+   "month": "2027-12",
+   "days": "3, 10, 17, 27",
+   "type": "Stat"
+  },
+  {
+   "description": "Supervision and Regulation",
+   "location": "At the Policy Roundtable: A discussion with federal and state financial regulators and industry leaders, Little Rock, Ark.",
+   "title": "Panel Discussion - Vice Chair for Supervision Michelle W. Bowman",
+   "time": "11:00 a.m.",
+   "month": "2026-12",
+   "days": "18",
+   "type": "Speeches"
+  },
+  {
+   "description": "Monetary Policy and Supervision and Regulation",
+   "live": "https://www.youtube.com/watch?v=NHMgQdgGyRM",
+   "location": "At the Yale CEO Summit, New York, N.Y. ",
+   "title": "Speech - Vice Chair for Supervision Michelle W. Bowman",
+   "time": "9:00 a.m.",
+   "month": "2026-12",
+   "days": "16",
+   "type": "Speeches"
+  }
+ ]
+}

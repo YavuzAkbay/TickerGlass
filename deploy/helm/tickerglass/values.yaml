@@ -131,7 +131,8 @@ alerts:
   image:
     repository: ghcr.io/yavuzakbay/tickerglass-alerts
   # ALERTS_* tuning (see docker-compose.yml). Keep the memory limit above
-  # ALERTS_SCRIPT_PROCESS_MB (default 768) plus about 300 MB.
+  # ALERTS_SCRIPT_PROCESS_MB (default 768) plus ALERTS_SCREENER_PROCESS_MB (default 256)
+  # plus about 300 MB.
   env: {}
   extraEnv: {}
   resources:
@@ -139,7 +140,7 @@ alerts:
       cpu: 50m
       memory: 256Mi
     limits:
-      memory: 1280Mi
+      memory: 1536Mi
   nodeSelector: {}
   tolerations: []
   affinity: {}

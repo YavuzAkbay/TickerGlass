@@ -93,6 +93,24 @@ from the raw cells. Rows you already imported are skipped, so overlapping export
 duplicates. Each import is a batch: **Imports → Undo** removes exactly that batch. Withholding tax
 arrives as a separate fee row.
 
+### Broker sync (optional)
+
+**Broker sync…** in the portfolio menu fetches transactions from Alpaca (API key) or IBKR (Flex token
+and query id) instead of a CSV file. It is an extra: CSV import keeps working without any broker API.
+
+- **Read-only.** TickerGlass only calls read endpoints and never places orders. Alpaca keys can
+  trade, so treat them as secrets.
+- **Direct.** Your server talks to `api.alpaca.markets` / `paper-api.alpaca.markets` or
+  `*.interactivebrokers.com`, with no service in between, and only for connections you add.
+- **Encrypted at rest** (AES-256-GCM) and never sent back to the browser. The key is
+  `BROKER_SECRET_KEY` (`openssl rand -base64 32`), else derived from `AUTH_SECRET`, else a
+  `.broker_key` file next to the SQLite database. PostgreSQL without `AUTH_SECRET` needs
+  `BROKER_SECRET_KEY`. If the key changes, enter the credentials again.
+- **Paced.** Alpaca pages and IBKR status checks are spaced out, and a connection whose broker
+  reports too many requests is left alone for 10 minutes.
+- **Automatic sync** runs every `BROKER_SYNC_INTERVAL_HOURS` (default 12, 0 = never), only for
+  connections with auto-sync on. Connections are not part of **Settings → Export**.
+
 ## 4. Holdings
 
 Total value with today's change, then unrealized and realized P&L, total return, dividends, the
@@ -305,6 +323,31 @@ can type your own R to override it.
 
 Journal notes are stored as notes of kind `journal`, so they don't show in the Notes panel. Deleting
 an entry deletes its note and screenshot.
+
+### Trade plans
+
+An entry can also be a plan made from a position drawing, with side, entry, stop, target and quantity,
+that you later mark as filled or cancelled. See [position sizing and trade plans](position-sizing.md#plan-a-trade).
+
+### Stats
+
+**List · Stats** at the top of the tab switches to statistics over your closed trades:
+
+- **Overall:** trades, win rate, expectancy (average R), profit factor and total P&L.
+- **Groups:** by setup, tag, weekday of the buy, time held and side. Groups under five trades are
+  marked "few trades".
+- **Discipline:** entries with a stop, plans planned / filled / cancelled, losses below −1.2R, the
+  longest losing streak, and the average hold of winners and losers.
+
+The scope is **Journaled trades** (buys linked to an entry) or **All closed trades**. One trade is one
+buy with everything sold from it, matched by FIFO. Open and partly closed trades are counted but not
+scored. Short entries count only when you typed their R.
+
+### Coach
+
+**Coach me** below the stats asks an AI model which patterns it sees in these numbers; you can then ask
+follow-ups. It needs [Ask AI](ai.md#one-click-reviews) to be set up. The statistics are computed by
+TickerGlass, and the model only explains them.
 
 ## 8. Storage and backups
 

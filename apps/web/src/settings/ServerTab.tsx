@@ -1,5 +1,5 @@
-import { Download, LogOut, RefreshCw, Server, ShieldCheck, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Download, Eraser, LogOut, RefreshCw, Server } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { errorMessage } from '../api/client';
 import { leaveAfterLogout, logout } from '../api/auth';
 import { useIsAdmin } from '../auth/access';
@@ -12,19 +12,25 @@ import { saveFile } from '../desktop/save';
 import {
   checkForDesktopUpdate,
   installDesktopUpdate,
+  progressText,
   type InstallProgress,
   type UpdateStatus,
 } from '../desktop/updater';
 import { checkForUpdate, type UpdateCheck } from '../api/updates';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
+import { ErrorBox } from '../ui/ErrorBox';
 import { confirmDialog } from '../ui/Prompt';
+import { Reveal } from '../ui/Reveal';
+import { Skeleton } from '../ui/Skeleton';
 import { toast } from '../ui/Toast';
-import { Section } from '../dialogs/controls';
 import { ArchiveSection } from './ArchiveSection';
 import { BackupsSection } from './BackupsSection';
 import { SecSection } from './SecSection';
 import { formatBytes } from './serverFormat';
+import { ActionRow, BusyIcon, Group, Lead } from './serverUi';
 import { StatusRow } from './StatusRow';
+
+const DB_NAMES: Record<string, string> = { sqlite: 'SQLite', postgresql: 'PostgreSQL' };
 
 /** "3d 4h" / "52m" for an uptime in seconds. */
 function formatUptime(seconds: number): string {
@@ -37,15 +43,89 @@ function formatUptime(seconds: number): string {
 }
 
 /** The line under the install button: "Downloading… 42%", "Installing…", "Restarting…". */
-function progressText(t: ReturnType<typeof useT>, p: InstallProgress): string {
-  if (p.phase === 'installing') return t('srv.desktopInstalling');
-  if (p.phase === 'restarting') return t('srv.desktopRestarting');
-  const pct = p.total ? ` ${Math.min(100, Math.floor((p.downloaded / p.total) * 100))}%` : '';
-  return `${t('srv.desktopDownloading')}${pct}`;
+type ServerSection = 'overview' | 'sec' | 'archive' | 'backups';
+const SECTIONS: [ServerSection, MessageKey][] = [
+  ['overview', 'srv.section.overview'],
+  ['sec', 'srv.sec'],
+  ['archive', 'arch.title'],
+  ['backups', 'bak.title'],
+];
+
+/**
+ * Settings → Server: the overview for everyone; admins also get SEC EDGAR, the history archive
+ * and backups. All sections stay mounted, so a half-typed field and a running job's progress
+ * survive looking at another one.
+ */
+export function ServerTab() {
+  const t = useT();
+  const admin = useIsAdmin();
+  const [section, setSection] = useState<ServerSection>('overview');
+  const tabs = useRef<HTMLDivElement>(null);
+
+  const pick = (index: number, focus = false) => {
+    const next = SECTIONS[(index + SECTIONS.length) % SECTIONS.length]!;
+    setSection(next[0]);
+    tabs.current?.closest('.dlg-settings-content')?.scrollTo(0, 0);
+    if (focus) tabs.current?.querySelector<HTMLElement>(`#srv-tab-${next[0]}`)?.focus();
+  };
+
+  if (!admin) return <ServerOverview />;
+  const at = SECTIONS.findIndex(([id]) => id === section);
+  return (
+    <>
+      <div
+        ref={tabs}
+        className="srv-tabs"
+        role="tablist"
+        aria-label={t('srv.sections')}
+        style={{ '--n': SECTIONS.length, '--at': at } as CSSProperties}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') pick(at + 1, true);
+          else if (e.key === 'ArrowLeft') pick(at - 1, true);
+        }}
+      >
+        {SECTIONS.map(([id, label], i) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`srv-tab-${id}`}
+            aria-selected={id === section}
+            aria-controls={`srv-panel-${id}`}
+            tabIndex={id === section ? 0 : -1}
+            onClick={() => pick(i)}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      {SECTIONS.map(([id]) => (
+        <div
+          key={id}
+          // Animated when shown: `hidden` is display: none, so the entrance replays by itself.
+          className="io-enter"
+          role="tabpanel"
+          id={`srv-panel-${id}`}
+          aria-labelledby={`srv-tab-${id}`}
+          hidden={id !== section}
+        >
+          {id === 'overview' ? (
+            <ServerOverview />
+          ) : id === 'sec' ? (
+            <SecSection />
+          ) : id === 'archive' ? (
+            <ArchiveSection />
+          ) : (
+            <BackupsSection />
+          )}
+        </div>
+      ))}
+    </>
+  );
 }
 
-/** Settings → Server: what the instance runs and holds, plus maintenance actions. */
-export function ServerTab() {
+/** What the instance runs and holds, plus maintenance actions. */
+function ServerOverview() {
   const t = useT();
   const [status, setStatus] = useState<ServerStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,34 +231,75 @@ export function ServerTab() {
       });
   };
 
-  if (error)
-    return (
-      <Section title={t('settings.tab.server')}>
-        <p className="dlg-note">{error}</p>
-      </Section>
-    );
-  if (!status)
-    return (
-      <Section title={t('settings.tab.server')}>
-        <p className="dlg-note">…</p>
-      </Section>
-    );
+  const reload = () => {
+    setError(null);
+    void load();
+  };
+
+  if (error && !status) return <ErrorBox message={t('srv.loadFail', { error })} retry={reload} />;
+  if (!status) return <Skeleton />;
 
   const alerts = status.alertsService;
   const counts = status.counts;
-  const updateNote = update
-    ? update.updateAvailable
-      ? t('srv.updateAvailable', { version: update.latest ?? '' })
-      : t('srv.upToDate', { version: update.current })
-    : null;
+  const db = status.database;
+  const n = (v: number | undefined) => (v ?? 0).toLocaleString('en-US');
+  const uptime = status.uptimeSeconds;
+  const canLogOut = status.auth.enabled && (authInfo?.logoutAvailable ?? true);
 
   return (
     <>
-      <Section title={t('settings.tab.server')}>
-        <StatusRow label={t('srv.version')} value={status.version} />
-        {status.uptimeSeconds != null ? (
-          <StatusRow label={t('srv.uptime')} value={formatUptime(status.uptimeSeconds)} />
-        ) : null}
+      <Group>
+        <Lead
+          icon={Server}
+          title={`TickerGlass ${status.version}`}
+          detail={uptime != null ? t('srv.upFor', { time: formatUptime(uptime) }) : undefined}
+        >
+          <button type="button" className="io-btn" disabled={busy !== null} onClick={checkUpdates}>
+            <BusyIcon icon={RefreshCw} busy={busy === 'updates'} /> {t('srv.checkUpdates')}
+          </button>
+        </Lead>
+        <Reveal open={update !== null}>
+          <p className="srv-pad srv-hint" role="status">
+            {update?.updateAvailable
+              ? t('srv.updateAvailable', { version: update.latest ?? '' })
+              : t('srv.upToDate', { version: update?.current ?? '' })}
+            {update?.updateAvailable && update.releaseUrl ? (
+              <>
+                {' · '}
+                <a href={update.releaseUrl} target="_blank" rel="noreferrer">
+                  {t('srv.releaseNotes')}
+                </a>
+              </>
+            ) : null}
+          </p>
+        </Reveal>
+        <Reveal open={desktopUpdate?.available === true}>
+          {desktopUpdate?.available ? (
+            <div className="srv-feature">
+              <div className="srv-lead-text">
+                <span>{t('srv.updateAvailable', { version: desktopUpdate.version })}</span>
+                {desktopUpdate.notes ? (
+                  <span className="srv-hint" style={{ whiteSpace: 'pre-wrap' }}>
+                    {desktopUpdate.notes}
+                  </span>
+                ) : null}
+                {progress ? (
+                  <span className="srv-hint" aria-live="polite">
+                    {progressText(t, progress)}
+                  </span>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="io-btn io-btn-primary"
+                disabled={busy !== null}
+                onClick={installDesktop}
+              >
+                <BusyIcon icon={Download} busy={progress !== null} /> {t('srv.desktopInstall')}
+              </button>
+            </div>
+          ) : null}
+        </Reveal>
         <StatusRow
           label={t('srv.provider')}
           value={
@@ -190,106 +311,76 @@ export function ServerTab() {
         {alerts ? (
           <StatusRow
             label={t('srv.alertsService')}
-            value={alerts.online ? t('srv.alertsOnline') : t('srv.alertsOffline')}
+            value={
+              <span className={alerts.online ? undefined : 'srv-warn'}>
+                <i className={`srv-dot${alerts.online ? '' : ' srv-dot-off'}`} aria-hidden="true" />
+                {alerts.online
+                  ? `${t('srv.alertsOnline')}${alerts.version ? ` · ${alerts.version}` : ''}`
+                  : t('srv.alertsOffline')}
+              </span>
+            }
           />
         ) : null}
-        {status.database ? (
+        {db ? (
           <StatusRow
             label={t('srv.database')}
-            value={`${status.database.kind}${status.database.sizeBytes !== null ? ` · ${formatBytes(status.database.sizeBytes)}` : ''}`}
+            value={`${DB_NAMES[db.kind] ?? db.kind}${db.sizeBytes !== null ? ` · ${formatBytes(db.sizeBytes)}` : ''}`}
           />
         ) : null}
         {counts ? (
           <StatusRow
             label={t('srv.dbBars')}
-            value={`${counts.bars ?? 0} (${counts.series ?? 0} ${t('srv.dbSeries')})`}
+            value={`${n(counts['bars'])} · ${n(counts['series'])} ${t('srv.dbSeries')}`}
           />
         ) : null}
-        {status.auth.enabled && authInfo?.user ? (
-          <p className="dlg-note">
-            {t('srv.signedInAs', {
-              name: authInfo.user.name,
-              method: t(`srv.method.${authInfo.user.method}`),
-            })}
-          </p>
-        ) : null}
-      </Section>
-      <Section title={t('srv.maintenance')}>
-        <div className="srv-actions">
-          <button type="button" className="io-btn" disabled={busy !== null} onClick={checkUpdates}>
-            <RefreshCw size={14} /> {t('srv.checkUpdates')}
-          </button>
+      </Group>
+      {admin || canLogOut ? (
+        <Group title={t('srv.maintenance')}>
           {admin ? (
             <>
-              <button
-                type="button"
-                className="io-btn"
-                disabled={busy !== null}
-                onClick={downloadBackup}
-              >
-                <Download size={14} /> {t('srv.backup')}
-              </button>
-              <button
-                type="button"
-                className="io-btn"
-                disabled={busy !== null}
-                onClick={() => void clearCache()}
-              >
-                <Sparkles size={14} /> {t('srv.clearCache')}
-              </button>
+              <ActionRow title={t('srv.backup')} hint={t('srv.backupHint')}>
+                <button
+                  type="button"
+                  className="io-btn"
+                  aria-label={t('srv.backup')}
+                  disabled={busy !== null}
+                  onClick={downloadBackup}
+                >
+                  <BusyIcon icon={Download} busy={busy === 'backup'} /> {t('srv.backupAction')}
+                </button>
+              </ActionRow>
+              <ActionRow title={t('srv.clearCache')} hint={t('srv.clearCacheHint')}>
+                <button
+                  type="button"
+                  className="io-btn"
+                  aria-label={t('srv.clearCache')}
+                  disabled={busy !== null}
+                  onClick={() => void clearCache()}
+                >
+                  <BusyIcon icon={Eraser} busy={busy === 'cache'} /> {t('srv.clearCacheAction')}
+                </button>
+              </ActionRow>
             </>
           ) : null}
-          {status.auth.enabled && (authInfo?.logoutAvailable ?? true) ? (
-            <button type="button" className="io-btn" disabled={busy !== null} onClick={signOut}>
-              <LogOut size={14} /> {t('srv.logout')}
-            </button>
-          ) : null}
-        </div>
-        {updateNote ? (
-          <p className="dlg-note srv-update">
-            {updateNote}
-            {update?.updateAvailable && update.releaseUrl ? (
-              <>
-                {' · '}
-                <a href={update.releaseUrl} target="_blank" rel="noreferrer">
-                  {t('srv.releaseNotes')}
-                </a>
-              </>
-            ) : null}
-          </p>
-        ) : null}
-        {desktopUpdate?.available ? (
-          <div className="dlg-note srv-update">
-            <p>{t('srv.updateAvailable', { version: desktopUpdate.version })}</p>
-            {desktopUpdate.notes ? (
-              <p style={{ whiteSpace: 'pre-wrap' }}>{desktopUpdate.notes}</p>
-            ) : null}
-            <button
-              type="button"
-              className="io-btn"
-              disabled={busy !== null}
-              onClick={installDesktop}
+          {canLogOut ? (
+            <ActionRow
+              title={
+                authInfo?.user
+                  ? t('srv.signedInAs', {
+                      name: authInfo.user.name,
+                      method: t(`srv.method.${authInfo.user.method}`),
+                    })
+                  : t('srv.logout')
+              }
+              hint={t('srv.logoutHint')}
             >
-              <Download size={14} /> {t('srv.desktopInstall')}
-            </button>
-            {progress ? <p aria-live="polite">{progressText(t, progress)}</p> : null}
-          </div>
-        ) : null}
-        {alerts?.online && alerts.version ? (
-          <p className="dlg-note">
-            <Server size={12} className="srv-inline-icon" /> {t('srv.alertsOnline')} ·{' '}
-            {alerts.version}
-          </p>
-        ) : null}
-        {alerts && !alerts.online ? (
-          <p className="dlg-note srv-warn">
-            <ShieldCheck size={12} className="srv-inline-icon" /> {t('srv.alertsOffline')}
-          </p>
-        ) : null}
-      </Section>
-      {admin ? <SecSection /> : null}
-      {admin ? <ArchiveSection /> : null}
-      {admin ? <BackupsSection /> : null}
+              <button type="button" className="io-btn" disabled={busy !== null} onClick={signOut}>
+                <BusyIcon icon={LogOut} busy={busy === 'logout'} /> {t('srv.logout')}
+              </button>
+            </ActionRow>
+          ) : null}
+        </Group>
+      ) : null}
     </>
   );
 }

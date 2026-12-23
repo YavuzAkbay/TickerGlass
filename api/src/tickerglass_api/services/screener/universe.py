@@ -320,7 +320,7 @@ def _write_list(
 # -------------------------------------------------------------- tracked set
 
 
-def _guess_class(symbol: str) -> str:
+def guess_class(symbol: str) -> str:
     if symbol.endswith("=F"):
         return "commodities"
     if re.search(r"-USDT?$", symbol):
@@ -370,7 +370,7 @@ def tracked_symbols(session: Session, settings: Settings) -> list[str]:
         if sym not in rows and SYMBOL_RE.fullmatch(sym):
             row = ScreenerSymbol(
                 symbol=sym,
-                cls=_guess_class(sym),
+                cls=guess_class(sym),
                 name=sym,
                 grp="Other",
                 exchange=None,

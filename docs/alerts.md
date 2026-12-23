@@ -227,8 +227,11 @@ to those words are rejected (422).
 | `POST /alerts/log/read` `{upTo?: id, ids?: id[]}`                          | web          | marks entries read; broadcasts `alerts.log`                                                                                                                                                                                                                                                                           |
 | `DELETE /alerts/log?alertId=`                                              | web          | 204; without `alertId` clears all                                                                                                                                                                                                                                                                                     |
 | `GET /alerts/channels`                                                     | web          | `{webhook:{configured, url: masked\|null}, telegram:{configured}, email:{configured, to: masked\|null}, ntfy\|gotify\|apprise\|slack\|mattermost:{configured, url: masked\|null}}`                                                                                                                                    |
-| `POST /alerts/channels/{channel}/test` `{webhookUrl?}`                     | web          | sends one test message synchronously (10 s timeout). 200 `{ok:true}`; 400 if not configured; 502 `{detail}` with the transport error. No log entry.                                                                                                                                                                   |
-| `POST /alerts/service/heartbeat` `ServiceHeartbeat`                        | service      | kept in memory (not in the DB): `{version, startedAt, series, liveSymbols, polledSeries, lastError, waiting}` (`waiting`: `[{alertId, reason, resumeAt}]`, default `[]`)                                                                                                                                              |
+| `GET /alerts/channels/config`                                              | web (admin)  | every channel's fields, `source` (`env`, `app` or null); secrets are never returned                                                                                                                                                                                                                                   |
+| `PUT\|DELETE /alerts/channels/{channel}/config` `{values}`                 | web (admin)  | save or remove a channel set up in the app; 409 when the environment configures it                                                                                                                                                                                                                                    |
+| `POST /alerts/channels/telegram/chats` `{botToken?}`                       | web (admin)  | the bot's recent chats, to find the chat ID                                                                                                                                                                                                                                                                           |
+| `POST /alerts/channels/{channel}/test` `{webhookUrl?}`                     | web          | sends one test message synchronously (10 s timeout). 200 `{ok:true}`; 400 if not configured; 502 `{detail}` with the transport error (generic for a `webhookUrl`). No log entry.                                                                                                                                      |
+| `POST /alerts/service/heartbeat` `ServiceHeartbeat`                        | service      | kept in memory (not in the DB): `{version, startedAt, series, liveSymbols, polledSeries, lastError, waiting, screener}` (`waiting`: `[{alertId, reason, resumeAt}]`, default `[]`)                                                                                                                                    |
 | `GET /alerts/service`                                                      | web          | heartbeat + `online` (last heartbeat less than 90 s ago) + `lastHeartbeatAt`; `{online:false}` before any heartbeat                                                                                                                                                                                                   |
 
 Lazy expiry: `GET /alerts`, `GET /alerts/{id}` and `fire` first run
@@ -645,7 +648,7 @@ Design notes: `docs/design/script-alerts.md`.
   `Intl.DateTimeFormat` at module load and keeps at most 64 zone formatters. A script that uses the removed
   APIs works on the chart but errors in alerts (`Intl is not defined`). `FinalizationRegistry` and
   `Atomics.waitAsync` are removed too (their callbacks run outside any time limit).
-  `docker-compose.yml` also caps the container (`mem_limit: 1280m`) as the last line of defence.
+  `docker-compose.yml` also caps the container (`mem_limit: 1536m`) as the last line of defence.
 - **Scripts are leaves.** A script reads only the series' own bars. The validator (`checkRegistry`) rejects an
   indicator whose source is a script output, and a script instance whose source is another instance
   (`unsupported_indicator`, "scripts can't feed other indicators or read them"). Scripts with `repaints: true`
@@ -732,6 +735,40 @@ Error statuses of an alert on a script (`status: error`, `statusReason`):
 If `GET /api/user-scripts` fails before it ever succeeded, alerts on scripts are not attached (and not errored)
 until a later sync succeeds; after that, a failed refresh keeps the last known catalog.
 
+### 2.9 Screener script columns
+
+The service also computes the screener's script columns (one plot output of a saved script, on daily bars, for the
+whole screener universe), as it is the only part of TickerGlass that runs scripts server-side
+(`screener/worker.ts`). `ALERTS_SCREENER=false` turns it off.
+
+- **Pull.** Every 30 s it asks `GET /api/screener/scripts/work` (`X-Alerts-Token`) for a due column, reads the bars
+  with `GET /api/screener/scripts/bars?symbols=...&asOf=...` (25 symbols per request) and posts
+  `POST /api/screener/scripts/results` in batches of up to 200 values. If results are refused (not a 409) or the
+  API keeps failing, it reports the column once as failed, without values, and leaves it; the API gives up on an
+  abandoned column after 3 claims. Error texts lose control characters and are cut at 500 characters. The
+  heartbeat's `screener` flag says whether the worker is on. After a finished column it asks again at once; one column runs at a time. A 409 (the column or script changed) drops the run; a 404 from an older API
+  backs off for 30 minutes. No provider is called.
+- **Own script process.** The columns run in a `ScriptHost` of their own with their own child process, started
+  for a run and disposed when nothing is due, capped at `ALERTS_SCREENER_PROCESS_MB` (256, at least 128). Faults,
+  holds, CPU budgets and crashes there never touch the alerts' scripts, and each column starts with a fresh
+  isolate. The isolate memory and load limits are the alerts' (`ALERTS_SCRIPT_MEMORY_MB`,
+  `ALERTS_SCRIPT_LOAD_MS`).
+- **Values.** Per symbol the script computes over the bars in one series (daily, the symbol's exchange timezone
+  from the API: `UTC` for crypto, `America/New_York` when it names none or an unknown one; and its session, which starts the trading day when it
+  wraps midnight) and the last two values of the output are kept, the same as an alert on that script sees on daily bars.
+  A symbol without bars is empty (a column where none has bars ends with "no daily prices are stored yet"); one whose script throws, runs out of time or gives a non-finite last value is
+  empty and counted as failed.
+- **State outside `ta`.** The symbols of a column share one isolate, so a script's own variables could carry over
+  from one symbol to the next. Three tests end such a column with "keep state in `ta`; see Check" (no values are
+  taken): the alerts' Check (same 50 live bars) on the first symbol with more than 50 bars, limited by
+  `ALERTS_SCRIPT_LOAD_MS`; and, after the last symbol, a recompute of the first symbol in the same isolate and of
+  the last one in a fresh isolate, both of which must give the same two values. They are samples: state that only
+  some symbols in the middle of the list see can pass.
+- **Limits.** 2 s per symbol, 120 s per column, 5 symbols over their time end the run. Running out of memory or a
+  dead script process ends the run with the reason; the next column is not held back.
+- **Refused before running:** `repaints: true` scripts, a missing or out-of-date saved manifest, an output that is
+  not a plot, inputs that no longer match.
+
 ## 3. Node service (`services/alerts`)
 
 ### 3.1 Modules
@@ -746,6 +783,7 @@ until a later sync succeeds; after that, a failed refresh keeps the last known c
 | `series.ts` | `Series` per key `symbol                                                                                                                                                                                                      | interval | prepost`: `resolveSymbol`, history load (§3.4), `subscribe`, close detection (§2.4), poll fallback (§3.6), `IndicatorRuntime`, timeline/calendar, drawings cache; emits samples to its alerts |
 | `operands.ts` | per sample: computes each distinct operand once (`price`, indicator output by instance hash, drawing level by drawing id+part+scale) |
 | `scripts/` | user-script operands (§2.8): `host.ts` (faults, limits, CPU budget), `validate.ts` (checks of every isolate result), `remoteIsolates.ts` + `child.ts` + `childProtocol.ts` (the isolates' child process and its IPC), `isolates.ts` (isolates in one process), `isolate-entry.ts` + `hardening.ts` (run inside the isolate), `catalog.ts` (script list, validator registry), `userSeries.ts` (per-series instances and value cache) |
+| `screener/` | screener script columns (§2.9): `worker.ts`, `protocol.ts` (wire types) |
 | `alert-runner.ts` | wraps `createAlertEvaluator` from `@tickerglass/alerts` for one alert revision; renders the message; queues fires |
 | `fires.ts` | fire queue: `POST /fire` with the same `fireId` until 2xx, 409 (drop and reload the alert) or 404/422 (drop); in order per alert |
 | `state.ts` | dirty set of alert states; flush with `PUT /alerts/states` every `ALERTS_STATE_FLUSH_MS` (5 s) and on shutdown |
@@ -847,14 +885,27 @@ a native addon kept `external` in the bundle, installed with `pnpm deploy --prod
 `node_modules` from its prebuilt binary (no compiler in any stage), which is why the node stages are
 `node:24-slim`. The image starts `node --no-node-snapshot dist/index.js` (required by `isolated-vm`). Dev and
 tests build the isolate bundle and the child entry on demand with esbuild. `docker-compose.yml` passes the
-service env (§4.1) and caps the container at `mem_limit: 1280m` (service plus the script process, which is limited
-by `ALERTS_SCRIPT_PROCESS_MB`).
+service env (§4.1) and caps the container at `mem_limit: 1536m` (service plus the script processes, which are limited
+by `ALERTS_SCRIPT_PROCESS_MB` and `ALERTS_SCREENER_PROCESS_MB`).
 
 ## 4. Notifications
 
-### 4.1 Configuration (env)
+### 4.1 Configuration
 
-API (`settings.py`, `.env.example`):
+Set channels up in **Settings -> Channels**. No files or restart needed; alerts, screener alerts, filing alerts
+and the digest all deliver through them. Only admins can change them. Passwords, tokens and webhook addresses are
+stored encrypted in the local database (never exported) and are never shown again.
+
+Environment variables (below) are optional. When they set up a channel completely, they win and that channel is
+locked in Settings. Values from the two places are never mixed within a channel.
+
+Addresses entered in the app may point at this computer or the local network only in the desktop app, with sign-in
+turned on, or with `ALERTS_WEBHOOK_ALLOW_PRIVATE=true`.
+
+Encryption uses the same key as broker sync (`BROKER_SECRET_KEY`, else derived from `AUTH_SECRET`, else a key file
+next to the database). A backup restored without that key asks for the channels again.
+
+Environment variables (`settings.py`, `.env.example`):
 
 | Variable                                                                                                                         | Default                                             | Meaning                                                                                                                                                                                                                                                            |
 | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -873,12 +924,12 @@ API (`settings.py`, `.env.example`):
 Service (`docker-compose.yml` `alerts.environment`): `API_URL` (`http://api:8000`), `ALERTS_INTERNAL_TOKEN`,
 `ALERTS_POLL_MS` (30000), `ALERTS_CLOSE_GRACE_S` (60), `ALERTS_MIN_REFIRE_S` (60), `ALERTS_STATE_FLUSH_MS`
 (5000), `ALERTS_MAX_BARS` (5000), `ALERTS_MAX_DRAWING_BARS` (20000), `ALERTS_SCRIPT_MEMORY_MB` (128),
-`ALERTS_SCRIPT_LOAD_MS` (10000), `ALERTS_SCRIPT_TICK_MS` (250), `ALERTS_SCRIPT_CPU_PCT` (20), `ALERTS_SCRIPT_CPU_TOTAL_PCT` (50), `ALERTS_SCRIPT_PROCESS_MB` (768; §2.8), `ALERTS_SHUTDOWN_MS` (8000; hard limit for draining fires and writing state on stop, keep it under the container's stop grace period, 10 s by default in Docker), `ALERTS_LOG_LEVEL` (`info`).
+`ALERTS_SCRIPT_LOAD_MS` (10000), `ALERTS_SCRIPT_TICK_MS` (250), `ALERTS_SCRIPT_CPU_PCT` (20), `ALERTS_SCRIPT_CPU_TOTAL_PCT` (50), `ALERTS_SCRIPT_PROCESS_MB` (768; §2.8), `ALERTS_SCREENER` (true) and `ALERTS_SCREENER_PROCESS_MB` (256; §2.9), `ALERTS_SHUTDOWN_MS` (8000; hard limit for draining fires and writing state on stop, keep it under the container's stop grace period, 10 s by default in Docker), `ALERTS_LOG_LEVEL` (`info`).
 
-Secrets live only in env: the browser never sees them, and `GET /alerts/channels` masks URLs and addresses
+Saved secrets never reach the browser again, and `GET /alerts/channels` masks URLs and addresses
 (scheme and host only, no userinfo, path or query). `APPRISE_URLS` and all tokens are never returned. Invalid
 `NTFY_PRIORITY` / `GOTIFY_PRIORITY` values fail settings validation at startup. ntfy, Gotify, Apprise, Slack and Mattermost URLs come
-from the operator's env and are usually LAN hosts (`http://gotify`, `http://apprise:8000`), so they may point at
+from the operator's env are usually LAN hosts (`http://gotify`, `http://apprise:8000`), so they may point at
 private addresses; the scheme must be http(s) with a host (checked at startup; `NTFY_URL` must not contain a query string, use `NTFY_TOKEN`). `user:pw@` userinfo in any HTTP channel URL (webhook, ntfy, Gotify, Apprise) is sent as `Authorization: Basic` and never appears in errors or logs; an explicit header such as the ntfy bearer token wins. There is no Python `apprise` dependency: the API talks to an
 Apprise API server (caronc/apprise-api).
 

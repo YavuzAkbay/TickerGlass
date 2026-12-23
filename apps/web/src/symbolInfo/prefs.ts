@@ -8,6 +8,7 @@ export type SectionId =
   | 'moreStats'
   | 'insiders'
   | 'filings'
+  | 'earnings'
   | 'holders'
   | 'events'
   | 'news'
@@ -20,6 +21,7 @@ export const DEFAULT_OPEN: Record<SectionId, boolean> = {
   moreStats: false,
   insiders: false,
   filings: false,
+  earnings: false,
   holders: false,
   events: true,
   news: true,

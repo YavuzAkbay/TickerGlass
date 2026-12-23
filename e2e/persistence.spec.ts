@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { expect, pickTool, test } from './fixtures';
+import { expect, openIndicatorPicker, pickTool, test } from './fixtures';
 import { firstChart, freshBoot } from './persistence';
 
 declare global {
@@ -18,7 +18,7 @@ async function restored(page: Page, name = 'Untitled') {
 }
 
 async function addSma(page: Page) {
-  await page.getByRole('button', { name: 'Indicators', exact: true }).click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await search.fill('Simple Moving Average');
   await expect(page.locator('.ind-row').first()).toBeVisible();

@@ -267,6 +267,10 @@
 .wlp-head {
   flex: 0 0 auto;
   height: 30px;
+  /* Follows the rows' horizontal scroll (PageTable). */
+  /* The same (empty, unpainted) vertical scrollbar as the body: same width, same scroll range.
+     Not `scrollbar-gutter`: Chrome then stops 8px short of the far right. */
+  overflow: hidden scroll;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   color: var(--muted);
@@ -332,10 +336,19 @@
   cursor: default;
 }
 
+/* Every row is as wide as its tracks, so the body scrolls exactly as far as the header. */
+.wlp-row,
+.wlp-body .wl-section {
+  min-width: var(--wlp-min-w);
+}
+
+.wlp-body::-webkit-scrollbar-corner {
+  background: transparent;
+}
 .wlp-body {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
   overscroll-behavior: contain;
 }
 
@@ -384,9 +397,12 @@
   font-weight: 600;
 }
 .wlp-sym-text {
+  flex: 0 0 auto;
+}
+.wlp-sym .rb {
+  flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-x: clip;
 }
 .wlp-cell {
   overflow: hidden;
@@ -769,7 +785,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .wlp-header {
     height: 44px;
   }
@@ -829,5 +845,126 @@
 @media (prefers-reduced-motion: reduce) {
   .wlp-bulk {
     animation: none;
+  }
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .wlp-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wlp-add {
+    flex: 0 0 auto;
+    min-width: 40px;
+    height: 40px;
+    white-space: nowrap;
+  }
+  .wlp-head-btn,
+  .wlp-tool-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .wlp-tab {
+    height: 40px;
+  }
+  .wlp-tab-new {
+    min-width: 40px;
+  }
+  /* Table: header follows the rows, the symbol column stays. */
+  .wlp-head {
+    height: 40px;
+  }
+  .wlp-head > :first-child,
+  .wlp-row > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    align-self: stretch;
+    margin: 0 -8px 0 -9px;
+    padding: 0 8px 0 9px;
+    background: var(--panel);
+  }
+  /* Sticky offsets start inside the scroller's padding: the header has 12px of it. */
+  .wlp-head > :first-child {
+    left: -12px;
+  }
+  .wlp-row > :first-child {
+    background:
+      linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent)), var(--bg);
+  }
+  .wlp-row:hover {
+    --row-tint: var(--hover);
+  }
+  .wlp-row.current,
+  .wlp-row.active {
+    --row-tint: var(--active-bg);
+  }
+  /* The pinned cell would hide the selection outline: it draws its own part. */
+  .wlp-row.selected > :first-child {
+    box-shadow:
+      inset 1px 0 0 color-mix(in srgb, var(--accent) 60%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--accent) 60%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .wlp-sym .rb {
+    overflow: visible;
+  }
+  .wlp-filter {
+    height: 40px;
+  }
+  .wlp-toolbar {
+    height: 46px;
+  }
+  /* The flags get a row of their own: seven 40px targets do not fit beside the name. */
+  .wlp-detail-head {
+    flex-wrap: wrap;
+  }
+  .wlp-detail-flags {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .wlp-flag-dot {
+    position: relative;
+    margin: 10px;
+  }
+  .wlp-flag-dot::before {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
+  .wlp-detail-flags {
+    gap: 0;
+  }
+  .wlp-detail-close {
+    width: 40px;
+    height: 40px;
+  }
+  .wlp-detail > * {
+    flex-shrink: 0;
+  }
+  /* Dragging the header down closes the sheet (useSwipeDown). */
+  .wlp-detail-head {
+    touch-action: none;
+  }
+  .wlp-detail-actions .io-btn,
+  .wlp-detail-trend-head button {
+    height: 40px;
+  }
+  .wlp-detail-badge,
+  .wlp-detail-state {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 430px) {
+  .wlp-add-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

@@ -52,6 +52,7 @@ from .services.bars import BarService, TailPolicy
 from .services.breadth.store import BreadthStore
 from .services.cache_gate import CacheGate
 from .services.cache_source import clear_market_tables, ensure_cache_source
+from .services.holds import UpstreamHold
 from .services.local import LocalStore
 from .services.maintenance import CacheMaintenance
 from .services.market import MarketService
@@ -210,6 +211,10 @@ def _archive_source(runtime: ProviderRuntime) -> str | None:
     return cache_source(runtime.spec, runtime.config)
 
 
+#: Providers that limit by IP address, not by API key.
+KEYLESS_PROVIDERS = frozenset({"yahoo", "stooq", "crypto"})
+
+
 def build_stack(
     spec: ProviderSpec | None,
     user_settings: Settings,
@@ -234,6 +239,11 @@ def build_stack(
         )
     eff = runtime.settings
     guard = runtime.guard
+    if spec is not None and spec.id in KEYLESS_PROVIDERS and eff.upstream_cooldown_max_s > 0:
+        # These block by address: a pause survives a restart or switching away and back.
+        hold = UpstreamHold(engine, _archive_source(runtime) or spec.id)
+        guard.hold(hold.left())
+        guard.on_hold = hold.extend
     prov = runtime.provider
     refresher = ThreadPoolExecutor(max_workers=2, thread_name_prefix="cache-refresh")
     symbol_service = SymbolService(
@@ -398,6 +408,9 @@ class ProviderSwitcher:
         self._last_switch: float | None = None
         self.lock = asyncio.Lock()
         self._closed = False
+        #: The copy of the cached bars into an archive just switched on; and what ends it.
+        self._seeding: asyncio.Task[None] | None = None
+        self._stop_seeding = threading.Event()
 
     @property
     def current(self) -> MarketStack:
@@ -522,6 +535,45 @@ class ProviderSwitcher:
                 )
             dropped = current.market_service.clear_caches() + current.symbol_service.clear_caches()
             return stack, deleted, dropped
+
+    @property
+    def archive_seeding(self) -> bool:
+        """Whether cached bars are being copied into an archive just switched on."""
+        return self._seeding is not None and not self._seeding.done()
+
+    async def set_archive(self, enabled: bool) -> None:
+        """Switch the history archive on or off without a restart: the stack is rebuilt on
+        the same provider with or without it. Switched on, the cached bars are then copied
+        into it in the background; a provider switch or cache clear waits for the copy."""
+        if not enabled:
+            self._stop_seeding.set()
+        async with self.lock:
+            if self._closed:
+                raise SwitchRefused(503, "shutting_down", "the API is shutting down")
+            archive = self._archive
+            if archive is None or archive.enabled == enabled:
+                return
+            current = self.current
+            generation = await asyncio.to_thread(self._gate.advance)
+            archive.enabled = enabled
+            await self._activate(
+                current, current.runtime, generation, current.selected_by, reset_hub=False
+            )
+            if enabled:
+                self._stop_seeding = threading.Event()
+                self._seeding = asyncio.create_task(self._seed_archive(self._stop_seeding))
+
+    async def _seed_archive(self, stop: threading.Event) -> None:
+        async with self.lock:
+            # Read under the lock: the provider may have been switched since.
+            archive = self.current.archive
+            if archive is None or self._closed:
+                return
+            try:
+                await asyncio.to_thread(archive.seed, stop)
+            except Exception:
+                # New fetches are archived all the same; the next start copies the rest.
+                log.exception("could not copy the cached bars into the history archive")
 
     def _wipe(self) -> dict[str, int]:
         with Session(self._engine) as session, session.begin():
@@ -664,6 +716,7 @@ class ProviderSwitcher:
 
     async def close(self) -> None:
         """Retire the installed stack (app shutdown); no switch can start afterwards."""
+        self._stop_seeding.set()
         async with self.lock:
             self._closed = True
             await self._retire(self.current)

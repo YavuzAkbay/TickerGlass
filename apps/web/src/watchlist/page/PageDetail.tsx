@@ -16,6 +16,9 @@ import { flagLabel } from '../../sidebar/watchlist/rowMenu';
 import { Sparkline } from '../../sidebar/watchlist/Sparkline';
 import { openContextMenu } from '../../ui/ContextMenu';
 import { IconButton } from '../../ui/IconButton';
+import { useBackLayer } from '../../ui/useBackLayer';
+import { useIsMobile } from '../../ui/useMediaQuery';
+import { useSwipeDown } from '../../ui/useSwipeDown';
 import { toast } from '../../ui/Toast';
 import { SymbolInfo } from '../../symbolInfo/SymbolInfo';
 import { moveWithReport } from '../actions';
@@ -50,10 +53,15 @@ export function PageDetail({ symbol, listRef, onOpen, onClose }: Props) {
   const lists = useWatchlistStore((s) => s.lists);
   const [period, setPeriod] = useState<(typeof PERIODS)[number]['key']>('3M');
   const limit = PERIODS.find((p) => p.key === period)!.limit;
+  // Phone: the pane is a sheet over the table, so Back and a swipe down on its header close it.
+  const phone = useIsMobile();
+  const close = () => onClose?.();
+  useBackLayer(!!symbol && !!onClose, close);
+  const swipe = useSwipeDown(close);
 
   if (!symbol)
     return (
-      <div className="wlp-detail wlp-detail-none">
+      <div key="none" className="wlp-detail wlp-detail-none">
         <ChartLine size={30} strokeWidth={1.2} aria-hidden="true" />
         <div className="wlp-empty-title">{t('wlp.detailNoneTitle')}</div>
         <div className="wlp-empty-text">{t('wlp.detailNoneText')}</div>
@@ -83,8 +91,8 @@ export function PageDetail({ symbol, listRef, onOpen, onClose }: Props) {
   };
 
   return (
-    <div className="wlp-detail" data-testid="wlp-detail">
-      <header className="wlp-detail-head">
+    <div key="open" className="wlp-detail" data-testid="wlp-detail">
+      <header className="wlp-detail-head" {...(phone ? swipe : {})}>
         <div className="wlp-detail-id">
           <span className="wlp-detail-symbol rs-num">{symbol}</span>
           {meta?.name ? <span className="wlp-detail-name">{meta.name}</span> : null}

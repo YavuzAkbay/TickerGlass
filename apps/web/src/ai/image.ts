@@ -55,12 +55,21 @@ export async function chartImage(
     focus.kind === 'selection'
       ? chart.takeScreenshot({ from: focus.from, to: focus.to, minAspect: MIN_ASPECT })
       : chart.takeScreenshot();
+  const blob = await encodeUnder(shot, maxBytes);
+  return blob ? base64(blob) : null;
+}
+
+/**
+ * The canvas as a PNG (JPEG when the PNG is too big), scaled down step by step until it is at
+ * most `maxBytes`; null when it cannot be made that small.
+ */
+export async function encodeUnder(shot: HTMLCanvasElement, maxBytes: number): Promise<Blob | null> {
   for (const side of [MAX_IMAGE_SIDE, 960, 720]) {
     const canvas = scaled(shot, side);
     const png = await toBlob(canvas, 'image/png');
-    if (png && png.size <= maxBytes) return base64(png);
+    if (png && png.size <= maxBytes) return png;
     const jpeg = await toBlob(canvas, 'image/jpeg', 0.85);
-    if (jpeg && jpeg.size <= maxBytes) return base64(jpeg);
+    if (jpeg && jpeg.size <= maxBytes) return jpeg;
   }
   return null;
 }

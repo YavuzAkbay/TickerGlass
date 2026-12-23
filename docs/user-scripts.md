@@ -258,6 +258,21 @@ version."
   running for alerts (their memory lives outside the isolate's limit). They work on the chart, so a script using
   them shows fine there but its alerts go to the error state (`Intl is not defined`). `calendarPeriod` is fine.
 
+### Scripts in the screener
+
+A plot output of a saved script, with its inputs, can be a column of the screener. The alerts service computes it
+on daily bars for every symbol of the screener (see [alerts](alerts.md), section 2.9), after each nightly snapshot
+and after the column or script is saved. It runs like an alert's script (no network, no `Intl`), with these
+differences:
+
+- 2 s per symbol and 120 s per column; 5 symbols over their time end the run.
+- A symbol where the script throws or the last value is not a number is left empty and counted as failed.
+- Keep state in `ta`: symbols of one column run in the same isolate one after another, so your own variables
+  outside `setup` carry over. The column runs [Check](#state-rules-live-ticks-and-check) on one symbol and
+  recomputes two at the end; a script whose values depend on what ran before is refused. A cache that does not
+  change the values (a lookup table) is fine.
+- Repainting scripts and scripts whose saved manifest is missing or out of date are refused.
+
 ## 6. Errors and limits
 
 **Errors in your code.** A script that throws (while loading, in `setup` or in `step`) turns the indicator's

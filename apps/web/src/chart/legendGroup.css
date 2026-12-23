@@ -14,6 +14,16 @@
   white-space: nowrap;
   cursor: pointer;
 }
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .lg-chip {
+    position: relative;
+  }
+  .lg-chip::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+}
 .lg-chip:hover {
   border-color: var(--border-strong);
 }

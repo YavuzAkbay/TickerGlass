@@ -66,17 +66,6 @@
 .lt-arrow:focus-visible {
   opacity: 1;
 }
-@media (max-width: 768px) {
-  .lt-arrow {
-    right: auto;
-    left: 0;
-    justify-content: flex-start;
-    padding: 0 0 3px 1px;
-  }
-  .lt-arrow svg {
-    transform: scaleX(-1);
-  }
-}
 .lt-arrow:hover {
   color: var(--text-strong);
   background: var(--hover);
@@ -529,11 +518,44 @@
 }
 
 /* Phones: dock buttons are full 44px targets (no room to borrow from neighbours). */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .io-icon-btn.lt-btn {
     width: 44px;
     min-width: 44px;
     height: 44px;
     margin: 0;
+  }
+}
+
+/* Phones: the flyout arrow gets its own 40px column beside the button (it is the only way
+   into a category by touch); the triangle still sits at the button's corner. */
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .tool-rail {
+    width: auto;
+    flex-basis: auto;
+    align-items: flex-start;
+  }
+  .tool-rail .lt-group {
+    width: 84px;
+    justify-content: flex-start;
+  }
+  .tool-rail .lt-arrow {
+    position: static;
+    width: 40px;
+    height: 44px;
+    padding: 0 0 8px 1px;
+    justify-content: flex-start;
+    opacity: 1;
+  }
+}
+
+/* Landscape phones are short: two columns instead of a scrolling one. */
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  .tool-rail {
+    display: grid;
+    grid-template-columns: repeat(2, 84px);
+  }
+  .tool-rail .lt-sep {
+    display: none;
   }
 }

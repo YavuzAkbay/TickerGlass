@@ -50,6 +50,8 @@ export type { SyncTimeRef } from './sync/time-map';
 export { buildTradingCalendar } from './drawings/calendar';
 export type { TradingCalendar } from './drawings/calendar';
 export { isEmbeddedImage } from './drawings/tools/image';
+export { positionStats } from './drawings/tools/position-common';
+export type { PositionStats } from './drawings/tools/position-common';
 export {
   ERASER_TOOL,
   MEASURE_TOOL,

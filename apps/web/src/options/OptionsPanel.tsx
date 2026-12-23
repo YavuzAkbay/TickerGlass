@@ -49,11 +49,17 @@ import {
   type OptTab,
 } from './prefs';
 import { SmileChart } from './SmileChart';
+import { Builder } from './strategy/Builder';
+import { legFromCell, quoteOf, type QuoteSide } from './strategy/fromChain';
+import { MAX_LEGS, useStrategies } from './strategy/store';
+import type { Leg } from './strategy/types';
+import { actionToast, toast } from '../ui/Toast';
 import './options.css';
 
 const TAB_KEYS: Record<OptTab, MessageKey> = {
   chain: 'opt.tab.chain',
   smile: 'opt.tab.smile',
+  builder: 'opt.tab.builder',
 };
 const SIDE_KEYS: Record<OptSide, MessageKey> = {
   both: 'opt.side.both',
@@ -175,6 +181,9 @@ const SIDE_COLS = [
   ['oi', 'opt.col.oi'],
 ] as const satisfies readonly (readonly [string, MessageKey])[];
 
+/** A bid / ask cell that adds a leg: the contract, which quote and the side it sits on. */
+export type PickLeg = (kind: 'call' | 'put', c: OptionContract, quote: QuoteSide) => void;
+
 function cellValues(c: OptionContract | null): string[] {
   return [
     fmtQuote(c?.bid),
@@ -186,18 +195,44 @@ function cellValues(c: OptionContract | null): string[] {
   ];
 }
 
-function SideCells({ c, side }: { c: OptionContract | null; side: 'call' | 'put' }) {
+function SideCells({
+  c,
+  side,
+  onPick,
+}: {
+  c: OptionContract | null;
+  side: 'call' | 'put';
+  onPick?: PickLeg | undefined;
+}) {
+  const t = useT();
   return (
     <>
-      {cellValues(c).map((v, i) => (
-        <td
-          key={SIDE_COLS[i]![0]}
-          className={`rs-num opt-${side}${c?.itm ? ' itm' : ''}`}
-          data-testid={`opt-${side}-${SIDE_COLS[i]![0]}`}
-        >
-          {v}
-        </td>
-      ))}
+      {cellValues(c).map((v, i) => {
+        const id = SIDE_COLS[i]![0];
+        const quote = id === 'bid' || id === 'ask' ? id : null;
+        const pickable = onPick && c && quote !== null && quoteOf(c, quote) !== null;
+        const cls = `rs-num opt-${side}${c?.itm ? ' itm' : ''}${pickable ? ' opt-pick' : ''}`;
+        return (
+          <td key={id} className={cls} data-testid={`opt-${side}-${id}`}>
+            {pickable && quote ? (
+              <button
+                type="button"
+                className="opt-pick-btn"
+                aria-label={t(quote === 'bid' ? 'opt.pick.sell' : 'opt.pick.buy', {
+                  side: t(side === 'call' ? 'opt.leg.call' : 'opt.leg.put'),
+                  strike: String(c.strike ?? ''),
+                  price: v,
+                })}
+                onClick={() => onPick(side, c, quote)}
+              >
+                {v}
+              </button>
+            ) : (
+              v
+            )}
+          </td>
+        );
+      })}
     </>
   );
 }
@@ -208,11 +243,14 @@ export function ChainTable({
   spot,
   currency,
   side = 'both',
+  onPick,
 }: {
   rows: readonly ChainRow[];
   spot: number | null;
   currency?: string | null | undefined;
   side?: OptSide;
+  /** Makes the bid and ask cells buttons that add a leg to the strategy builder. */
+  onPick?: PickLeg;
 }) {
   const t = useT();
   const shown = rowsOfSide(rows, side);
@@ -288,11 +326,11 @@ export function ChainTable({
                 data-testid={`opt-row-${fmtStrike(r.strike)}`}
                 aria-current={i === near ? 'true' : undefined}
               >
-                {showCalls ? <SideCells c={r.call} side="call" /> : null}
+                {showCalls ? <SideCells c={r.call} side="call" onPick={onPick} /> : null}
                 <th scope="row" className="rs-num opt-strike">
                   {fmtStrike(r.strike)}
                 </th>
-                {showPuts ? <SideCells c={r.put} side="put" /> : null}
+                {showPuts ? <SideCells c={r.put} side="put" onPick={onPick} /> : null}
               </tr>
             </Fragment>
           ))}
@@ -303,13 +341,62 @@ export function ChainTable({
   );
 }
 
-function ChainView({ data, tab, side }: { data: OptionsResponse; tab: OptTab; side: OptSide }) {
+/** Add the clicked quote to the symbol's strategy and offer to open the builder. */
+export function addLegFromChain(
+  symbol: string,
+  data: OptionsResponse,
+  kind: 'call' | 'put',
+  c: OptionContract,
+  quote: QuoteSide,
+  notify: (message: string, open: () => void, label: string) => void,
+  texts: { added: string; open: string; full: string },
+): Leg | null {
+  const leg = legFromCell(kind, c, quote, data.expiry);
+  if (!leg) return null;
+  const made = useStrategies.getState().addLeg(symbol, leg);
+  if (!made) {
+    toast(texts.full, 'error');
+    return null;
+  }
+  notify(texts.added, () => useOptionsPrefs.getState().set({ tab: 'builder' }), texts.open);
+  return made;
+}
+
+function ChainView({
+  data,
+  tab,
+  side,
+  symbol,
+}: {
+  data: OptionsResponse;
+  tab: OptTab;
+  side: OptSide;
+  symbol: string;
+}) {
   const t = useT();
   const rows = useMemo(() => buildRows(data.calls, data.puts), [data]);
+  const onPick: PickLeg = (kind, c, quote) => {
+    const label = `${t(quote === 'bid' ? 'opt.sb.sell' : 'opt.sb.buy')} 1 ${t(kind === 'call' ? 'opt.leg.call' : 'opt.leg.put')} ${c.strike ?? ''}`;
+    addLegFromChain(
+      symbol,
+      data,
+      kind,
+      c,
+      quote,
+      (message, open, action) => actionToast(message, [{ label: action, run: open }], 'info', 5000),
+      {
+        added: t('opt.pick.added', { leg: label }),
+        open: t('opt.pick.open'),
+        full: t('opt.sb.legCap', { max: MAX_LEGS }),
+      },
+    );
+  };
   if (rows.length === 0)
     return <Box testId="opt-empty" title={t('opt.emptyTitle')} text={t('opt.empty')} />;
   if (tab === 'smile') return <SmileChart calls={data.calls} puts={data.puts} spot={data.spot} />;
-  return <ChainTable rows={rows} spot={data.spot} currency={data.currency} side={side} />;
+  return (
+    <ChainTable rows={rows} spot={data.spot} currency={data.currency} side={side} onPick={onPick} />
+  );
 }
 
 export function OptionsPanel() {
@@ -345,7 +432,8 @@ export function OptionsPanel() {
       </div>
     );
   else if (!data) body = <Skeleton />;
-  else body = <ChainView data={data} tab={tab} side={side} />;
+  else if (tab === 'builder') body = <Builder symbol={symbol} data={data} />;
+  else body = <ChainView data={data} tab={tab} side={side} symbol={symbol} />;
 
   const usable = caps.options && (load.kind === 'ready' || load.kind === 'loading');
   return (

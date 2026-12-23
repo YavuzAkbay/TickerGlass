@@ -84,8 +84,9 @@ export async function fetchOptions(
   symbol: string,
   expiry?: string,
   signal?: AbortSignal,
+  opts: { fresh?: boolean } = {},
 ): Promise<OptionsResponse> {
-  const hit = cachedOptions(symbol, expiry);
+  const hit = opts.fresh ? undefined : cachedOptions(symbol, expiry);
   if (hit) return hit;
   const data = await requestJson<OptionsResponse>(
     'GET',

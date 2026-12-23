@@ -252,6 +252,10 @@
 
 /* ---- buttons + inputs ---- */
 .io-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   height: 32px;
   padding: 0 16px;
   border-radius: 9px;
@@ -259,8 +263,18 @@
   background: transparent;
   font-weight: 550;
   cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    opacity var(--dur-1) var(--ease-out),
+    scale var(--dur-1) var(--ease-out),
+    translate var(--dur-1) var(--ease-out);
 }
-.io-btn:hover {
+.io-btn > svg {
+  flex: none;
+}
+.io-btn:hover:where(:not(:disabled)) {
   background: var(--hover);
 }
 .io-btn-primary {
@@ -268,9 +282,13 @@
   border-color: var(--accent);
   color: var(--on-accent);
 }
-.io-btn-primary:hover {
+.io-btn-primary:hover:where(:not(:disabled)) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+}
+.io-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .io-input {
   height: 32px;
@@ -295,6 +313,46 @@
 .io-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* ---- on/off switch (a checkbox with role="switch") ---- */
+.io-switch {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.io-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: translate var(--dur-2) var(--ease-out);
+}
+.io-switch:checked {
+  background: var(--accent);
+}
+.io-switch:checked::after {
+  translate: 14px 0;
+}
+.io-switch:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.io-switch:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 /* ---- toasts ---- */
@@ -444,7 +502,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   /* Bottom action sheet (menus, context menus, submenus). */
   .io-popover-backdrop {
     position: fixed;
@@ -483,9 +541,28 @@
       max-height: min(70dvh, 560px);
     }
   }
+  /* The handle a sheet is swiped down by. */
+  .io-sheet-grab {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    background: inherit;
+    touch-action: none;
+  }
+  .io-sheet-grab::before {
+    content: '';
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-strong);
+  }
   .io-sheet .io-menu {
     min-width: 0;
-    padding: 8px 0;
+    padding: 0 0 8px;
   }
   .io-sheet .io-menu-item {
     height: 48px;
@@ -652,6 +729,58 @@
   }
 }
 
+/* ---- shared small motions ----
+   .io-spin: a working icon (linear). .io-enter: content that replaces other content in place
+   (a section, a result), a short rise and fade; key the element to replay it.
+   Reveal (ui/Reveal.tsx): inline content that opens and closes with its height. */
+.io-spin {
+  animation: io-spin 0.9s linear infinite;
+}
+@keyframes io-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+.io-enter {
+  animation: io-enter var(--dur-2) var(--ease-out);
+}
+@keyframes io-enter {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+.io-reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--dur-2) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out);
+}
+.io-reveal[data-state='closed'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-in);
+}
+.io-reveal-in {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px; /* focus rings */
+}
+@media (prefers-reduced-motion: reduce) {
+  .io-spin,
+  .io-enter {
+    animation: none;
+  }
+  .io-reveal,
+  .io-switch,
+  .io-switch::after {
+    transition: none;
+  }
+}
+
 /* ---- press-down: one shared feedback for the app's buttons ----
    Individual `scale`/`translate` (not `transform`) so it composes with anything already
    transformed. Zero specificity (:where) so a component can opt out or tune it. Drag handles,
@@ -710,7 +839,7 @@
     inset: -2px -1px;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   /* Phone chips live in the strip (no canvas under it), so they can reach its full 44px. */
   .ax-chip::before {
     inset: -6px -1px;
@@ -720,5 +849,14 @@
     content: '';
     position: absolute;
     inset: -2px 0; /* 40px -> 44px tall; the width comes from flex-basis */
+  }
+}
+
+/* Landscape phones: menu sheets use the height there is, centred. */
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  .io-popover.io-sheet {
+    left: max(env(safe-area-inset-left), calc(50% - 240px)) !important;
+    right: max(env(safe-area-inset-right), calc(50% - 240px));
+    max-height: calc(100dvh - 24px);
   }
 }

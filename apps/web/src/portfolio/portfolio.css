@@ -385,11 +385,6 @@
   outline: var(--focus-ring);
   outline-offset: -2px;
 }
-@media (hover: none) {
-  .pf-pos-acts {
-    display: none;
-  }
-}
 .pf-disclosure {
   display: flex;
   align-items: center;
@@ -839,6 +834,32 @@ button.pf-row:focus-visible {
   justify-content: space-between;
   gap: 8px;
 }
+.pf-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.pf-plan-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.pf-badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+.pf-badge-planned {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.pf-badge-filled {
+  color: var(--up);
+}
 .pf-chips {
   display: flex;
   flex-wrap: wrap;
@@ -854,6 +875,34 @@ button.pf-row:focus-visible {
   color: var(--accent-text);
   font-size: 11px;
   line-height: 18px;
+}
+.pf-status-chips {
+  margin: 8px 12px 0;
+}
+.pf-chip-btn {
+  border: 0;
+  background: var(--raised);
+  color: var(--text-muted);
+  line-height: 22px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.pf-chip-btn:hover {
+  color: var(--text);
+}
+.pf-chip-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.pf-chip-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.pf-entry-head .pf-badge {
+  margin-left: 6px;
+  font-weight: 400;
 }
 .pf-chip button {
   display: inline-flex;
@@ -1175,11 +1224,6 @@ select.pf-ccy {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
-/* Native selects add their own inner indent; line their text up with the inputs'. */
-.pf-form select.io-input {
-  padding-left: 6px;
-}
-
 /* Allocation tab */
 .pf-alloc {
   display: flex;
@@ -1244,6 +1288,11 @@ select.pf-ccy {
 .pf-donut-track {
   stroke: var(--raised);
 }
+.pf-donut-arc {
+  transition:
+    stroke-dasharray var(--dur-3) var(--ease-move),
+    stroke-dashoffset var(--dur-3) var(--ease-move);
+}
 .pf-donut-center {
   position: absolute;
   inset: 0;
@@ -1285,6 +1334,10 @@ select.pf-ccy {
   padding: 7px 8px;
   border-radius: 10px;
   font-size: 12px;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.pf-alloc-item:hover {
+  background: var(--hover);
 }
 .pf-alloc-dot {
   width: 8px;
@@ -1317,6 +1370,7 @@ select.pf-ccy {
   display: block;
   height: 100%;
   border-radius: 2px;
+  transition: width var(--dur-3) var(--ease-move);
 }
 .pf-alloc-limits {
   display: flex;
@@ -1332,7 +1386,7 @@ select.pf-ccy {
 }
 .pf-alloc-limit .io-input {
   width: 56px;
-  height: 26px;
+  height: 28px;
   font-size: 12px;
 }
 
@@ -1367,6 +1421,8 @@ select.pf-ccy {
 }
 .pf-corr-table th {
   overflow: hidden;
+  padding: 0;
+  letter-spacing: -0.02em;
   color: var(--muted);
   font-size: 9px;
   font-weight: 600;
@@ -1483,6 +1539,15 @@ select.pf-ccy {
   font-family: inherit;
   font-size: 11px;
 }
+.pf-inc-table :is(th, td) + :is(th, td) {
+  padding-left: 8px;
+}
+.pf-inc-table tbody tr {
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.pf-inc-table tbody tr:hover {
+  background: var(--hover);
+}
 .pf-inc-table th:first-child {
   max-width: 80px;
   overflow: hidden;
@@ -1529,11 +1594,12 @@ select.pf-ccy {
 .pf-rb-add .io-input {
   flex: 1;
   min-width: 0;
-  height: 26px;
+  height: 28px;
   font-size: 12px;
 }
-.pf-rb-small {
-  height: 26px;
+/* Two classes: ui.css sets the .io-btn height and may load after this file. */
+.io-btn.pf-rb-small {
+  height: 28px;
   padding: 0 10px;
   font-size: 12px;
 }
@@ -1560,23 +1626,24 @@ select.pf-ccy {
 }
 .pf-rb-pct {
   width: 64px;
-  height: 26px;
+  height: 28px;
   font-size: 12px;
 }
 .pf-rb-unit {
   color: var(--muted);
   font-size: 12px;
 }
-.pf-rb-x {
-  width: 24px;
-  height: 24px;
+.io-btn.pf-rb-x {
+  width: 28px;
+  height: 28px;
   padding: 0;
+  border-color: transparent;
 }
 .pf-rb-sum {
-  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
 .pf-rb-dirty {
-  color: var(--accent, hsl(38 85% 62%));
+  color: var(--star);
   font-size: 11px;
 }
 .pf-rb-deposit {
@@ -1596,9 +1663,13 @@ select.pf-ccy {
 }
 .pf-rb-trade td {
   padding: 2px 0 5px;
+  font-family: var(--font);
   font-size: 11px;
   text-align: left;
   white-space: normal;
+}
+.pf-rb-trade .pf-money {
+  font-family: var(--font-num);
 }
 .pf-rb-trade td:last-child:not([colspan='5']) {
   text-align: right;
@@ -1643,4 +1714,190 @@ select.pf-ccy {
   width: 56px;
   height: 28px;
   font-size: 12px;
+}
+
+/* Broker sync dialog */
+.pf-bk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--raised);
+}
+.pf-bk-card p {
+  margin: 0;
+}
+.pf-bk-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.pf-bk-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.pf-bk-creds .io-input {
+  flex: 1;
+  min-width: 120px;
+}
+.pf-bk-card .wl-seg {
+  margin: 0;
+}
+.pf-bk-add {
+  margin-top: 4px;
+}
+
+/* Journal: stats view and coach */
+.pf-js {
+  padding-bottom: 12px;
+}
+.pf-js .pf-stats {
+  margin: 10px 14px 0;
+}
+.pf-js .pf-section {
+  margin-right: 14px;
+}
+.pf-js-table th:first-child {
+  max-width: 80px;
+}
+/* Six columns in a narrow panel: tighter than the other tables. */
+.pf-js-table :is(th, td) + :is(th, td) {
+  padding-left: 6px;
+}
+.pf-js-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pf-js-sort:hover {
+  color: var(--text);
+}
+.pf-js-sort:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.pf-js-small td,
+.pf-js-small th {
+  opacity: 0.6;
+}
+.pf-js-disc {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 0 14px;
+  font-size: 12px;
+}
+.pf-js-disc dt {
+  color: var(--muted);
+}
+.pf-js-disc dd {
+  margin: 0;
+  font-family: var(--font-num);
+  text-align: right;
+}
+.pf-coach {
+  margin: 18px 14px 0;
+}
+.pf-js {
+  padding-top: 6px;
+}
+.pf-js .pf-stats .pf-stat:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* No hover: each row shows one "…" for the menu that long press also opens. */
+.pf-tx-more {
+  display: none;
+}
+@media (hover: none) {
+  .pf-pos,
+  .pf-tx {
+    display: flex;
+    align-items: center;
+  }
+  .pf-pos-main,
+  .pf-tx > .pf-row {
+    flex: 1;
+    min-width: 0;
+  }
+  .pf-pos-acts,
+  .pf-pos:hover .pf-pos-acts,
+  .pf-pos:focus-within .pf-pos-acts {
+    position: static;
+    display: flex;
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+  .pf-pos-acts button:not(.pf-pos-more) {
+    display: none;
+  }
+  .pf-pos-acts .pf-pos-more,
+  .pf-tx-more {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .pf-panel input,
+  .pf-panel select,
+  .pf-panel textarea,
+  .pf-filter input {
+    font-size: 16px;
+  }
+  .pf-panel .pf-pick,
+  .pf-panel .io-btn.pf-btn,
+  .pf-panel .io-btn.pf-rb-small,
+  .pf-panel .io-btn.pf-rb-x,
+  .pf-panel .pf-pill {
+    min-width: 40px;
+    height: 40px;
+  }
+  /* The label sets the width; the padding keeps the shortest one 40px wide. */
+  .pf-sort.wl-seg button,
+  .pf-an-bar .wl-seg.pf-sort button {
+    height: 40px;
+    padding: 0 12px;
+  }
+  .pf-count,
+  .pf-pos-ccy,
+  .pf-kind,
+  .pf-pill-num,
+  .pf-corr-table th,
+  .pf-corr-table td,
+  .pf-gains-sub {
+    font-size: 11px;
+  }
+  /* SVG units: the chart is drawn about 1.2x its viewBox, so this renders near 11px. */
+  .pf-inc-axis {
+    font-size: 9.2px;
+  }
+  .pf-panel .pf-chip-btn {
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+    padding: 0 12px;
+  }
 }

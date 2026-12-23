@@ -43,6 +43,9 @@ const view = (over: Partial<McpViewProps> = {}): string =>
       tokens={parseTokens([row()])}
       loadError={null}
       endpoint="on"
+      admin
+      switching={false}
+      onToggle={() => undefined}
       name=""
       expiry="never"
       busy={false}
@@ -119,10 +122,15 @@ describe('McpView list', () => {
     expect(html).toContain('Try again');
   });
 
-  it('shows the not-enabled note only when the endpoint answered 404', () => {
-    expect(view({ endpoint: 'off' })).toContain('MCP_ENABLED=true');
-    expect(view({ endpoint: 'on' })).not.toContain('MCP_ENABLED');
-    expect(view({ endpoint: 'unknown' })).not.toContain('MCP_ENABLED');
+  it('admins get a switch, others the state, nobody a server variable', () => {
+    const off = view({ endpoint: 'off' });
+    expect(off).toContain('role="switch"');
+    expect(off).not.toMatch(/MCP_[A-Z]+/);
+    expect(view({ endpoint: 'on' })).toMatch(/role="switch"[^>]*checked=""/);
+    const user = view({ endpoint: 'off', admin: false });
+    expect(user).toContain(t('mcp.offUser'));
+    expect(user).not.toContain('role="switch"');
+    expect(view({ endpoint: 'unknown' })).not.toContain('mcp-status');
   });
 
   it('blocks creating at 20 active tokens and says why', () => {

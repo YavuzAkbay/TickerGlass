@@ -146,6 +146,7 @@ function PositionRow({ row, base, showFx }: { row: ValuationRow; base: string; s
         <button
           type="button"
           title="More actions"
+          className="pf-pos-more"
           aria-label={`More actions for ${row.symbol}`}
           aria-haspopup="menu"
           onClick={(e) => {

@@ -36,6 +36,11 @@ describe('DesktopView', () => {
     expect(boxes[2]).toContain('checked');
   });
 
+  it('offers the automatic update check only where updates can be installed', () => {
+    expect(view()).not.toContain('Tell me about new versions');
+    expect(view({ autoUpdate: true })).toContain('Tell me about new versions');
+  });
+
   it('disables the toggles while a change is being saved', () => {
     expect(view({ busy: true }).match(/disabled/g)?.length).toBeGreaterThanOrEqual(3);
   });

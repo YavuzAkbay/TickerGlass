@@ -1,7 +1,16 @@
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, SearchX } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  History,
+  SearchX,
+} from 'lucide-react';
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
@@ -15,6 +24,7 @@ import type { LiveQuote } from '../../quotes/types';
 import { changeClass, fmtCap, fmtSigned } from '../../sidebar/format';
 import { useChartView } from '../../store/chartView';
 import { DropdownMenu } from '../../ui/Menu';
+import { useIsMobile } from '../../ui/useMediaQuery';
 import { useVirtualRows } from '../../ui/virtualRows';
 import { clampPage, PAGE_SIZES, pageCount, pageResults, type ScreenerSortKey } from '../model';
 import {
@@ -37,7 +47,13 @@ import {
 } from './groupBy';
 import { columnSortKey, scrColumns, SCR_SORT_KEYS } from './pageColumns';
 import { useStagger, staggerIndex } from '../../ui/useStagger';
+import { minRowWidth, syncScroll } from './headScroll';
 import { ResultRow } from './ResultRow';
+
+/** Phone: rows are touch targets, so never lower than this (px). */
+const TOUCH_ROW_H = 40;
+/** Phone: the sticky symbol column has room for the symbol and a badge. */
+const PHONE_SYMBOL_TRACK = 'minmax(112px, 1.2fr)';
 
 /** Why the live order is held: the pointer is over the rows, or the keyboard is in the grid. */
 export type HoldKind = 'pointer' | 'focus';
@@ -119,7 +135,8 @@ export function ResultsTable({
 }: Props) {
   const t = useT();
   const chartSymbol = useChartView((s) => s.symbol);
-  const rowH = ROW_H[density];
+  const phone = useIsMobile();
+  const rowH = phone ? Math.max(ROW_H[density], TOUCH_ROW_H) : ROW_H[density];
   const columnDefs = useMemo<Record<string, ServerColumnDef>>(
     () => defsProp ?? scrColumns(universe),
     [defsProp, universe],
@@ -162,6 +179,8 @@ export function ResultsTable({
       return next;
     });
   const { scrollerRef, range, scrollToRow } = useVirtualRows(entries.length, rowH);
+  // The header is outside the row scroller: the two keep one horizontal position.
+  const headRef = useRef<HTMLDivElement>(null);
 
   const [sizeBtn, setSizeBtn] = useState<HTMLButtonElement | null>(null);
   const [sizeOpen, setSizeOpen] = useState(false);
@@ -236,7 +255,7 @@ export function ResultsTable({
   /** A dragged column is pinned to its px width; the rest keep their fluid default. */
   const track = (id: string, fallback: string) =>
     widths[id] !== undefined ? `${widths[id]}px` : fallback;
-  const template = `${track('symbol', 'minmax(76px, 1.2fr)')} ${shownColumns
+  const template = `${track('symbol', phone ? PHONE_SYMBOL_TRACK : 'minmax(76px, 1.2fr)')} ${shownColumns
     .map((c) => track(c, columnDefs[c]!.width))
     .join(' ')} 24px`;
 
@@ -277,6 +296,13 @@ export function ResultsTable({
     />
   );
 
+  const markIcon = (mark: string | undefined) =>
+    mark ? (
+      <span className="scr-th-mark" role="img" aria-label={mark} title={mark}>
+        <History size={11} aria-hidden="true" />
+      </span>
+    ) : null;
+
   const headCell = (
     key: string,
     label: string,
@@ -285,6 +311,7 @@ export function ResultsTable({
     sortable: boolean,
     testKey: string = key,
     colId: string = testKey,
+    mark?: string,
   ) => {
     const activeSort = sort?.key === key;
     if (!sortable)
@@ -295,7 +322,8 @@ export function ResultsTable({
           className={`scr-th${align === 'right' ? ' right' : ''}`}
           title={title}
         >
-          {label}
+          <span className="scr-th-text">{label}</span>
+          {markIcon(mark)}
           {resizeHandle(colId, label)}
         </span>
       );
@@ -309,7 +337,8 @@ export function ResultsTable({
         title={`${t('scr.sortBy')} ${title}`}
         onClick={() => toggleSort(key)}
       >
-        {label}
+        <span className="scr-th-text">{label}</span>
+        {markIcon(mark)}
         {activeSort ? sort!.dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} /> : null}
         {resizeHandle(colId, label)}
       </span>
@@ -334,7 +363,12 @@ export function ResultsTable({
         aria-activedescendant={focus && navSymbols.includes(focus) ? `scr-row-${focus}` : undefined}
         tabIndex={0}
         className="scr-grid"
-        style={{ '--scr-cols': template } as CSSProperties}
+        style={
+          {
+            '--scr-cols': template,
+            '--scr-min-w': `${minRowWidth(template, 20)}px`,
+          } as CSSProperties
+        }
         onKeyDown={onKeyDown}
         onFocus={(e) => {
           if (e.target.matches(':focus-visible')) onHold('focus', true);
@@ -343,7 +377,7 @@ export function ResultsTable({
           if (!e.currentTarget.contains(e.relatedTarget)) onHold('focus', false);
         }}
       >
-        <div role="row" className="scr-head">
+        <div role="row" className="scr-head" ref={headRef}>
           {headCell(
             'symbol',
             t('scr.colSymbol'),
@@ -357,7 +391,16 @@ export function ResultsTable({
             const def = columnDefs[id]!;
             if (server) {
               const field = server.sortFieldOf(id);
-              return headCell(field ?? id, def.label, def.title, def.align, field !== null, id);
+              return headCell(
+                field ?? id,
+                def.label,
+                def.title,
+                def.align,
+                field !== null,
+                id,
+                id,
+                def.mark,
+              );
             }
             const key = columnSortKey(id as ScreenerColumnId);
             return headCell(
@@ -376,6 +419,7 @@ export function ResultsTable({
           role="presentation"
           ref={scrollerRef}
           className="scr-body"
+          onScroll={(e) => syncScroll(e.currentTarget, headRef.current)}
           onPointerEnter={() => onHold('pointer', true)}
           onPointerLeave={() => onHold('pointer', false)}
         >

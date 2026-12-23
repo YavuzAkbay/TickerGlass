@@ -43,7 +43,7 @@ requests to Yahoo.
   requests keep a reserve. A refused poll just skips that round.
 - **Rate-limit breaker.** When Yahoo refuses (rate limited), nothing is sent for `max(retry_after, backoff)` seconds.
   The backoff starts at `UPSTREAM_COOLDOWN_INITIAL_S` (30), doubles on every further refusal, resets on a success and
-  is capped at `UPSTREAM_COOLDOWN_MAX_S` (900; this also caps a `retry_after` from upstream, and `0` turns the breaker
+  is capped at `UPSTREAM_COOLDOWN_MAX_S` (900; a longer `retry_after` from upstream is honoured up to a day, and `0` turns the breaker
   off). While it is open, calls fail locally with `429` and the remaining time in `Retry-After`.
 - **Unavailable breaker.** After a connection failure or timeout nothing is sent for `UPSTREAM_UNAVAILABLE_COOLDOWN_S`
   seconds (10); calls fail locally with `503`.
@@ -239,39 +239,39 @@ its working directory. With Docker Compose, `docker-compose.yml` passes only the
 so add the ones you want to change there (for example `UPSTREAM_RATE_PER_MIN: ${UPSTREAM_RATE_PER_MIN:-60}`).
 All times are in seconds unless the name says otherwise. The defaults suit a single user; most people never change them.
 
-| Variable                          | Default    | Meaning                                                                                   |
-| --------------------------------- | ---------- | ----------------------------------------------------------------------------------------- |
-| `UPSTREAM_RATE_PER_MIN`           | `60`       | Upstream request budget per minute (token refill rate)                                    |
-| `UPSTREAM_BURST`                  | `20`       | Most requests that can be saved up                                                        |
-| `UPSTREAM_COOLDOWN_INITIAL_S`     | `30`       | First pause after Yahoo refuses; doubles on each further refusal                          |
-| `UPSTREAM_COOLDOWN_MAX_S`         | `900`      | Longest rate-limit pause, and cap on an upstream `retry_after`; `0` disables the pause    |
-| `UPSTREAM_UNAVAILABLE_COOLDOWN_S` | `10`       | Pause after a connection failure                                                          |
-| `UPSTREAM_RETRIES`                | `2`        | Provider retries after network failures                                                   |
-| `UPSTREAM_RATE_LIMIT_RETRIES`     | `0`        | Provider retries after a rate-limit refusal                                               |
-| `QUOTE_TTL_S`                     | `15`       | Quote freshness while the market is open or its state is unknown                          |
-| `QUOTE_CLOSED_TTL_S`              | `600`      | Quote freshness while the market is closed                                                |
-| `EXTENDED_TTL_S`                  | `60`       | Pre/post-market quotes, and quote freshness during those sessions                         |
-| `EVENTS_TTL_S`                    | `21600`    | Events (dividends, splits, earnings) freshness                                            |
-| `OPTIONS_TTL_S`                   | `120`      | Option chain freshness                                                                    |
-| `FUNDAMENTALS_TTL_S`              | `21600`    | Fundamentals freshness                                                                    |
-| `NEWS_TTL_S`                      | `300`      | News freshness                                                                            |
-| `SEARCH_TTL_S`                    | `86400`    | Symbol search freshness                                                                   |
-| `NEWS_FETCH_LIMIT`                | `50`       | News items fetched per symbol; smaller requests are sliced from it                        |
-| `CACHE_STALE_MAX_S`               | `604800`   | Oldest value served stale (while reloading, or after an upstream error)                   |
-| `CACHE_MAX_ENTRIES`               | `4096`     | Entries per in-memory cache (least recently used dropped first)                           |
-| `CACHE_NEGATIVE_TTL_S`            | `3600`     | How long an unknown symbol is remembered as unknown                                       |
-| `BARS_TAIL_TTL_INTRADAY_S`        | `30`       | Intraday tail refresh interval while the market is open                                   |
-| `BARS_TAIL_TTL_DAILY_S`           | `300`      | Daily, weekly and monthly tail refresh interval while the market is open                  |
-| `BARS_SETTLE_AFTER_CLOSE_S`       | `1200`     | Delay after the close before the day's final refresh                                      |
-| `BARS_QUIET_BACKOFF_MAX_S`        | `1800`     | Cap of the doubling interval for series that stop receiving bars                          |
-| `MARKET_EXTRA_HOLIDAYS`           | empty      | One-off NYSE closures (ISO dates, comma separated) the holiday rules cannot know          |
-| `BARS_MAX_ROWS`                   | `10000000` | Bar rows across all series (about 80 bytes each); least recently used series go beyond it |
-| `BARS_INTRADAY_RETENTION_DAYS`    | `30`       | Intraday series not read for this many days are deleted                                   |
-| `BARS_DAILY_RETENTION_DAYS`       | `365`      | Daily, weekly and monthly series not read for this many days are deleted                  |
-| `CACHE_MAINTENANCE_ENABLED`       | `true`     | Run the periodic upkeep                                                                   |
-| `CACHE_MAINTENANCE_INTERVAL_S`    | `21600`    | Time between upkeep runs                                                                  |
-| `ARCHIVE_ENABLED`                 | `false`    | Keep fetched bars permanently ([history archive](#6-history-archive))                     |
-| `ARCHIVE_MAX_ROWS`                | `20000000` | Archived bar rows; at the limit no new bars are added                                     |
+| Variable                          | Default    | Meaning                                                                                                                                                             |
+| --------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UPSTREAM_RATE_PER_MIN`           | `60`       | Upstream request budget per minute (token refill rate)                                                                                                              |
+| `UPSTREAM_BURST`                  | `20`       | Most requests that can be saved up                                                                                                                                  |
+| `UPSTREAM_COOLDOWN_INITIAL_S`     | `30`       | First pause after Yahoo refuses; doubles on each further refusal                                                                                                    |
+| `UPSTREAM_COOLDOWN_MAX_S`         | `900`      | Longest pause of our own (a longer upstream `retry_after` is honoured, up to a day; for providers without an API key it survives a restart); `0` disables the pause |
+| `UPSTREAM_UNAVAILABLE_COOLDOWN_S` | `10`       | Pause after a connection failure                                                                                                                                    |
+| `UPSTREAM_RETRIES`                | `2`        | Provider retries after network failures                                                                                                                             |
+| `UPSTREAM_RATE_LIMIT_RETRIES`     | `0`        | Provider retries after a rate-limit refusal                                                                                                                         |
+| `QUOTE_TTL_S`                     | `15`       | Quote freshness while the market is open or its state is unknown                                                                                                    |
+| `QUOTE_CLOSED_TTL_S`              | `600`      | Quote freshness while the market is closed                                                                                                                          |
+| `EXTENDED_TTL_S`                  | `60`       | Pre/post-market quotes, and quote freshness during those sessions                                                                                                   |
+| `EVENTS_TTL_S`                    | `21600`    | Events (dividends, splits, earnings) freshness                                                                                                                      |
+| `OPTIONS_TTL_S`                   | `120`      | Option chain freshness                                                                                                                                              |
+| `FUNDAMENTALS_TTL_S`              | `21600`    | Fundamentals freshness                                                                                                                                              |
+| `NEWS_TTL_S`                      | `300`      | News freshness                                                                                                                                                      |
+| `SEARCH_TTL_S`                    | `86400`    | Symbol search freshness                                                                                                                                             |
+| `NEWS_FETCH_LIMIT`                | `50`       | News items fetched per symbol; smaller requests are sliced from it                                                                                                  |
+| `CACHE_STALE_MAX_S`               | `604800`   | Oldest value served stale (while reloading, or after an upstream error)                                                                                             |
+| `CACHE_MAX_ENTRIES`               | `4096`     | Entries per in-memory cache (least recently used dropped first)                                                                                                     |
+| `CACHE_NEGATIVE_TTL_S`            | `3600`     | How long an unknown symbol is remembered as unknown                                                                                                                 |
+| `BARS_TAIL_TTL_INTRADAY_S`        | `30`       | Intraday tail refresh interval while the market is open                                                                                                             |
+| `BARS_TAIL_TTL_DAILY_S`           | `300`      | Daily, weekly and monthly tail refresh interval while the market is open                                                                                            |
+| `BARS_SETTLE_AFTER_CLOSE_S`       | `1200`     | Delay after the close before the day's final refresh                                                                                                                |
+| `BARS_QUIET_BACKOFF_MAX_S`        | `1800`     | Cap of the doubling interval for series that stop receiving bars                                                                                                    |
+| `MARKET_EXTRA_HOLIDAYS`           | empty      | One-off NYSE closures (ISO dates, comma separated) the holiday rules cannot know                                                                                    |
+| `BARS_MAX_ROWS`                   | `10000000` | Bar rows across all series (about 80 bytes each); least recently used series go beyond it                                                                           |
+| `BARS_INTRADAY_RETENTION_DAYS`    | `30`       | Intraday series not read for this many days are deleted                                                                                                             |
+| `BARS_DAILY_RETENTION_DAYS`       | `365`      | Daily, weekly and monthly series not read for this many days are deleted                                                                                            |
+| `CACHE_MAINTENANCE_ENABLED`       | `true`     | Run the periodic upkeep                                                                                                                                             |
+| `CACHE_MAINTENANCE_INTERVAL_S`    | `21600`    | Time between upkeep runs                                                                                                                                            |
+| `ARCHIVE_ENABLED`                 | `false`    | Keep fetched bars permanently ([history archive](#6-history-archive))                                                                                               |
+| `ARCHIVE_MAX_ROWS`                | `20000000` | Archived bar rows; at the limit no new bars are added                                                                                                               |
 
 ## 4. `GET /api/cache/stats`
 
@@ -350,8 +350,10 @@ it is. It is optional: free pages are reused by new bars either way.
 ## 6. History archive
 
 Providers serve only a window of intraday history (Yahoo about 30 days of 1m bars), and the bars database is a cache:
-retention, a cache clear or a provider switch delete from it. With `ARCHIVE_ENABLED=true` every fetched bar is also kept
-permanently in a table of its own (`archive_bars`). It is off by default. Design:
+retention, a cache clear or a provider switch delete from it. With the archive on, every fetched bar is also kept permanently in a
+table of its own (`archive_bars`). It is off by default; an admin turns it on and sets its size limit under **Settings →
+Server → History archive**, without a restart. `ARCHIVE_ENABLED` and `ARCHIVE_MAX_ROWS` are only the defaults until
+something is set there. Design:
 [history-archive.md](design/history-archive.md).
 
 - **Writing.** What a fetch stores in the cache is stored in the archive too, in the same transaction. Only closed bars
@@ -370,21 +372,23 @@ permanently in a table of its own (`archive_bars`). It is off by default. Design
   (`bars.archive_not_restored`). Smaller differences leave the older bars as they are.
 - **Per data source.** Bars are filed under the cache source (provider, plus its feed or exchange). One provider never
   fills the gaps of another; switching back finds the old bars again.
-- **Size.** At `ARCHIVE_MAX_ROWS` (20,000,000, about 1.6 GB on SQLite) no new bars are added; existing ones are still
+- **Size.** At the size limit (20,000,000 rows by default, about 1.6 GB on SQLite) no new bars are added; existing ones are still
   updated and rescaled. Nothing is deleted automatically, and the row limit is independent of `BARS_MAX_ROWS` (copied
   bars are in both tables).
 - **Backups.** The archive is part of every backup, also those made without the market-data cache, so backups grow with
   it: allow for the time and space of copying and compressing it. A cache clear leaves it alone.
-- **Enabling.** At the next start the cached series are copied into the archive (bars already archived stay as they
-  are). On a large cache that start takes noticeably longer. Disabling it stops all reading and writing; the stored bars
+- **Enabling.** Turned on in the app, the cached series are copied into the archive in the background; a provider switch
+  or cache clear waits for that. The same check runs at every start (bars already archived stay as they are), which on a
+  large cache takes noticeably longer. Disabling it stops all reading and writing; the stored bars
   stay.
 - **Deleting.** Admins see the series under **Settings → Server → History archive** and can delete one or everything.
   This does not remove cached bars, so a series still in the cache is archived again as it is refreshed, and copied
   whole at the next start. To drop it for good, clear the cached market data as well.
 
-| Method | Path                  | Answer                                                                                          |
-| ------ | --------------------- | ----------------------------------------------------------------------------------------------- |
-| GET    | `/api/server/archive` | `{enabled, rows, maxRows, full, series: [{source, symbol, interval, prepost, bars, from, to}]}` |
-| DELETE | `/api/server/archive` | `?source=&symbol=&interval=` (any subset; none: everything); `{deleted}`                        |
+| Method | Path                  | Answer                                                                                                   |
+| ------ | --------------------- | -------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/server/archive` | `{enabled, rows, maxRows, full, series: [{source, symbol, interval, prepost, bars, from, to}], copying}` |
+| PUT    | `/api/server/archive` | `{enabled?, maxRows?}`; answers like GET                                                                 |
+| DELETE | `/api/server/archive` | `?source=&symbol=&interval=` (any subset; none: everything); `{deleted}`                                 |
 
-Both are admin only. [Known limits](LIMITATIONS.md#history-archive).
+All are admin only. [Known limits](LIMITATIONS.md#history-archive).

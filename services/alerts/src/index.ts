@@ -5,6 +5,7 @@ import { systemClock } from './clock';
 import { ConfigError, loadConfig } from './config';
 import { ControlSocket } from './control';
 import { createLogger, errText } from './log';
+import { createScreenerWorker } from './screener/worker';
 import { createService } from './service';
 import { childEntry } from './scripts/childBundle';
 import { ScriptHost } from './scripts/host';
@@ -81,6 +82,11 @@ async function main(): Promise<void> {
     },
   });
 
+  // Script columns of the screener run in a script host of their own.
+  const screener = config.screener
+    ? createScreenerWorker({ api, clock: systemClock, config, log })
+    : null;
+
   let closing = false;
   const shutdown = (signal: string) => {
     if (closing) return;
@@ -88,7 +94,7 @@ async function main(): Promise<void> {
     log.info('shutting down', { signal });
     const force = setTimeout(() => process.exit(1), config.shutdownMs);
     force.unref();
-    void service.stop().then(
+    void Promise.all([screener?.stop(), service.stop()]).then(
       () => {
         scripts.dispose();
         process.exit(0);
@@ -102,6 +108,7 @@ async function main(): Promise<void> {
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => shutdown(signal));
 
   await service.start();
+  screener?.start(); // a no-op when shutdown began meanwhile
 }
 
 main().catch((err: unknown) => {

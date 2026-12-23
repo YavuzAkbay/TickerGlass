@@ -118,6 +118,8 @@ describe('parseBackups', () => {
       lastRestore: { status: 'weird' },
     });
     expect(s).toEqual({
+      config: null,
+      canRestart: false,
       enabled: false,
       supported: true,
       schedule: null,

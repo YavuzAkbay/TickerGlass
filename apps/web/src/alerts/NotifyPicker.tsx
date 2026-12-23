@@ -1,13 +1,22 @@
-import type { AlertNotify, DeliveryChannel } from '@tickerglass/alerts';
+import type { AlertNotify } from '@tickerglass/alerts';
 import { useState } from 'react';
 import * as alertsApi from '../api/alerts';
 import { errorMessage } from '../api/client';
+import { useIsAdmin } from '../auth/access';
+import { ChannelChips } from '../channels/ChannelChips';
+import { ChannelsDialog } from '../channels/ChannelsDialog';
+import { CHANNEL_NAMES } from '../channels/model';
 import { Check, Row, Section } from '../dialogs/controls';
+import { useT } from '../i18n';
+import { Reveal } from '../ui/Reveal';
 import { toast } from '../ui/Toast';
 import '../dialogs/dialogs.css';
 import { browserPermission, requestBrowserPermission } from './notify';
 import { readAlertPrefs } from './prefs';
 import { playSound } from './sound';
+
+/** An alert can bring its own webhook address, so a webhook needs no connected channel. */
+const ALWAYS = ['webhook'] as const;
 
 /** Where an alert is delivered: in-app toast / sound / browser plus the server channels. */
 export function NotifyPicker({
@@ -16,6 +25,7 @@ export function NotifyPicker({
   channels,
   compact = false,
   idPrefix = 'alert',
+  onManage,
 }: {
   notify: AlertNotify;
   onChange: (notify: AlertNotify) => void;
@@ -24,8 +34,13 @@ export function NotifyPicker({
   compact?: boolean;
   /** Prefix of element ids, unique per mounted picker. */
   idPrefix?: string;
+  /** Opens the channel settings; by default they open on top (a popover would close). */
+  onManage?: () => void;
 }) {
-  const [testing, setTesting] = useState<string | null>(null);
+  const t = useT();
+  const admin = useIsAdmin();
+  const [testing, setTesting] = useState(false);
+  const [managing, setManaging] = useState(false);
   const setN = (patch: Partial<AlertNotify>) => onChange({ ...n, ...patch });
 
   const toggleBrowser = async (on: boolean) => {
@@ -38,34 +53,18 @@ export function NotifyPicker({
     setN({ browser: true });
   };
 
-  const test = async (channel: DeliveryChannel) => {
-    setTesting(channel);
+  const webhookReady = !!channels?.webhook.configured || !!n.webhookUrl?.trim();
+  const testWebhook = async () => {
+    setTesting(true);
     try {
-      await alertsApi.testAlertChannel(
-        channel,
-        channel === 'webhook' ? n.webhookUrl?.trim() || undefined : undefined,
-      );
-      toast(`Test sent to ${channel}`, 'success');
+      await alertsApi.testAlertChannel('webhook', n.webhookUrl?.trim() || undefined);
+      toast(t('chan.testSent', { name: CHANNEL_NAMES.webhook }), 'success');
     } catch (err) {
-      toast(`Test failed: ${errorMessage(err)}`, 'error');
+      toast(t('chan.testFailed', { error: errorMessage(err) }), 'error');
     } finally {
-      setTesting(null);
+      setTesting(false);
     }
   };
-
-  const testLink = (channel: DeliveryChannel) =>
-    compact ? null : (
-      <button
-        type="button"
-        className="io-btn"
-        disabled={testing !== null}
-        onClick={() => void test(channel)}
-      >
-        Send test
-      </button>
-    );
-  const hint = (ok: boolean | undefined, text: string) =>
-    ok === false ? <span className="dlg-number-suffix">{text}</span> : null;
 
   return (
     <>
@@ -96,78 +95,49 @@ export function NotifyPicker({
           onChange={(on) => void toggleBrowser(on)}
         />
       </Section>
-      <Section title="Delivery">
-        <div className="dlg-row">
-          <Check checked={n.webhook} label="Webhook" onChange={(webhook) => setN({ webhook })} />
-          {testLink('webhook')}
-        </div>
-        {n.webhook ? (
-          <>
-            <Row label="URL" htmlFor={`${idPrefix}-webhook-url`}>
+      <Section title={t('chan.sendTo')}>
+        <ChannelChips
+          channels={channels}
+          selected={(c) => n[c]}
+          onToggle={(c, on) => setN({ [c]: on })}
+          onManage={admin ? (onManage ?? (() => setManaging(true))) : undefined}
+          always={ALWAYS}
+          label={t('chan.sendTo')}
+        />
+        <Reveal open={n.webhook}>
+          <div className="chn-webhook">
+            <Row label={t('chan.webhook.own')} htmlFor={`${idPrefix}-webhook-url`}>
               <input
                 id={`${idPrefix}-webhook-url`}
-                className="io-input"
+                className="io-input chn-webhook-url"
                 value={n.webhookUrl ?? ''}
-                placeholder={channels?.webhook.url ?? 'https://…'}
+                placeholder={channels?.webhook.url ?? 'https://'}
                 spellCheck={false}
                 onChange={(e) => setN({ webhookUrl: e.target.value })}
               />
+              {compact ? null : (
+                <button
+                  type="button"
+                  className="io-btn"
+                  disabled={testing || !webhookReady}
+                  onClick={() => void testWebhook()}
+                >
+                  {t('chan.test')}
+                </button>
+              )}
             </Row>
             <Check
               checked={n.webhookRaw}
               label="Send the message text as the body"
               onChange={(webhookRaw) => setN({ webhookRaw })}
             />
-            {hint(
-              channels ? channels.webhook.configured || !!n.webhookUrl?.trim() : undefined,
-              'No default URL (set ALERTS_WEBHOOK_URL), enter one above.',
-            )}
-          </>
-        ) : null}
-        <div className="dlg-row">
-          <Check
-            checked={n.telegram}
-            label="Telegram"
-            onChange={(telegram) => setN({ telegram })}
-          />
-          {testLink('telegram')}
-          {hint(channels?.telegram.configured, 'Not configured (set TELEGRAM_BOT_TOKEN…)')}
-        </div>
-        <div className="dlg-row">
-          <Check checked={n.email} label="Email" onChange={(email) => setN({ email })} />
-          {testLink('email')}
-          {hint(channels?.email.configured, 'Not configured (set the SMTP_… variables)')}
-        </div>
-        <div className="dlg-row">
-          <Check checked={n.ntfy} label="ntfy" onChange={(ntfy) => setN({ ntfy })} />
-          {testLink('ntfy')}
-          {hint(channels?.ntfy?.configured, 'Not configured (set NTFY_URL)')}
-        </div>
-        <div className="dlg-row">
-          <Check checked={n.gotify} label="Gotify" onChange={(gotify) => setN({ gotify })} />
-          {testLink('gotify')}
-          {hint(channels?.gotify?.configured, 'Not configured (set GOTIFY_URL and GOTIFY_TOKEN)')}
-        </div>
-        <div className="dlg-row">
-          <Check checked={n.apprise} label="Apprise" onChange={(apprise) => setN({ apprise })} />
-          {testLink('apprise')}
-          {hint(channels?.apprise?.configured, 'Not configured (set APPRISE_URL)')}
-        </div>
-        <div className="dlg-row">
-          <Check checked={n.slack} label="Slack" onChange={(slack) => setN({ slack })} />
-          {testLink('slack')}
-          {hint(channels?.slack?.configured, 'Not configured (set SLACK_WEBHOOK_URL)')}
-        </div>
-        <div className="dlg-row">
-          <Check
-            checked={n.mattermost}
-            label="Mattermost"
-            onChange={(mattermost) => setN({ mattermost })}
-          />
-          {testLink('mattermost')}
-          {hint(channels?.mattermost?.configured, 'Not configured (set MATTERMOST_WEBHOOK_URL)')}
-        </div>
+            {channels && !webhookReady ? (
+              <p className="srv-hint">{t('chan.webhook.needUrl')}</p>
+            ) : null}
+          </div>
+        </Reveal>
       </Section>
+      {managing ? <ChannelsDialog onClose={() => setManaging(false)} /> : null}
     </>
   );
 }

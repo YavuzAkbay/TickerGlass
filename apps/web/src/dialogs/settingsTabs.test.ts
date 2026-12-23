@@ -24,6 +24,11 @@ describe('visibleTabs', () => {
     expect(visibleTabs(null).map((t) => t.id)).toContain('digest');
   });
 
+  it('Channels follows Digest for everyone', () => {
+    const order = ids({ enabled: false });
+    expect(order.indexOf('channels')).toBe(order.indexOf('digest') + 1);
+  });
+
   it('a signed-in user gets Account; only admins who can manage users get Users', () => {
     const user = { id: 'u', name: 'U', role: 'user' };
     expect(ids({ enabled: true, authed: true, user })).toContain('account');

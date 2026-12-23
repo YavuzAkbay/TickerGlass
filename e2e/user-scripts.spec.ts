@@ -4,7 +4,7 @@
  * in-test mock of /api/user-scripts* (e2e/persistence.ts).
  */
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, openIndicatorPicker, test } from './fixtures';
 import { firstChart } from './persistence';
 
 declare global {
@@ -47,7 +47,7 @@ async function open(page: Page) {
 
 /** Indicators dialog → Custom → New script: leaves the editor open with the template. */
 async function openNewScriptEditor(page: Page) {
-  await page.getByRole('button', { name: 'Indicators', exact: true }).click();
+  await openIndicatorPicker(page);
   await page.locator('.dlg-side-item', { hasText: 'Custom' }).click();
   await page.getByRole('button', { name: 'New script' }).click();
   await expect(editor(page)).toBeVisible();
@@ -76,7 +76,7 @@ async function closeDialogs(page: Page) {
 }
 
 async function addSma(page: Page) {
-  await page.getByRole('button', { name: 'Indicators', exact: true }).click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await search.fill('Simple Moving Average');
   await expect(page.locator('.ind-row').first()).toBeVisible();
@@ -279,7 +279,7 @@ test.describe('user scripts', () => {
 
   test.describe('delete from the editor', () => {
     async function deleteCurrent(page: Page, alsoRemove: boolean) {
-      await page.getByRole('button', { name: 'Indicators', exact: true }).click();
+      await openIndicatorPicker(page);
       await page.locator('.dlg-side-item', { hasText: 'Custom' }).click();
       await page.getByRole('button', { name: 'Edit script E2E Script' }).first().click();
       await expect(editor(page)).toBeVisible();

@@ -47,7 +47,7 @@
   word-break: break-word;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .alert-dlg-body {
     height: auto;
     max-height: none;

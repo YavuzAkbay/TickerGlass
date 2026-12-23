@@ -1,11 +1,12 @@
 import { rebalance, type RebalanceLine, type RebalanceTrade } from '@tickerglass/portfolio';
 import type { Valuation } from '@tickerglass/portfolio';
-import { Plus, X } from 'lucide-react';
+import { Loader2, Plus, X } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { portfolioConflict, type Portfolio, type Targets } from '../api/portfolio';
 import { useT } from '../i18n';
 import { useUiStore } from '../store/ui';
+import { Reveal } from '../ui/Reveal';
 import { toast } from '../ui/Toast';
 import { UNCLASSIFIED } from './allocation';
 import { compactMoney } from './AllocationTab';
@@ -296,7 +297,8 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
           onClick={add}
           disabled={!adding.trim()}
         >
-          <Plus size={12} aria-hidden="true" /> {t('portfolio.rebal.add')}
+          <Plus size={12} aria-hidden="true" />
+          {t('portfolio.rebal.add')}
         </button>
       </div>
 
@@ -339,6 +341,7 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
           disabled={!canSave}
           onClick={() => void save()}
         >
+          {busy ? <Loader2 size={12} className="io-spin" aria-hidden="true" /> : null}
           {t('portfolio.rebal.save')}
         </button>
         {dirty ? (
@@ -352,16 +355,16 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
           </>
         ) : null}
       </div>
-      {d.stale && dirty ? (
+      <Reveal open={!!d.stale && dirty}>
         <p className="pf-note pf-down" role="status" data-testid="rebalance-stale">
           {t('portfolio.rebal.stale')}
         </p>
-      ) : null}
-      {error ? (
+      </Reveal>
+      <Reveal open={!!error}>
         <p className="pf-note pf-down" role="alert">
           {error}
         </p>
-      ) : null}
+      </Reveal>
 
       <div className="pf-section">{t('portfolio.rebal.mode')}</div>
       <div className="pf-rb-bar">
@@ -428,21 +431,21 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
               </>
             ) : null}
           </p>
-          {mode === 'full' && sold.length > 0 ? (
+          <Reveal open={mode === 'full' && sold.length > 0}>
             <p className="pf-note pf-down" role="alert" data-testid="rebalance-untargeted">
               {t('portfolio.rebal.untargetedWarn', {
                 n: String(sold.length),
                 symbols: sold.join(', '),
               })}
             </p>
-          ) : null}
-          {result.cashAfter < -0.005 ? (
+          </Reveal>
+          <Reveal open={result.cashAfter < -0.005}>
             <p className="pf-note pf-down" role="alert">
               <span className="pf-money">
                 {t('portfolio.rebal.overspend', { amount: money(-result.cashAfter) })}
               </span>
             </p>
-          ) : null}
+          </Reveal>
           <table className="pf-inc-table pf-rb-table">
             <thead>
               <tr>
@@ -465,11 +468,7 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
                     <td title={l.targeted ? undefined : t('portfolio.rebal.untargeted')}>
                       {pct(l.targetPct)}
                     </td>
-                    <td
-                      className={l.driftPct > 0.05 ? 'pf-up' : l.driftPct < -0.05 ? 'pf-down' : ''}
-                    >
-                      {signed(l.driftPct)}
-                    </td>
+                    <td>{signed(l.driftPct)}</td>
                     <td className="pf-money">
                       {l.planned === 0
                         ? '–'

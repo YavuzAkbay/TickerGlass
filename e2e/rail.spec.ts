@@ -5,6 +5,7 @@ const RAIL_ORDER = [
   'watchlist',
   'hotlists',
   'alerts',
+  'digest',
   'calendar',
   'timeline',
   'fundamentals',

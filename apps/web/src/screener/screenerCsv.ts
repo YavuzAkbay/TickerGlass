@@ -170,7 +170,7 @@ const SERVER_CSV_COLUMNS: Record<string, ServerCsvColumn> = {
  * CSV of server scan rows in order; `columns` are the visible server-table columns (the symbol
  * is always first). Same escaping as `screenerCsv`; snapshot values are written raw. A formula
  * column (`"=<formula>"`) is headed by its name from `labels`, else its formula; headers are
- * user text, so they get the CSV-injection guard (a formula starts with `=`).
+ * user text (script column names too), so they get the CSV-injection guard (a formula starts with `=`).
  */
 export function serverScreenerCsv(
   rows: ScanRow[],
@@ -180,6 +180,8 @@ export function serverScreenerCsv(
   const defs = columns.flatMap((id) => {
     if (id.startsWith('=') && id.length > 1)
       return [{ head: labels[id] || id.slice(1), cell: (r: ScanRow) => sv(r, id) }];
+    if (id.startsWith('script:'))
+      return [{ head: labels[id] || id, cell: (r: ScanRow) => sv(r, id) }];
     const def = SERVER_CSV_COLUMNS[id];
     return def ? [def] : [];
   });

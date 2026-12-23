@@ -15,7 +15,9 @@ from ...localns import is_local_symbol
 from .universe import SYMBOL_RE
 
 ScreenerClass = Literal["stocks", "etfs", "crypto", "commodities"]
-Category = Literal["meta", "price", "performance", "technical", "volume", "fundamental", "insider"]
+Category = Literal[
+    "meta", "price", "performance", "technical", "volume", "fundamental", "insider", "script"
+]
 FieldType = Literal["number", "percent", "money", "int", "bool", "enum", "date", "string"]
 
 MAX_SYMBOLS = 1000
@@ -184,6 +186,10 @@ class FieldDef(Camel):
     crossable: bool
     available: bool
     enum_values: list[str] | None
+    #: The display name of a script column; null for built-in fields (the client names those).
+    label: str | None = None
+    #: Script columns: the shown values are not of the current run. Null for built-in fields.
+    stale: bool | None = None
 
 
 class FieldsResponse(Camel):

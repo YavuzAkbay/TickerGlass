@@ -19,9 +19,11 @@ returned with null values (it cannot match a filter). The target is the `target_
 else the newest snapshot date. Sorts put nulls last in both directions.
 """
 
+import json
 import math
 import operator
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfoNotFoundError
@@ -36,6 +38,8 @@ from ...models import (
     ScreenerList,
     ScreenerListMember,
     ScreenerRun,
+    ScreenerScriptColumn,
+    ScreenerScriptValue,
     ScreenerSnapshot,
     ScreenerSymbol,
     Watchlist,
@@ -45,7 +49,16 @@ from ...settings import Settings
 from ...userdata.schemas import aware
 from . import formula as fx
 from . import universe as uv
-from .fields import DEFAULT_FIELDS, FIELDS, NOW_PARAM, FieldSpec, convert
+from .fields import (
+    DEFAULT_FIELDS,
+    FIELDS,
+    NOW_PARAM,
+    SCRIPT_DIMENSION,
+    SCRIPT_PREFIX,
+    FieldSpec,
+    convert,
+    script_field,
+)
 from .schemas import (
     MAX_DEPTH,
     MAX_RULES,
@@ -116,10 +129,121 @@ class UniverseNotFound(ScanError):
 # ------------------------------------------------------------------ compile
 
 
-def _lookup(fid: object, path: str, fundamentals: bool) -> FieldSpec:
-    spec = FIELDS.get(fid) if isinstance(fid, str) else None
+#: The fields a request may name: `FIELDS`, plus the caller's script columns.
+Lookup = Mapping[str, FieldSpec]
+
+
+def _unknown(fid: object, path: str) -> ScanError:
+    if isinstance(fid, str) and fid.startswith(SCRIPT_PREFIX):
+        return ScanError(
+            "unknown_field", "this script column does not exist (was it deleted?)", path
+        )
+    return ScanError("unknown_field", "unknown field", path)
+
+
+def referenced_fields(
+    filter: Group | None, sort: Sort | None, fields: list[str] | None = None
+) -> set[str]:
+    """Every field id a request names (operands included, formulas not)."""
+    out: set[str] = set(fields or ())
+    if sort is not None:
+        out.add(sort.field)
+
+    def walk(group: Group) -> None:
+        for node in group.rules:
+            if isinstance(node, Group):
+                walk(node)
+            elif isinstance(node, Rule):
+                out.add(node.field)
+                if isinstance(node.value, dict) and isinstance(node.value.get("field"), str):
+                    out.add(node.value["field"])
+
+    if filter is not None:
+        walk(filter)
+    return out
+
+
+def script_refs(
+    filter: Group | None, sort: Sort | None, fields: list[str] | None = None
+) -> list[str]:
+    """The script field ids a request names, sorted."""
+    return sorted(f for f in referenced_fields(filter, sort, fields) if f.startswith(SCRIPT_PREFIX))
+
+
+_values = ScreenerScriptValue.__table__
+_SCRIPT_FIELD = re.compile(SCRIPT_PREFIX + r"[A-Za-z0-9-]{1,36}")
+
+
+class ScriptScope:
+    """The caller's script columns as far as one request needs them: their fields next to the
+    static registry, the outer join of each column's finished values, and a fingerprint of
+    them for the scan cache."""
+
+    def __init__(self, session: Session, refs: list[str]) -> None:
+        self.fields: dict[str, FieldSpec] = dict(FIELDS)
+        self.joins: list[tuple[Any, ColumnElement[bool]]] = []
+        version: list[str] = []
+        owner = session_owner(session)
+        if refs and owner is not None:
+            column = ScreenerScriptColumn
+            rows = session.scalars(
+                select(column)
+                .where(
+                    column.owner_id == owner,
+                    column.id.in_([r.removeprefix(SCRIPT_PREFIX) for r in refs]),
+                )
+                .order_by(column.id)
+            )
+            for i, row in enumerate(rows):
+                alias = _values.alias(f"script{i}")
+                self.fields[SCRIPT_PREFIX + row.id] = script_field(
+                    row.id, alias.c.value, alias.c.prev
+                )
+                on = and_(
+                    alias.c.owner_id == owner,
+                    alias.c.column_id == row.id,
+                    # Read by the scan itself: a swap after `row` was loaded cannot leave
+                    # the key pointing at deleted values.
+                    alias.c.key
+                    == select(column.done_key)
+                    .where(column.id == row.id, column.owner_id == owner)
+                    .scalar_subquery(),
+                    alias.c.symbol == _sym.c.symbol,
+                )
+                self.joins.append((alias, on))
+                version.append(
+                    json.dumps(
+                        [
+                            row.id,
+                            row.done_key,
+                            str(row.computed_at),
+                            row.name,
+                            row.script_id,
+                            row.output,
+                            row.inputs,
+                        ],
+                        sort_keys=True,
+                    )
+                )
+        self.version = "".join(version)
+
+    @staticmethod
+    def placeholders(refs: list[str]) -> Lookup:
+        """`FIELDS` plus a stand-in per well-formed script field id in `refs`, for checks
+        that have no database (saved screens)."""
+        out = dict(FIELDS)
+        for ref in refs:
+            if _SCRIPT_FIELD.fullmatch(ref):
+                alias = _values.alias()
+                column_id = ref.removeprefix(SCRIPT_PREFIX)
+                out[ref] = script_field(column_id, alias.c.value, alias.c.prev)
+        return out
+
+
+def _lookup(fid: object, path: str, fundamentals: bool, fields: Lookup) -> FieldSpec:
+    spec = fields.get(fid) if isinstance(fid, str) else None
     if spec is None:
-        raise ScanError("unknown_field", "unknown field", path)
+        raise _unknown(fid, path)
     if spec.fundamental and not fundamentals:
         raise ScanError(
             "field_unavailable", f"{spec.id} is not available from this data source", path
@@ -139,13 +263,19 @@ def _number(value: object, path: str) -> float:
     return out
 
 
-def _field_operand(value: object, spec: FieldSpec, path: str, fundamentals: bool) -> FieldSpec:
+def _field_operand(
+    value: object, spec: FieldSpec, path: str, fundamentals: bool, fields: Lookup
+) -> FieldSpec:
     if not isinstance(value, dict) or not isinstance(value.get("field"), str):
         raise ScanError("bad_value", "expected a number or {field}", path)
-    other = _lookup(value["field"], f"{path}.field", fundamentals)
+    other = _lookup(value["field"], f"{path}.field", fundamentals, fields)
     if other.id == spec.id:
         raise ScanError("bad_value", f"{spec.id} cannot be compared with itself", f"{path}.field")
-    if other.dimension != spec.dimension or not other.numeric:
+    script = SCRIPT_DIMENSION in (spec.dimension, other.dimension)
+    comparable = other.dimension == spec.dimension
+    if script:  # any number field, except dates
+        comparable = "date" not in (spec.type, other.type)
+    if not comparable or not other.numeric:
         raise ScanError(
             "bad_value",
             f"{other.id} ({other.dimension}) cannot be compared with {spec.id} ({spec.dimension})",
@@ -163,8 +293,8 @@ def _string(value: object, spec: FieldSpec, path: str) -> Any:
     return spec.codes[value] if spec.codes is not None else value
 
 
-def _rule(rule: Rule, path: str, fundamentals: bool) -> ColumnElement[bool]:
-    spec = _lookup(rule.field, f"{path}.field", fundamentals)
+def _rule(rule: Rule, path: str, fundamentals: bool, fields: Lookup) -> ColumnElement[bool]:
+    spec = _lookup(rule.field, f"{path}.field", fundamentals, fields)
     op, value, vpath = rule.op, rule.value, f"{path}.value"
     if op not in _ALL_OPS or op not in spec.ops:
         raise ScanError("bad_op", f"operator {op!r} is not valid for {spec.id}", f"{path}.op")
@@ -172,7 +302,7 @@ def _rule(rule: Rule, path: str, fundamentals: bool) -> ColumnElement[bool]:
 
     if op in _OPS:
         if isinstance(value, dict):
-            return _OPS[op](a, _field_operand(value, spec, vpath, fundamentals).column)  # type: ignore[no-any-return]
+            return _OPS[op](a, _field_operand(value, spec, vpath, fundamentals, fields).column)  # type: ignore[no-any-return]
         return _OPS[op](a, _number(value, vpath))  # type: ignore[no-any-return]
 
     if op == "between":
@@ -186,7 +316,7 @@ def _rule(rule: Rule, path: str, fundamentals: bool) -> ColumnElement[bool]:
     if op in ("crossesAbove", "crossesBelow"):
         assert spec.prev_column is not None  # in spec.ops only for crossable fields
         if isinstance(value, dict):
-            other = _field_operand(value, spec, vpath, fundamentals)
+            other = _field_operand(value, spec, vpath, fundamentals, fields)
             if other.prev_column is None:
                 raise ScanError("bad_value", f"{other.id} is not crossable", f"{vpath}.field")
             b, prev_b = other.column, other.prev_column
@@ -199,7 +329,7 @@ def _rule(rule: Rule, path: str, fundamentals: bool) -> ColumnElement[bool]:
     if op in ("abovePct", "belowPct"):
         if not isinstance(value, dict) or set(value) != {"field", "pct"}:
             raise ScanError("bad_value", "expected {field, pct}", vpath)
-        other = _field_operand(value, spec, vpath, fundamentals)
+        other = _field_operand(value, spec, vpath, fundamentals, fields)
         pct = _number(value["pct"], f"{vpath}.pct")
         if abs(pct) > _MAX_PCT:
             raise ScanError("bad_value", "pct out of range", f"{vpath}.pct")
@@ -224,6 +354,14 @@ def _rule(rule: Rule, path: str, fundamentals: bool) -> ColumnElement[bool]:
 
 def parse_formula(text: str, path: str, *, fundamentals: bool = True) -> fx.Node:
     """A formula's AST; a `FormulaError` becomes a `ScanError` with `path` and `offset`."""
+    at = text.find(SCRIPT_PREFIX)
+    if at >= 0:
+        raise ScanError(
+            "bad_formula",
+            f"script columns cannot be used in formulas (at character {at})",
+            path,
+            at,
+        )
     try:
         return fx.parse(text, FIELDS, fundamentals=fundamentals)
     except fx.FormulaError as exc:
@@ -257,7 +395,7 @@ class _Budget:
 
 
 def _group(
-    group: Group, path: str, depth: int, budget: _Budget, fundamentals: bool
+    group: Group, path: str, depth: int, budget: _Budget, fundamentals: bool, fields: Lookup
 ) -> ColumnElement[bool] | None:
     if depth > MAX_DEPTH:
         raise ScanError("too_complex", f"groups nest at most {MAX_DEPTH} deep", path)
@@ -269,7 +407,7 @@ def _group(
         npath = f"{path}.rules[{i}]"
         clause: ColumnElement[bool] | None
         if isinstance(node, Group):
-            clause = _group(node, npath, depth + 1, budget, fundamentals)
+            clause = _group(node, npath, depth + 1, budget, fundamentals, fields)
         else:
             budget.rules += 1
             if budget.rules > MAX_RULES:
@@ -282,7 +420,7 @@ def _group(
                     )
                 clause = _formula_rule(node, npath, fundamentals)
             else:
-                clause = _rule(node, npath, fundamentals)
+                clause = _rule(node, npath, fundamentals, fields)
         if clause is not None:
             parts.append(clause)
     if not parts:
@@ -292,15 +430,17 @@ def _group(
     return and_(*parts) if group.op == "and" else or_(*parts)
 
 
-def compile_filter(group: Group | None, *, fundamentals: bool = True) -> ColumnElement[bool] | None:
+def compile_filter(
+    group: Group | None, *, fundamentals: bool = True, fields: Lookup = FIELDS
+) -> ColumnElement[bool] | None:
     """The WHERE clause of a filter, or None for no constraint. Raises `ScanError`."""
     if group is None:
         return None
-    return _group(group, "filter", 1, _Budget(), fundamentals)
+    return _group(group, "filter", 1, _Budget(), fundamentals, fields)
 
 
-def _order(sort: Sort, fundamentals: bool) -> list[ColumnElement[Any]]:
-    spec = _lookup(sort.field, "sort.field", fundamentals)
+def _order(sort: Sort, fundamentals: bool, fields: Lookup) -> list[ColumnElement[Any]]:
+    spec = _lookup(sort.field, "sort.field", fundamentals, fields)
     col = spec.column
     # Nulls last in both directions, portable across SQLite and PostgreSQL.
     return [
@@ -339,7 +479,7 @@ def convert_formula(raw: Any) -> float | None:
     return out if math.isfinite(out) else None
 
 
-def _columns(req: ScanRequest, fundamentals: bool) -> list[_Column]:
+def _columns(req: ScanRequest, fundamentals: bool, fields: Lookup) -> list[_Column]:
     """Requested columns. A formula column referencing a field the provider lacks is null,
     like a plain fundamental column."""
     wanted = req.fields if req.fields is not None else [*DEFAULT_FIELDS, req.sort.field]
@@ -358,18 +498,20 @@ def _columns(req: ScanRequest, fundamentals: bool) -> list[_Column]:
             node = parse_formula(fid[len(fx.FIELD_PREFIX) :], f"fields[{i}]")
             out.append(_Column(fid, None, node))
             continue
-        if not isinstance(fid, str) or fid not in FIELDS:
-            raise ScanError("unknown_field", "unknown field", f"fields[{i}]")
-        out.append(_Column(fid, FIELDS[fid]))
+        if not isinstance(fid, str) or fid not in fields:
+            raise _unknown(fid, f"fields[{i}]")
+        out.append(_Column(fid, fields[fid]))
     return out
 
 
-def validate_request(req: ScanRequest, *, fundamentals: bool = True) -> None:
+def validate_request(
+    req: ScanRequest, *, fundamentals: bool = True, fields: Lookup = FIELDS
+) -> None:
     """Check a request without a database (filter, sort and requested fields). Raises
     `ScanError`; `run_scan` does the same before it executes anything."""
-    compile_filter(req.filter, fundamentals=fundamentals)
-    _order(req.sort, fundamentals)
-    _columns(req, fundamentals)
+    compile_filter(req.filter, fundamentals=fundamentals, fields=fields)
+    _order(req.sort, fundamentals, fields)
+    _columns(req, fundamentals, fields)
 
 
 # ---------------------------------------------------------------- universe
@@ -406,12 +548,15 @@ def _universe_clause(session: Session, req: ScanRequest) -> ColumnElement[bool]:
 # --------------------------------------------------------------------- run
 
 
-def _joined() -> Any:
-    return (
+def _joined(scripts: ScriptScope | None = None) -> Any:
+    out = (
         _sym.outerjoin(_snap, _snap.c.symbol == _sym.c.symbol)
         .outerjoin(_fund, _fund.c.symbol == _sym.c.symbol)
         .outerjoin(_ins, _ins.c.symbol == _sym.c.symbol)
     )
+    for alias, on in scripts.joins if scripts is not None else ():
+        out = out.outerjoin(alias, on)
+    return out
 
 
 def target_date(session: Session) -> date | None:
@@ -523,9 +668,10 @@ def run_scan(
     makes rules or sorts on fundamental fields fail with `field_unavailable` and requested
     fundamental columns come back null. `target` overrides the session date used for staleness.
     Raises `ScanError` (422) or `UniverseNotFound` (404); executes nothing in that case."""
-    where_filter = compile_filter(req.filter, fundamentals=fundamentals)
-    order = _order(req.sort, fundamentals)
-    columns = _columns(req, fundamentals)
+    scripts = ScriptScope(session, script_refs(req.filter, req.sort, req.fields))
+    where_filter = compile_filter(req.filter, fundamentals=fundamentals, fields=scripts.fields)
+    order = _order(req.sort, fundamentals, scripts.fields)
+    columns = _columns(req, fundamentals, scripts.fields)
     scope = [_sym.c.tombstoned_at.is_(None), _universe_clause(session, req)]
 
     tgt = target if target is not None else target_date(session)
@@ -543,7 +689,9 @@ def run_scan(
     params = {NOW_PARAM: int(now.timestamp())}
 
     picked = [
-        _sym.c.symbol,
+        # An ORM attribute makes these ORM statements, so the owner guard applies to them
+        # (and to the script columns' `done_key` subqueries).
+        ScreenerSymbol.symbol,
         _sym.c.name,
         _sym.c.cls,
         _sym.c.grp,
@@ -554,7 +702,7 @@ def run_scan(
     ]
     page: Select[Any] = (
         select(*picked)
-        .select_from(_joined())
+        .select_from(_joined(scripts))
         .where(*where)
         .order_by(*order)
         .limit(req.limit)
@@ -565,7 +713,10 @@ def run_scan(
         session,
         paths,
         lambda: session.scalar(
-            select(func.count()).select_from(_joined()).where(*where).params(params)
+            select(func.count(ScreenerSymbol.symbol))
+            .select_from(_joined(scripts))
+            .where(*where)
+            .params(params)
         ),
     )
     cover = session.execute(

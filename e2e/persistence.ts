@@ -130,6 +130,8 @@ export class MockServer {
     telegram: { configured: false },
     email: { configured: false, to: null },
   };
+  /** `GET /alerts/channels/config`; a spec that saves channels mocks those calls itself. */
+  channelConfigs: Json[] = [];
   /** Global symbol flags, keyed by upper-case symbol. */
   flags = new Map<string, FlagRow>();
   indicatorTemplates = new Map<string, Template>();
@@ -357,6 +359,9 @@ export class MockServer {
       return [-1, undefined];
     }
     if (id === 'channels' && !sub && method === 'GET') return [200, this.alertChannels];
+    // `channels/<channel>/<action>` or `channels/config`: the settings behind them.
+    if (id === 'channels' && sub === 'config' && method === 'GET')
+      return [200, { channels: this.channelConfigs }];
     if (id === 'service' && !sub && method === 'GET') return [200, this.alertService];
     if (id === 'states' || id === 'channels' || id === 'service') return [-1, undefined];
 
@@ -1125,6 +1130,9 @@ export async function mockPersistence(page: Page, server = new MockServer()): Pr
     // Ask AI is off in e2e (no model server): the app hides the panel, as on a fresh install.
     if (url.pathname === '/api/ai/status')
       return route.fulfill({ status: 200, json: { enabled: false } });
+    // No digest yet; the app looks for a new one on start (specs that need some route them).
+    if (url.pathname === '/api/digest/history' && req.method() === 'GET')
+      return route.fulfill({ status: 200, json: [] });
     // No portfolios yet: the Portfolio panel shows its empty state (specs that need portfolios
     // route them themselves).
     if (url.pathname === '/api/portfolios' && req.method() === 'GET')

@@ -22,6 +22,7 @@ import {
   type ToolCall,
   type ToolContext,
 } from './tools';
+import { ensureThread, resetOnSymbolChange, scheduleSave, switchPending } from './conversations';
 import { useAiChat, useAiPrefs, type AiContextInfo, type UiMessage } from './store';
 
 const controllers = new Map<string, AbortController>();
@@ -165,6 +166,10 @@ export async function ask(question: string, opts: AskOptions): Promise<void> {
   const key = [chart.getSymbol(), chart.getInterval(), focus.kind, focus.from, focus.to, last].join(
     '|',
   );
+  const waiting = switchPending(chartId, chart.getSymbol());
+  if (waiting) throw new Error(`The chart is still switching to ${waiting}`);
+  // A thread about another symbol is done (and saved): this question starts a new one.
+  resetOnSymbolChange(chartId, chart.getSymbol());
   const conv = useAiChat.getState().byChart[chartId];
   const newContext = key !== conv?.contextKey;
   // Claim the chart before the (async) picture so a second click cannot send twice.
@@ -202,9 +207,11 @@ export async function ask(question: string, opts: AskOptions): Promise<void> {
     };
     const { update } = useAiChat.getState();
     update(chartId, (c) => ({
+      ...c,
       messages: [...c.messages, userMsg],
       contextKey: newContext ? key : c.contextKey,
     }));
+    ensureThread(chartId, chart.getSymbol());
     const append = (m: UiMessage): void =>
       update(chartId, (c) => ({ ...c, messages: [...c.messages, m] }));
     let answerId = '';
@@ -325,6 +332,8 @@ export async function ask(question: string, opts: AskOptions): Promise<void> {
   } finally {
     if (controllers.get(chartId) === controller) controllers.delete(chartId);
     useAiChat.getState().setAsking(chartId, false);
+    // The answer settled (done, stopped or failed): save the thread.
+    scheduleSave(chartId);
   }
 }
 
@@ -345,4 +354,5 @@ export function undoAiChanges(chartId: string, messageId: string): void {
     ...c,
     messages: c.messages.map((m) => (m.id === messageId ? { ...m, changesUndone: true } : m)),
   }));
+  scheduleSave(chartId);
 }

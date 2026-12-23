@@ -5,6 +5,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -317,6 +318,26 @@ class Note(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class AiConversation(Base):
+    """A saved Ask AI thread of one symbol (docs/design/roadmap-v4.md D6a). `messages` is the
+    slim copy of the panel's messages (no images / undo state), cut down by the route."""
+
+    __tablename__ = "ai_conversations"
+    __table_args__ = (
+        Index("ix_ai_conversations_owner_symbol", "owner_id", "symbol", "updated_at"),
+    )
+
+    owner_id: Mapped[str] = _owner()
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(120))
+    model: Mapped[str | None] = mapped_column(String(200))
+    messages: Mapped[Any] = mapped_column(JSON)
+    message_count: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Watchlist(Base):
     """A named watchlist.
 
@@ -477,6 +498,8 @@ class Digest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     subject: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text)
+    #: Structured content each channel lays out (services/digest/render); NULL in older rows.
+    content: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     #: Which sections made it in, with their line counts.
     sections: Mapped[dict[str, Any]] = mapped_column(JSON)
     #: queued (deliveries pending) | nochannel (nowhere to send it) | empty (nothing to report;
@@ -877,6 +900,20 @@ class ScreenerRun(Base):
     error: Mapped[str | None] = mapped_column(String(500))
 
 
+class MacroEventRow(Base):
+    """One US economic release (docs/calendar.md). Instance-wide: no owner."""
+
+    __tablename__ = "macro_events"
+
+    source: Mapped[str] = mapped_column(String(16), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(40), primary_key=True)
+    #: Unix seconds UTC.
+    t: Mapped[int] = mapped_column(BigInteger, primary_key=True, index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    period: Mapped[str | None] = mapped_column(String(80))
+    impact: Mapped[str] = mapped_column(String(8))
+
+
 class JobLease(Base):
     """Cross-process lease of a background job (one holder at a time)."""
 
@@ -936,6 +973,51 @@ class ScreenState(Base):
     as_of: Mapped[date] = mapped_column(Date)
     members: Mapped[Any] = mapped_column(JSON)  # {"members": [...], "seen": [...]}; legacy: list
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ScreenerScriptColumn(Base):
+    """One plot output of a saved script, evaluated over the screener universe by the alerts
+    service (docs/screener.md). `done_key` names the stored values that scans read; the claim
+    columns describe the newest run handed to the service."""
+
+    __tablename__ = "screener_script_columns"
+
+    owner_id: Mapped[str] = _owner()
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    #: No foreign key: a column outlives its deleted script (and then shows an error).
+    script_id: Mapped[str] = mapped_column(String(36))
+    output: Mapped[str] = mapped_column(String(64))
+    inputs: Mapped[dict[str, Any]] = mapped_column(JSON)
+    name: Mapped[str] = mapped_column(String(60))
+    done_key: Mapped[str | None] = mapped_column(String(64))
+    computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed: Mapped[int] = mapped_column(Integer)
+    claim_key: Mapped[str | None] = mapped_column(String(64))
+    #: running | error | null (no run going or failed)
+    status: Mapped[str | None] = mapped_column(String(16))
+    #: When the run was handed out or last reported; for `error`, when it failed.
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Failed attempts of `claim_key`.
+    attempts: Mapped[int] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ScreenerScriptValue(Base):
+    """A script column's value (and previous bar's value) of one symbol, per run key."""
+
+    __tablename__ = "screener_script_values"
+
+    owner_id: Mapped[str] = _owner(primary_key=True)
+    column_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("screener_script_columns.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    value: Mapped[float | None] = mapped_column(Float)
+    prev: Mapped[float | None] = mapped_column(Float)
 
 
 # ---------------------------------------------------------------- portfolio
@@ -1003,10 +1085,52 @@ class PortfolioTransaction(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class BrokerConnection(Base):
+    """A read-only broker sync connection of a portfolio (docs/design/roadmap-v4.md D5c). The
+    credentials are one AES-GCM sealed blob (`services/brokers/secretbox.py`), never returned."""
+
+    __tablename__ = "broker_connections"
+
+    owner_id: Mapped[str] = _owner()
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    portfolio_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("portfolios.id", ondelete="CASCADE"), index=True
+    )
+    #: alpaca | ibkr
+    broker: Mapped[str] = mapped_column(String(16))
+    label: Mapped[str] = mapped_column(String(80))
+    #: Non-secret settings: {paper} (alpaca), {queryId} (ibkr).
+    config: Mapped[dict[str, Any]] = mapped_column(JSON)
+    secret_enc: Mapped[str] = mapped_column(Text)
+    #: Last 4 characters of the main secret, for display.
+    secret_hint: Mapped[str | None] = mapped_column(String(8))
+    auto_sync: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+    #: Alpaca: ISO date of the newest activity synced.
+    cursor: Mapped[str | None] = mapped_column(String(40))
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: ok | error
+    last_status: Mapped[str | None] = mapped_column(String(8))
+    last_error: Mapped[str | None] = mapped_column(String(500))
+    last_batch: Mapped[str | None] = mapped_column(String(36))
+    last_result: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    #: When the user last pressed Sync (manual rate limit); jobs do not touch it.
+    last_manual_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: The same for previews (dry runs), which have a shorter gap.
+    last_dry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class JournalEntry(Base):
     """A trade-journal entry; its text lives in the linked `notes` row."""
 
     __tablename__ = "journal_entries"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('planned', 'filled', 'cancelled')", name="ck_journal_entries_status"
+        ),
+        CheckConstraint("side IN ('long', 'short')", name="ck_journal_entries_side"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     portfolio_id: Mapped[str] = mapped_column(
@@ -1025,6 +1149,13 @@ class JournalEntry(Base):
     stop: Mapped[float | None] = mapped_column(Float)
     #: Manual R override.
     r_multiple: Mapped[float | None] = mapped_column(Float)
+    #: planned | filled | cancelled; NULL = ordinary entry.
+    status: Mapped[str | None] = mapped_column(String(16))
+    #: long | short (plan entries).
+    side: Mapped[str | None] = mapped_column(String(8))
+    entry_price: Mapped[float | None] = mapped_column(Float)
+    target: Mapped[float | None] = mapped_column(Float)
+    quantity: Mapped[float | None] = mapped_column(Float)
     revision: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -1063,7 +1194,8 @@ class ApiToken(Base):
 
 #: Top-level user-data models: every ORM statement on them is scoped to a session's owner
 #: (`ownership.py`). Children (`alert_states`, `alert_deliveries`, `screen_states`,
-#: `portfolio_transactions`, `journal_*`) are reached through an owned parent.
+#: `portfolio_transactions`, `journal_*`, `screener_script_values`) are reached through an owned
+#: parent.
 OWNED_MODELS: tuple[type[Base], ...] = (
     Layout,
     DrawingRow,
@@ -1072,6 +1204,7 @@ OWNED_MODELS: tuple[type[Base], ...] = (
     ChartTemplate,
     Setting,
     Note,
+    AiConversation,
     Watchlist,
     UserScript,
     SymbolFlag,
@@ -1083,6 +1216,8 @@ OWNED_MODELS: tuple[type[Base], ...] = (
     ApiToken,
     Digest,
     FilingAlert,
+    BrokerConnection,
+    ScreenerScriptColumn,
 )
 #: Owned models whose `owner_id` may be NULL: shared rows every user can read (admins write).
 SHARED_OWNED_MODELS: tuple[type[Base], ...] = (ScreenerList,)

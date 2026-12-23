@@ -7,7 +7,13 @@ import { requestJson } from '../api/client';
 import { getFilings, type FilingsResponse } from '../api/filings';
 import { getHolders, type HoldersResponse } from '../api/holders';
 import { insidersPath, type InsidersResponse } from '../api/insiders';
-import type { Fundamentals, FundamentalsInfo, NewsItem, Performance } from '../api/types';
+import type {
+  Fundamentals,
+  FundamentalsInfo,
+  FundamentalsStatement,
+  NewsItem,
+  Performance,
+} from '../api/types';
 import type { EventsResponse } from '../events/api';
 import { createTtlCache, type TtlCache } from './cache';
 
@@ -86,6 +92,23 @@ export const fundamentalsCache: TtlCache<SymbolInfoStats> = createTtlCache({
   },
 });
 
+/** What the earnings recap reads of `/fundamentals`: the info block and the quarterly income statement. */
+export interface QuarterlyFundamentals {
+  info: FundamentalsInfo;
+  income: FundamentalsStatement | null;
+}
+
+export const quarterlyCache: TtlCache<QuarterlyFundamentals> = createTtlCache({
+  ttlMs: FUNDAMENTALS_TTL_MS,
+  max: MAX_SYMBOLS,
+  load: async (key) => {
+    const f = await requestJson<Fundamentals>('GET', path('fundamentals', key), undefined, {
+      headers: BACKGROUND,
+    });
+    return { info: f.info ?? {}, income: f.financials?.quarterly?.income ?? null };
+  },
+});
+
 export const NEWS_LIMIT = 8;
 
 export const newsCache: TtlCache<NewsItem[]> = createTtlCache({
@@ -127,6 +150,7 @@ export function clearSymbolInfoCaches(): void {
     performanceCache,
     eventsCache,
     fundamentalsCache,
+    quarterlyCache,
     newsCache,
     insidersCache,
     filingsCache,

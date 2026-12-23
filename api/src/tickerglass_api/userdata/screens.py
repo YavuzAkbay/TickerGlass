@@ -71,15 +71,18 @@ class ScreenSpec(ScreenModel):
     @model_validator(mode="after")
     def _semantics(self) -> "ScreenSpec":
         # Imported here: `query` imports `userdata.schemas`, which embeds this module.
-        from ..services.screener.query import ScanError, validate_request
+        from ..services.screener.query import ScanError, ScriptScope, script_refs, validate_request
 
         if self.columns is not None and len(set(self.columns)) != len(self.columns):
             raise ValueError("duplicate column")
         req = ScanRequest(
             universe=self.universe, filter=self.filter, sort=self.sort, fields=self.columns
         )
+        # No database here: any well-formed script field passes. Whether the column exists
+        # (and is the caller's) is checked by the scan itself.
+        fields = dict(ScriptScope.placeholders(script_refs(req.filter, req.sort, req.fields)))
         try:
-            validate_request(req)
+            validate_request(req, fields=fields)
         except ScanError as exc:
             where = f" at {exc.path}" if exc.path else ""
             raise ValueError(f"{exc.code}: {exc.message}{where}") from None
@@ -133,6 +136,17 @@ def dump_alert(alert: ScreenAlert | None) -> dict[str, Any] | None:
 
 def alert_enabled(alert: dict[str, Any] | None) -> bool:
     return bool(alert and alert.get("enabled"))
+
+
+def uses_script_fields(spec: dict[str, Any]) -> bool:
+    """Whether a stored spec filters or sorts by a script column (alerts cannot)."""
+    from ..services.screener.query import script_refs
+
+    try:
+        parsed = ScreenSpec.model_validate(spec)
+    except ValidationError:
+        return False  # an unreadable stored spec fails in its scan, where it is reported
+    return bool(script_refs(parsed.filter, parsed.sort))
 
 
 def alert_notify(alert: dict[str, Any] | None) -> ScreenNotify:

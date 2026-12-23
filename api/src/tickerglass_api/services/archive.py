@@ -329,13 +329,15 @@ class SeriesArchive:
         )
         return _rowcount(s.execute(statement.execution_options(preserve_rowcount=True)))
 
-    def seed(self) -> int:
+    def seed(self, stop: threading.Event | None = None) -> int:
         """Copy the cached series into the archive (archived rows win), as far as the row
         budget allows; one transaction per series. Only closed bars: all but the newest, and
         of intraday ones only those whose interval had passed when the series was last
         fetched. Returns the rows added.
 
-        Meant for startup, when the cache holds this source's bars and nothing writes it."""
+        The cache must hold this source's bars throughout: run it at startup, or (when the
+        archive is switched on in the app) while no provider switch can start. Fetches may
+        write meanwhile. `stop` ends it after the current series."""
         self._store.resync()
         with Session(self._engine) as s:
             series = s.execute(
@@ -348,6 +350,8 @@ class SeriesArchive:
             ).all()
         total = 0
         for symbol, interval, prepost, fetched in series:
+            if stop is not None and stop.is_set():
+                break
             spec = INTERVALS.get(interval)
             if spec is None:
                 continue

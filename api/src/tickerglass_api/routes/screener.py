@@ -30,11 +30,13 @@ from ..services.screener.job import RunInProgress
 from ..services.screener.query import (
     CURRENT_LAG_DAYS,
     ScanError,
+    ScriptScope,
     current_cutoff,
     data_version,
     iso,
     latest_finished_run,
     run_scan,
+    script_refs,
     snapshot_values,
     target_date,
     validate_request,
@@ -54,6 +56,7 @@ from ..services.screener.schemas import (
     StatusResponse,
     StatusRunning,
 )
+from ..services.screener.scripts import active_provider, script_definitions
 from ..services.sec.config import screener_insiders_enabled
 from ..settings import Settings
 from ._cache_headers import NO_CACHE, set_no_cache
@@ -244,14 +247,18 @@ def delete_list(
 
 
 @router.get("/fields", response_model=FieldsResponse)
-def fields(request: Request, response: Response) -> FieldsResponse:
+def fields(request: Request, response: Response, session: SessionDep) -> FieldsResponse:
     """Every field with its operators; fundamentals are `available: false` when the provider
-    cannot serve them."""
+    cannot serve them. The caller's script columns follow the built-in fields."""
     set_no_cache(response)
     return FieldsResponse(
-        fields=definitions(
-            fundamentals=_fundamentals_available(request), insiders=insiders_available(request.app)
-        )
+        fields=[
+            *definitions(
+                fundamentals=_fundamentals_available(request),
+                insiders=insiders_available(request.app),
+            ),
+            *script_definitions(session, active_provider(request.app)),
+        ]
     )
 
 
@@ -291,14 +298,18 @@ def scan_payload(
     list or watchlist that does not exist). Shared by `POST /scan` and the MCP tool."""
     now = datetime.now(UTC)
     fundamentals = fundamentals_available(app)
-    validate_request(body, fundamentals=fundamentals)  # before any SQL runs
+    scripts = ScriptScope(session, script_refs(body.filter, body.sort, body.fields))
+    validate_request(body, fundamentals=fundamentals, fields=scripts.fields)  # before the scan
     target = _job_target(getattr(app.state.market_stack, "screener", None))
     canonical = json.dumps(
         body.model_dump(mode="json", by_alias=True), sort_keys=True, separators=(",", ":")
     )
     # The owner is part of the key: the result depends on the user's own watchlists and lists.
     version = data_version(session, now)
-    key = f"{session_owner(session)}|{version}|{int(fundamentals)}|{target}|{canonical}"
+    key = (
+        f"{session_owner(session)}|{version}|{scripts.version}|{int(fundamentals)}|{target}"
+        f"|{canonical}"
+    )
     etag = _etag(hashlib.sha1(key.encode()).hexdigest())
     if _matches(if_none_match, etag):
         return etag, None

@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { Section, Setting } from '../dialogs/controls';
 import { connectionInfo, openModeChooser, type Connection } from '../desktop/connection';
+import { isLocalDesktop } from '../desktop';
 import {
   getDesktopPrefs,
   onDesktopPrefsChanged,
   setDesktopPrefs,
   type DesktopPrefs,
 } from '../desktop/prefs';
+import { autoUpdateCheck, setAutoUpdateCheck } from '../desktop/updateReminder';
 import { useT } from '../i18n';
 import { toast } from '../ui/Toast';
 
@@ -25,6 +27,9 @@ export interface DesktopViewProps {
   connection?: Connection | null;
   /** Opens the shell's chooser window. */
   onChangeConnection?: () => void;
+  /** Automatic update check; null hides it (a remote server's page cannot install updates). */
+  autoUpdate?: boolean | null;
+  onAutoUpdate?: (on: boolean) => void;
 }
 
 /** The Desktop section for loaded preferences; state and saving come from the parent. */
@@ -37,6 +42,8 @@ export function DesktopView({
   onRetry,
   connection = null,
   onChangeConnection,
+  autoUpdate = null,
+  onAutoUpdate,
 }: DesktopViewProps) {
   if (loadError) {
     return (
@@ -102,6 +109,16 @@ export function DesktopView({
           <p className="dlg-note">{t('desktop.remoteAlertsNote')}</p>
         )}
       </Section>
+      {autoUpdate !== null && (
+        <Section title={t('desktop.section.updates')}>
+          <Setting
+            checked={autoUpdate}
+            label={t('desktop.autoUpdate')}
+            hint={t('desktop.autoUpdateHint')}
+            onChange={(on) => onAutoUpdate?.(on)}
+          />
+        </Section>
+      )}
     </>
   );
 }
@@ -112,6 +129,7 @@ export function DesktopTab() {
   const [prefs, setPrefs] = useState<DesktopPrefs | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [autoUpdate, setAutoUpdate] = useState(autoUpdateCheck);
 
   const load = useCallback(() => {
     getDesktopPrefs().then(setPrefs, (err) => setLoadError(errorMessage(err)));
@@ -165,6 +183,11 @@ export function DesktopTab() {
       busy={busy}
       onChange={(patch) => void change(patch)}
       onRetry={retry}
+      autoUpdate={isLocalDesktop() ? autoUpdate : null}
+      onAutoUpdate={(on) => {
+        setAutoUpdateCheck(on);
+        setAutoUpdate(on);
+      }}
     />
   );
 }

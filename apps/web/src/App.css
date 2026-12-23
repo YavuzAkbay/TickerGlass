@@ -342,7 +342,7 @@
    The chart takes the full width. The Navigator rail becomes a bottom tab bar (sections plus
    the drawing tools toggle); its panel and the Inspector open as bottom sheets over the chart;
    the drawing tool rail is a strip over the chart's right edge, shown from the tab bar. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .app,
   .app.no-inspector {
     grid-template-columns: minmax(0, 1fr);
@@ -357,7 +357,7 @@
   .app.no-inspector .app-rail {
     grid-area: 2 / 1 / 3 / 2;
     z-index: 30;
-    justify-self: end;
+    justify-self: start;
     align-self: start;
     max-height: 100%;
     margin: 0;
@@ -370,9 +370,9 @@
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
-    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
-    border-bottom-left-radius: var(--radius-float);
+    border-bottom-right-radius: var(--radius-float);
     box-shadow: var(--shadow);
   }
 
@@ -407,6 +407,14 @@
   /* The tabs already say which chart is shown. */
   .chart-stack.with-switcher .chart-cell.multi.active::after {
     display: none;
+  }
+}
+
+/* Landscape phones: thinner bars, so the chart keeps most of the height. */
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  :root {
+    --top-h: 44px;
+    --tabbar-h: 44px;
   }
 }
 

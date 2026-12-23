@@ -92,6 +92,19 @@ def _pinned_connect(allow_private: bool) -> Any:
     return create
 
 
+def check_host(host: str, port: int, allow_private: bool) -> None:
+    """`check_url` for a bare host name (SMTP)."""
+    _public_addresses(host, port, allow_private)
+
+
+def connect_checked(
+    host: str, port: int, timeout: float | None, allow_private: bool
+) -> socket.socket:
+    """A TCP connection to one of the addresses of `host` that passed the check."""
+    sock: socket.socket = _pinned_connect(allow_private)((host, port), timeout)
+    return sock
+
+
 class _HTTPConn(http.client.HTTPConnection):
     allow_private = False
 

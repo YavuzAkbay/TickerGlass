@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
+import { useBackLayer } from './useBackLayer';
 import { useIsMobile } from './useMediaQuery';
 import { playExitGhost, useEnterState } from './usePresence';
 
@@ -53,6 +54,7 @@ export function Modal({
   const titleId = useId();
   // The element focused when the dialog opened (restored on close).
   const [opener] = useState(() => document.activeElement);
+  useBackLayer(true, onClose);
   const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const offset = useRef({ x: 0, y: 0 });
 

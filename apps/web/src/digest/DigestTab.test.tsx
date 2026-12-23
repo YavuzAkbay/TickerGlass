@@ -5,9 +5,10 @@ import type { DigestEntry, DigestPrefs } from '../api/digest';
 import { translate } from '../i18n';
 import { DigestView, type DigestViewProps } from './DigestTab';
 import {
-  channelLabel,
-  configuredChannels,
   formatDay,
+  formatPct,
+  formatPrice,
+  moveClass,
   serial,
   validPreopenTime,
   withChannel,
@@ -29,6 +30,7 @@ const PREFS: DigestPrefs = {
     movers: true,
     highs: true,
     earnings: true,
+    macro: true,
     alerts: true,
     holdings: false,
   },
@@ -75,6 +77,7 @@ const view = (over: Partial<DigestViewProps> = {}) =>
       preview={null}
       edition="close"
       busy={null}
+      writing={false}
       error={null}
       onEdition={vi.fn()}
       onChange={vi.fn()}
@@ -89,25 +92,102 @@ const view = (over: Partial<DigestViewProps> = {}) =>
   );
 
 describe('DigestView', () => {
-  it('offers only configured channels, with the chosen ones checked', () => {
+  const channel = (html: string, label: string) =>
+    html.split('<label').find((part) => part.includes(`<span>${label}</span>`));
+
+  it('offers the connected channels, with the chosen ones checked', () => {
     const html = view();
-    expect(html).toContain('ntfy');
-    expect(html).toContain('Slack');
-    expect(html).not.toContain('Telegram');
+    expect(channel(html, 'ntfy')).toContain('checked=""');
+    expect(channel(html, 'Slack')).not.toContain('checked=""');
+    expect(channel(html, 'Telegram')).toBeUndefined();
     expect(html).toContain('Tech');
   });
 
-  it('says so when the server has no channel', () => {
-    const none = Object.fromEntries(
+  it('keeps a chosen channel that is no longer connected, so it can be switched off', () => {
+    const html = view({ prefs: { ...PREFS, channels: ['telegram'] } });
+    expect(channel(html, 'Telegram')).toContain('checked=""');
+    expect(html).toContain('Not connected');
+  });
+
+  it('without a channel, leads to the channel settings (admins only)', () => {
+    const channels = Object.fromEntries(
       Object.keys(CHANNELS).map((k) => [k, { configured: false }]),
     ) as unknown as AlertChannels;
-    expect(view({ channels: none })).toContain('No channel is configured on this server');
+    const prefs = { ...PREFS, channels: [] };
+    expect(view({ channels, prefs, onManageChannels: vi.fn() })).toContain('Set up a channel');
+    expect(view({ channels, prefs })).toContain('Ask an administrator');
   });
 
   it('keeps holdings off by default and shows the privacy hint', () => {
     const html = view();
     expect(html).toContain('Holdings day move');
     expect(html).toContain('Off by default');
+  });
+
+  it('has the economic events toggle, on unless switched off', () => {
+    const toggle = (sections: DigestPrefs['sections']) =>
+      view({ prefs: { ...PREFS, sections } })
+        .split('<label')
+        .find((part) => part.includes('Economic events'));
+    const { macro: _macro, ...stored } = PREFS.sections;
+    expect(toggle(PREFS.sections)).toContain('checked=""');
+    expect(toggle(stored as DigestPrefs['sections'])).toContain('checked=""');
+    expect(toggle({ ...PREFS.sections, macro: false })).not.toContain('checked=""');
+  });
+
+  const content = {
+    title: 'Market close',
+    date: 'Wed 16 Dec 2026',
+    headline: 'S&P 500 +0.45%',
+    summary: null,
+    sections: [
+      {
+        key: 'movers',
+        title: 'Watchlist movers',
+        note: null,
+        groups: [
+          {
+            label: 'Crypto',
+            kind: 'moves' as const,
+            rows: [{ symbol: 'BTC-USD', name: 'Bitcoin', price: 88123.4, pct: -3.06 }],
+            total: 3,
+          },
+        ],
+      },
+    ],
+  };
+
+  it('lays out structured digests and keeps the text of older ones', () => {
+    const html = view({
+      history: [
+        { ...ENTRY, content },
+        { ...ENTRY, id: 2, content: null },
+      ],
+    });
+    expect(html).toContain('Bitcoin<small>BTC-USD</small>');
+    expect(html).toContain('88,123');
+    expect(html).toContain('dgc-pct down">-3.06%');
+    expect(html).toContain('2 more');
+    expect(html.match(/<pre/g)).toHaveLength(1);
+  });
+
+  it('says that the AI is writing and blocks a second send', () => {
+    expect(view()).not.toContain('The AI is writing');
+    const html = view({ writing: true });
+    expect(html).toContain('The AI is writing');
+    expect(html.split('Send now')[0]?.split('<button').at(-1)).toContain('disabled=""');
+  });
+
+  it('formats moves and prices like the server', () => {
+    expect([0.4123, 312.4, 1088.25, 88123.4, null].map(formatPrice)).toEqual([
+      '0.4123',
+      '312.40',
+      '1,088.25',
+      '88,123',
+      '',
+    ]);
+    expect([2.7, -0.1].map(formatPct)).toEqual(['+2.70%', '-0.10%']);
+    expect([0.004, 0.01, -0.01].map(moveClass)).toEqual(['flat', 'up', 'down']);
   });
 
   it('shows the preview text and the edition pills', () => {
@@ -208,12 +288,6 @@ describe('save helpers', () => {
 });
 
 describe('model', () => {
-  it('configuredChannels keeps display order and skips unconfigured ones', () => {
-    expect(configuredChannels(CHANNELS)).toEqual(['ntfy', 'slack']);
-    expect(configuredChannels(null)).toEqual([]);
-    expect(channelLabel('mattermost')).toBe('Mattermost');
-  });
-
   it('toggles members without duplicates', () => {
     expect(withChannel(['ntfy'], 'slack', true)).toEqual(['ntfy', 'slack']);
     expect(withChannel(['ntfy', 'slack'], 'ntfy', false)).toEqual(['slack']);

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { commands } from '../../commands/registry';
 import { t } from '../../i18n';
 import { DropdownMenu, type MenuItem } from '../../ui/Menu';
+import { reviewList, reviewMenuLabel } from '../../watchlist/review';
 import { isFlagRef, resolveActive, sortedLists } from '../../watchlist/model';
 import { useWatchlistPrefs } from '../../watchlist/prefs';
 import { useWatchlistStore } from '../../watchlist/store';
@@ -24,6 +25,7 @@ export function listActionItems(ref: ListRef | null): MenuItem[] {
       : []),
     { label: 'Export list (.txt)', onSelect: () => commands.execute('watchlist.export') },
     { label: t('share.menu.share'), onSelect: () => commands.execute('watchlist.share') },
+    { label: reviewMenuLabel(false), onSelect: () => reviewList(ref) },
     ...(real
       ? [
           { type: 'separator' } as MenuItem,

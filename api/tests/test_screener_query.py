@@ -360,6 +360,8 @@ def test_definitions_mark_fundamentals_unavailable() -> None:
         "crossable": True,
         "available": True,
         "enumValues": None,
+        "label": None,
+        "stale": None,
     }
 
 

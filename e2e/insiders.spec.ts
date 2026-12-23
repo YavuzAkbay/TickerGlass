@@ -237,6 +237,7 @@ test('Server tab: SEC EDGAR user agent is shown, validated by the API and saved'
   await openChartSettings(page);
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('tab', { name: 'Server' }).click();
+  await dialog.getByRole('tab', { name: 'SEC EDGAR' }).click();
   const input = dialog.getByLabel('User-Agent');
   await expect(input).toBeVisible();
   await expect(dialog.getByText(/SEC requires a name and contact email/)).toBeVisible();
@@ -289,6 +290,7 @@ test('Server tab: an env-provided SEC user agent is read-only', async ({ page })
   await openChartSettings(page);
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('tab', { name: 'Server' }).click();
+  await dialog.getByRole('tab', { name: 'SEC EDGAR' }).click();
   await expect(dialog.getByLabel('User-Agent')).toHaveValue('Env Corp env@corp.example');
   await expect(dialog.getByLabel('User-Agent')).toHaveAttribute('readonly', '');
   await expect(dialog.getByTestId('sec-env-note')).toBeVisible();

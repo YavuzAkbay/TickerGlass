@@ -11,6 +11,7 @@ stays. "Run now" (`run_now`) ingests the newest window even when it is already s
 import asyncio
 import contextlib
 import logging
+import math
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -20,7 +21,7 @@ from sqlalchemy import Engine
 from ...settings import Settings
 from ..screener.lease import RENEW_EVERY, Lease
 from .config import holders_enabled, resolve_identity
-from .f13 import F13Aborted, F13Error, update_state
+from .f13 import F13Aborted, F13Error, download_wait, load_state, update_state
 from .holders import HoldersService
 
 log = logging.getLogger(__name__)
@@ -84,6 +85,14 @@ class HoldersJob:
         if not holders_enabled(self._engine):
             return "institutional holders are not enabled"
         return None
+
+    def cooldown(self) -> str | None:
+        """Why the data sets may not be downloaded again yet, else None."""
+        wait = download_wait(load_state(self._engine), self._now())
+        if wait is None:
+            return None
+        minutes = max(1, math.ceil(wait.total_seconds() / 60))
+        return f"the 13F data was downloaded less than an hour ago; try again in {minutes} min"
 
     # -- lifecycle -----------------------------------------------------------
 

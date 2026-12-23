@@ -41,6 +41,7 @@
 }
 .ov-asof {
   padding: 1px 8px;
+  font-variant-numeric: tabular-nums;
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
@@ -52,6 +53,10 @@
 }
 .ov-seg {
   margin: 0;
+}
+/* Short labels ("1D") keep a pill shape instead of a circle. */
+.wl-seg.ov-seg button {
+  padding: 0 10px;
 }
 .ov-header .ov-universe {
   flex: 0 1 auto;
@@ -94,6 +99,7 @@
   margin: 0;
 }
 .ov-head-note {
+  font-variant-numeric: tabular-nums;
   color: var(--faint);
   font-size: 11px;
 }
@@ -115,7 +121,7 @@
   color: var(--muted);
 }
 .ov-foot {
-  margin-top: 10px;
+  margin: 10px 0 0;
   color: var(--faint);
   font-size: 11px;
 }
@@ -145,10 +151,17 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-1) var(--ease-out);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
 }
 .ov-tile:hover:not(:disabled) {
+  border-color: var(--border-strong);
   background: var(--hover);
+}
+.ov-tile:active:not(:disabled) {
+  scale: 0.985;
 }
 .ov-tile:disabled {
   cursor: default;
@@ -172,6 +185,9 @@
 .ov-tile-sub {
   min-height: 17px;
   font-size: 12px;
+}
+.ov-change {
+  font-variant-numeric: tabular-nums;
 }
 .ov-tile-asof {
   margin-top: auto;
@@ -208,6 +224,7 @@
 }
 .ov-meter-fill {
   display: block;
+  transition: width var(--dur-3) var(--ease-move);
   height: 100%;
   border-radius: 999px;
   background: var(--muted);
@@ -220,12 +237,23 @@
   width: 1px;
   background: var(--border-strong);
 }
+/* Same height as `.ov-tile-num`, so the split bars line up with the meters beside them. */
 .ov-split-vals {
   display: flex;
+  flex-wrap: wrap;
   align-self: stretch;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
+  column-gap: 8px;
+  min-height: 28px;
+  font-size: 11px;
+}
+.ov-split-vals > span {
+  white-space: nowrap;
+}
+.ov-split-vals b {
+  font-size: 17px;
+  font-weight: 600;
 }
 .ov-split {
   display: flex;
@@ -238,6 +266,7 @@
 }
 .ov-split-a {
   height: 100%;
+  transition: width var(--dur-3) var(--ease-move);
   background: var(--muted);
 }
 .ov-split-b {
@@ -276,9 +305,13 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
 }
 .ov-sector:hover {
   background: var(--hover);
+}
+.ov-sector:active {
+  background: var(--raised);
 }
 .ov-sector-sym {
   color: var(--text-strong);
@@ -304,6 +337,7 @@
   top: 1px;
   bottom: 1px;
   border-radius: 2px;
+  transition: width var(--dur-3) var(--ease-move);
 }
 .ov-bar.up {
   background: var(--up);
@@ -347,6 +381,12 @@
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.ov-more:active {
+  background: var(--raised);
 }
 .ov-more:hover {
   background: var(--hover);
@@ -369,24 +409,15 @@
   overflow: hidden;
 }
 
-/* ---- empty state ---- */
-.ov-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 24px 16px;
-  color: var(--muted);
-  text-align: center;
+/* ---- loading: hold roughly the height of what is coming, so the page does not jump ---- */
+.ov-wait-breadth {
+  min-height: 112px;
 }
-.ov-empty-title {
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
+.ov-wait-sectors {
+  min-height: 340px;
 }
-.ov-empty-text {
-  max-width: 460px;
-  font-size: 12px;
+.ov-wait-rrg {
+  min-height: 420px;
 }
 
 @media (max-width: 900px) {
@@ -424,11 +455,24 @@
 }
 .rrg-bench {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
+.rrg-controls .rrg-select,
+.rrg-controls .rrg-bench-input {
+  height: 34px;
+}
+/* The field drops below the pills rather than squeezing them onto two rows. */
+.rrg-bench .wl-seg {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
 .rrg-bench-input {
   width: 84px;
+}
+.rrg-bench-input[aria-invalid='true'] {
+  border-color: var(--down);
 }
 .rrg-tail {
   display: flex;
@@ -502,7 +546,13 @@
   stroke-width: 3px;
 }
 .rrg-svg .rrg-series {
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+.rrg-svg polyline,
+.rrg-svg circle {
+  transition:
+    stroke var(--dur-1) var(--ease-out),
+    stroke-width var(--dur-1) var(--ease-out);
 }
 .rrg-svg .rrg-series.dim {
   opacity: 0.3;
@@ -541,6 +591,7 @@
   grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   border-radius: var(--radius-control);
+  transition: background-color var(--dur-1) var(--ease-out);
 }
 .rrg-row:hover,
 .rrg-row.focus {
@@ -562,7 +613,14 @@
   place-items: center;
   height: 28px;
 }
+.rrg-open {
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+.rrg-open:active {
+  background: var(--raised);
+}
 .rrg-swatch {
+  transition: background-color var(--dur-1) var(--ease-out);
   width: 10px;
   height: 10px;
   border: 2px solid;
@@ -609,5 +667,128 @@
   }
   .rrg-cols {
     grid-template-columns: 44px minmax(0, 1fr) 70px 50px 50px;
+  }
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .ov-header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 44px;
+    padding-block: 2px;
+  }
+  /* Its own row when it does not fit beside the title; never a second line of buttons. */
+  .ov-header .ov-universe {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ov-header .ov-universe button {
+    height: 40px;
+  }
+  .ov-root select,
+  .ov-root input,
+  .ov-root .rrg-select,
+  .ov-root .rrg-bench-input {
+    font-size: 16px;
+  }
+  .rrg-controls .rrg-select,
+  .rrg-controls .rrg-bench-input {
+    height: 40px;
+  }
+  /* Room to tap "1D"; labels are never cut (`.wl-seg` keeps them at max-content). */
+  .ov-root .ov-seg button {
+    padding: 0 14px;
+  }
+  .ov-index-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+  .ov-more,
+  .ov-sector {
+    height: 40px;
+  }
+  /* The SVG is scaled to ~60 %: larger viewBox type keeps it readable. */
+  .ov-root .rrg-svg {
+    overflow: visible;
+  }
+  .ov-root .rrg-svg .rrg-tick {
+    font-size: 15px;
+  }
+  .ov-root .rrg-svg .rrg-quad-label,
+  .ov-root .rrg-svg .rrg-axis,
+  .ov-root .rrg-svg .rrg-head-label {
+    font-size: 17px;
+  }
+  .ov-root .rrg-svg .rrg-axis-y {
+    display: none;
+  }
+  /* The larger x-axis title moves below the ticks it would cover. */
+  .ov-root .rrg-svg .rrg-axis {
+    translate: 0 8px;
+  }
+  .ov-root .rrg-svg {
+    margin-bottom: 10px;
+  }
+  .rrg-toggle,
+  .rrg-open {
+    height: 40px;
+  }
+  .rrg-toggle {
+    min-width: 40px;
+  }
+  .rrg-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  /* Five tiles in two columns: the last one takes the row instead of sitting alone. */
+  .ov-index-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .ov-sector {
+    grid-template-columns: 38px minmax(0, 1.5fr) minmax(0, 1fr) 58px;
+    gap: 8px;
+  }
+  /* Rotation legend: the name sits under the symbol instead of being cut to four letters. */
+  .rrg-open {
+    grid-template-columns: minmax(0, 1fr) 70px 50px 50px;
+    grid-template-rows: auto auto;
+    align-content: center;
+    row-gap: 0;
+  }
+  .rrg-cols {
+    grid-template-columns: minmax(0, 1fr) 70px 50px 50px;
+    padding-left: 46px;
+  }
+  .rrg-cols span:nth-child(2) {
+    display: none;
+  }
+  .rrg-cols span:nth-child(n + 3) {
+    text-align: right;
+  }
+  .rrg-cols span:nth-child(3) {
+    text-align: left;
+  }
+  .rrg-sym {
+    grid-area: 1 / 1;
+  }
+  .rrg-name {
+    grid-area: 2 / 1;
+    font-size: 11px;
+  }
+  .rrg-quad {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  .rrg-val {
+    grid-row: 1 / 3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-root *,
+  .ov-root .rrg-svg * {
+    transition: none;
   }
 }

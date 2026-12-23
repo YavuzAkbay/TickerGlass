@@ -60,7 +60,7 @@ from typing import Any, Literal, TypeVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
-from sqlalchemy import Engine, delete, select, update
+from sqlalchemy import Engine, delete, exists, select, update
 from sqlalchemy.orm import Session
 
 from ...intervals import INTERVALS
@@ -954,11 +954,24 @@ class ScreenerJob:
                     )
                 )
             }
+            # A cache clear deletes the bars and leaves the snapshots: such a symbol is due
+            # again, so its bars come back.
+            stored = set(
+                s.scalars(
+                    select(ScreenerSymbol.symbol).where(
+                        exists().where(
+                            Bar.symbol == ScreenerSymbol.symbol,
+                            Bar.interval == "1d",
+                            Bar.prepost.is_(False),
+                        )
+                    )
+                )
+            )
         cutoff = self._target_cutoff(target)
         queue: list[tuple[date, int, str]] = []
         for i, sym in enumerate(tracked):
             snap = snaps.get(sym)
-            if snap is None:
+            if snap is None or sym not in stored:
                 queue.append((date.min, i, sym))
             elif snap[0] < target and _aware(snap[1]) < cutoff:
                 queue.append((snap[0], i, sym))

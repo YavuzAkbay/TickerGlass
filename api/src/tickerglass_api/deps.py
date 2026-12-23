@@ -11,6 +11,7 @@ from .ownership import scope_to_owner, scope_to_system
 from .providers.guard import UpstreamGuard
 from .services.bars import BarService
 from .services.breadth.store import BreadthStore
+from .services.brokers.sync import BrokerService
 from .services.local import LocalStore
 from .services.market import MarketService
 from .services.sec.filings import FilingsService
@@ -58,6 +59,11 @@ def get_filings(request: Request) -> FilingsService:
     return svc
 
 
+def get_brokers(request: Request) -> BrokerService:
+    svc: BrokerService = request.app.state.brokers
+    return svc
+
+
 def get_holders(request: Request) -> HoldersService:
     svc: HoldersService = request.app.state.holders
     return svc
@@ -90,6 +96,7 @@ LocalStoreDep = Annotated[LocalStore, Depends(get_local_store)]
 BreadthStoreDep = Annotated[BreadthStore, Depends(get_breadth_store)]
 InsidersDep = Annotated[InsiderService, Depends(get_insiders)]
 FilingsDep = Annotated[FilingsService, Depends(get_filings)]
+BrokersDep = Annotated[BrokerService, Depends(get_brokers)]
 HoldersDep = Annotated[HoldersService, Depends(get_holders)]
 HoldersJobDep = Annotated[HoldersJob, Depends(get_holders_job)]
 InsiderSweepDep = Annotated[InsiderSweepJob, Depends(get_insider_sweep)]

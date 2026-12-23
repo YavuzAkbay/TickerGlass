@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, openIndicatorPicker, test } from './fixtures';
 
 declare global {
   interface Window {
@@ -12,7 +12,7 @@ test('add an indicator, edit its settings, hide and remove it', async ({ page })
   await page.goto('/?feed=synthetic');
   await page.waitForFunction(() => window.chart?.store.length > 0);
 
-  await page.getByRole('button', { name: 'Indicators', exact: false }).first().click();
+  await openIndicatorPicker(page);
   const search = page.getByLabel('Search indicators');
   await expect(search).toBeVisible();
 
@@ -114,7 +114,7 @@ test('options expected move: the cone draws right of the last bar from mocked li
     skipped: [],
   };
 
-  await page.getByRole('button', { name: 'Indicators', exact: false }).first().click();
+  await openIndicatorPicker(page);
   await page.getByLabel('Search indicators').fill('Options Expected Move');
   await page.locator('.ind-row-name', { hasText: /^Options Expected Move$/ }).click();
   await page.keyboard.press('Escape');

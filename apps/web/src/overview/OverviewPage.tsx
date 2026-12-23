@@ -56,7 +56,7 @@ export function OverviewPage() {
         />
         <h1 className="ov-title">{t('ov.title')}</h1>
         {server && asOf ? (
-          <span className="ov-asof ov-num" data-testid="ov-asof" title={t('hl.liveNote')}>
+          <span className="ov-asof" data-testid="ov-asof" title={t('hl.liveNote')}>
             {t('hl.asOf', { date: asOf })}
           </span>
         ) : null}

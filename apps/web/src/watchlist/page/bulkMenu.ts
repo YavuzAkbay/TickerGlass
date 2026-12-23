@@ -10,6 +10,7 @@ import { isFlagRef, sortedLists } from '../model';
 import { useWatchlistStore } from '../store';
 import { type ListRef } from '../types';
 import { useWatchlistPrefs } from '../prefs';
+import { openWatchlistReview, reviewMenuLabel, reviewMeta } from '../review';
 
 /**
  * Context menu for a multi-selection: move every selected symbol to another
@@ -79,6 +80,15 @@ export function bulkRowMenu(
     {
       label: t('share.menu.shareSelection'),
       onSelect: () => shareSymbols(entry ? `${entry.name} (selection)` : 'Selection', symbols),
+    },
+    {
+      label: reviewMenuLabel(true),
+      onSelect: () =>
+        openWatchlistReview(
+          entry ? `${entry.name} (selection)` : 'Selection',
+          symbols,
+          reviewMeta(listRef, symbols),
+        ),
     },
     { type: 'separator' },
     {

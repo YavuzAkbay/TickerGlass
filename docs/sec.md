@@ -53,9 +53,10 @@ to SEC's `BRK-B`.
   instance. A symbol is checked again at most every 6 hours when someone opens it; only new
   filings are downloaded.
 - One refresh per issuer at a time: concurrent readers wait for it.
-- SEC allows 10 requests per second; TickerGlass keeps to 8 across the whole process. On HTTP 429
-  or 403 it stops calling SEC until `Retry-After` (else 60 seconds, at most 15
-  minutes) has passed and logs a warning with the status and host.
+- SEC allows 10 requests per second and address; TickerGlass keeps to 5 across the whole process.
+  On HTTP 429 or 403 it stops calling SEC for 10 minutes (doubling up to 2 hours while SEC keeps
+  refusing), or for `Retry-After` when that is longer (at most a day), and logs a warning with the
+  status and host. The pause is stored, so restarting the app does not end it.
 - When SEC cannot be reached the stored rows are shown with `stale: true`; with nothing stored
   the API answers 503. After a failure the refresh is not tried again for 5 minutes.
 - Several API processes may share one database: rows another process stored first are ignored,
@@ -94,7 +95,7 @@ One alert per user and symbol, kept apart from the price alerts (those are evalu
 alerts service, these by the API). camelCase JSON, `notify` as in price alerts:
 
 - `GET /api/filing-alerts` -> `{alerts: [{id, symbol, groups, notify, active, createdAt,
-  updatedAt}]}`
+updatedAt}]}`
 - `PUT /api/filing-alerts/{symbol}` with `{groups, notify, active?}` creates or updates the alert
   and returns it. Creating needs a US-listed symbol SEC knows and a configured User-Agent (422
   otherwise), starts watching from now on (no backfill) and is limited to 50 per user. Switching
@@ -149,10 +150,11 @@ smaller (the top 50 holders per security).
   failure (SEC down, a damaged ZIP, a layout change, a full disk) is stored as `holders.error`,
   leaves the previous data in place and makes the scheduled pass skip that window for 24 hours
   (`failed_window`); a stop at shutdown or a lost lease does not count against the window. `POST /api/sec/holders/ingest` (admin) ingests the newest window now, in the
-  background: 202 `{started}` (false while an ingest already runs), 409 when holders are off or no
-  User-Agent is set.
+  background: 202 `{started}` (false while an ingest already runs), 409 when holders are off, no
+  User-Agent is set or the data was downloaded less than an hour ago. An ingest cut short (the app
+  was closed) is not started again within an hour either.
 - **Status.** `GET /api/sec/config` has `holders: {enabled, period, prevPeriod, window,
-  ingestedAt, filers, securities, running, error}` (ISO dates, `running` is true while any worker
+ingestedAt, filers, securities, running, error}` (ISO dates, `running` is true while any worker
   holds the ingest lease).
 - **Download.** Streamed to a temp file in 1 MB chunks (never held in memory), with the same
   User-Agent, rate limiter, host allowlist and no redirects as every other request; capped at
@@ -200,7 +202,7 @@ smaller (the top 50 holders per security).
   answer is `cusip_source` `ambiguous` (the 13G's CUSIP, else the most held class; shown as
   approximate), so one class never silently stands for both tickers. An answer that depended on
   a failed SEC request is not stored. `PUT /api/sec/cusip/{symbol}` (admin) with `{"cusip":
-  "037833100"}` pins one (`manual`, never overwritten, 422 for a wrong check digit or a non-US
+"037833100"}` pins one (`manual`, never overwritten, 422 for a wrong check digit or a non-US
   symbol); `{"cusip": null}` forgets it.
 
 `GET /api/holders/{symbol}?limit=25` (sign-in; limit up to 50) returns `status` (`ok`,
@@ -227,7 +229,7 @@ and the fields report `available: false`).
 - **Sweep.** `InsiderSweepJob` (lease `sec-insider-sweep`, hourly, first check 5 minutes after
   start and right after the switch is turned on) refreshes the Form 4 filings of every stock-class
   screener symbol that has a CIK and whose filings were last checked more than 20 hours ago,
-  one symbol at a time, paced to at most 5 SEC requests per second. Expect about one request per
+  one symbol at a time, paced to at most 3 SEC requests per second. Expect about one request per
   stock per day, and the first fill of a few thousand stocks to take 10 to 20 minutes. One
   symbol's failure is logged and skipped; SEC pushing back (429, outage) ends the pass and the
   next tick resumes. After each pass every value is recomputed from the stored trades (the
@@ -237,7 +239,7 @@ and the fields report `available: false`).
 - **Storage.** `screener_insiders` (symbol, cik, net_value, net_shares, buyers, sellers, buys,
   sells, as_of, computed_at), instance-wide; the screener LEFT JOINs it as `ins`.
 - **Status and run now.** `GET /api/sec/config` has `screenerInsiders: {enabled, symbols,
-  swept, pending, lastRunAt, running, error}` (`symbols` = stocks with a CIK, `swept` = stored
+swept, pending, lastRunAt, running, error}` (`symbols` = stocks with a CIK, `swept` = stored
   values, `pending` = symbols due for a refresh). `POST /api/sec/insiders/sweep` (admin) sweeps
   now in the background: 202 `{started}` (false while one runs), 409 while the feature is off
   or no User-Agent is set.

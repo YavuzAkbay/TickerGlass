@@ -161,7 +161,12 @@ test('rule builder: unavailable fields are not offered and invalid input blocks 
 
 test('saving a screen persists the draft and marks it active; built-in presets apply', async ({
   page,
+  server,
 }) => {
+  Object.assign(server.alertChannels, {
+    telegram: { configured: true },
+    slack: { configured: true, url: null },
+  });
   const m = await boot(page, { screener: { mode: 'server' } });
   await page.getByTestId('scr-preset-oversold-large-caps').click();
   await expect(page.getByTestId('scr-rule-summary')).toHaveText('RSI(14) < 30 AND Mkt cap > $10B');
@@ -201,7 +206,7 @@ test('saving a screen persists the draft and marks it active; built-in presets a
   await page.getByTestId('scr-screen-load').click();
   await expect(page.getByTestId('scr-rule-summary')).toHaveText('RSI(14) < 30 AND Mkt cap > $10B');
 
-  // The alert toggle saves with revision and the default channel.
+  // The alert toggle saves with revision and goes to the connected channels.
   await page.getByTestId('scr-screens-btn').click();
   await page.getByTestId('scr-screen-alert').click();
   await expect
@@ -210,13 +215,13 @@ test('saving a screen persists the draft and marks it active; built-in presets a
   expect([...m.screener.screens.values()][0]!.alert).toEqual({
     enabled: true,
     notify: {
-      webhook: true,
-      telegram: false,
+      webhook: false,
+      telegram: true,
       email: false,
       ntfy: false,
       gotify: false,
       apprise: false,
-      slack: false,
+      slack: true,
       mattermost: false,
     },
   });
@@ -227,7 +232,7 @@ test('saving a screen persists the draft and marks it active; built-in presets a
         ([...m.screener.screens.values()][0]!.alert as { notify: { telegram: boolean } }).notify
           .telegram,
     )
-    .toBe(true);
+    .toBe(false);
 });
 
 test('a slow screens list that predates a save does not wipe the new screen', async ({ page }) => {

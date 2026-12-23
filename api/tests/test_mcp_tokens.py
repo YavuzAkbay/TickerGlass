@@ -194,6 +194,36 @@ def test_token_routes_work_with_mcp_off(mcp_factory: Callable[..., TestClient]) 
     assert client.get(MCP).status_code == 404
 
 
+def test_switched_on_and_off_in_the_app(mcp_factory: Callable[..., TestClient]) -> None:
+    client = mcp_factory()
+    token = new_token(client)
+    for _ in range(2):  # also again after off: each start is a fresh runtime
+        assert client.get("/api/server/mcp").json() == {"enabled": False}
+        assert client.put("/api/server/mcp", json={"enabled": True}).json() == {"enabled": True}
+        assert client.put("/api/server/mcp", json={"enabled": True}).status_code == 200
+        assert rpc(client, "tools/list", token=token).status_code == 200
+        assert rpc(client, "tools/list", token="tg_mcp_nope").status_code == 401
+        assert client.put("/api/server/mcp", json={"enabled": False}).json() == {"enabled": False}
+        assert rpc(client, "tools/list", token=token).status_code == 404
+
+
+def test_the_choice_in_the_app_wins_and_outlives_a_restart(tmp_path: Path) -> None:
+    for env, chosen in ((False, True), (True, False)):
+        first = make_demo_app(tmp_path, f"r{env}", mcp_enabled=env)
+        assert first.get("/api/server/mcp").json() == {"enabled": env}
+        first.put("/api/server/mcp", json={"enabled": chosen})
+        first.__exit__(None, None, None)
+        again = make_demo_app(tmp_path, f"r{env}", mcp_enabled=env)
+        assert again.get("/api/server/mcp").json() == {"enabled": chosen}
+        again.__exit__(None, None, None)
+
+
+def test_only_admins_switch_it(mcp_multi: Multi) -> None:
+    assert mcp_multi.alice.get("/api/server/mcp").json() == {"enabled": True}
+    assert mcp_multi.alice.put("/api/server/mcp", json={"enabled": False}).status_code == 403
+    assert mcp_multi.alice.get("/api/server/mcp").json() == {"enabled": True}
+
+
 def test_deleting_a_user_deletes_their_tokens(mcp_multi: Multi) -> None:
     token = new_token(mcp_multi.alice)
     assert list_ok(mcp_multi.root, token) == 200

@@ -100,7 +100,7 @@ export function RrgChart({
       <text
         transform={`translate(10 ${PAD.t + ih / 2}) rotate(-90)`}
         textAnchor="middle"
-        className="rrg-axis"
+        className="rrg-axis rrg-axis-y"
       >
         {t('rrg.momentum')}
       </text>

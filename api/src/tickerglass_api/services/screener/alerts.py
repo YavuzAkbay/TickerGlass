@@ -248,6 +248,9 @@ def evaluate_screens(
         if not sc.alert_enabled(row.alert):
             continue
         screen_id = row.id
+        if sc.uses_script_fields(row.spec):
+            log.warning("screen alert %s skipped: script columns are not supported", screen_id)
+            continue
         # Each screen is evaluated as its owner: its universe (lists, watchlists) and its log
         # entries are the owner's, whatever other users have saved.
         with Session(session.get_bind()) as scoped:

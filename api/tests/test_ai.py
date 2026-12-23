@@ -17,7 +17,14 @@ from test_userdata import NullProvider
 
 from tickerglass_api.ai import AiBadRequest, AiUnavailable, ModelInfo, make_backend
 from tickerglass_api.ai.ollama import OllamaBackend
-from tickerglass_api.ai.prompt import SYSTEM_PROMPT, system_prompt
+from tickerglass_api.ai.prompt import (
+    COACH_PROMPT,
+    EARNINGS_PROMPT,
+    PURPOSE_PROMPTS,
+    SYSTEM_PROMPT,
+    WATCHLIST_PROMPT,
+    system_prompt,
+)
 from tickerglass_api.ai.tiers import auto_tier, parse_billions, with_tiers
 from tickerglass_api.app import create_app
 from tickerglass_api.metrics import upstream
@@ -786,3 +793,54 @@ def test_demo_alert_script() -> None:
     assert "AAPL RSI" in (_alert_script(done, names) or ("", []))[0]
     failed = [*user, {"role": "tool", "tool_name": "propose_alert", "content": '{"error": "x"}'}]
     assert "rejected" in (_alert_script(failed, names) or ("", []))[0]
+
+
+def test_coach_purpose_uses_coach_prompt(tmp_path: Path, ollama: FakeOllama) -> None:
+    with make(tmp_path, ollama_url=ollama.url) as c:
+        r = c.post("/api/ai/chat", json={**ask(model="qwen2.5:7b"), "purpose": "coach"})
+        assert r.status_code == 200
+        sent = ollama.requests[-1]["body"]["messages"]
+        assert sent[0] == {"role": "system", "content": COACH_PROMPT}
+        # the default is still the chart prompt
+        r = c.post("/api/ai/chat", json={**ask(model="qwen2.5:7b"), "purpose": "chart"})
+        assert r.status_code == 200
+        assert ollama.requests[-1]["body"]["messages"][0]["content"] == SYSTEM_PROMPT
+
+
+def test_purpose_prompt_map() -> None:
+    assert PURPOSE_PROMPTS == {
+        "coach": COACH_PROMPT,
+        "earnings": EARNINGS_PROMPT,
+        "watchlist": WATCHLIST_PROMPT,
+    }
+
+
+@pytest.mark.parametrize(
+    ("purpose", "prompt"),
+    [("earnings", EARNINGS_PROMPT), ("watchlist", WATCHLIST_PROMPT)],
+)
+def test_purpose_uses_its_prompt(
+    tmp_path: Path, ollama: FakeOllama, purpose: str, prompt: str
+) -> None:
+    with make(tmp_path, ollama_url=ollama.url) as c:
+        r = c.post("/api/ai/chat", json={**ask(model="qwen2.5:7b"), "purpose": purpose})
+        assert r.status_code == 200
+        sent = ollama.requests[-1]["body"]["messages"]
+        assert sent[0] == {"role": "system", "content": prompt}
+
+
+@pytest.mark.parametrize("purpose", ["coach", "earnings", "watchlist"])
+def test_non_chart_purpose_rejects_tools(tmp_path: Path, ollama: FakeOllama, purpose: str) -> None:
+    with make(tmp_path, ollama_url=ollama.url) as c:
+        body = {**ask(model="qwen2.5:7b"), "purpose": purpose, "tools": [_tool("draw")]}
+        r = c.post("/api/ai/chat", json=body)
+        assert r.status_code == 422
+        assert "does not use tools" in r.text
+        empty = {**ask(model="qwen2.5:7b"), "purpose": purpose, "tools": []}
+        assert c.post("/api/ai/chat", json=empty).status_code == 200
+
+
+def test_unknown_purpose_rejected(tmp_path: Path, ollama: FakeOllama) -> None:
+    with make(tmp_path, ollama_url=ollama.url) as c:
+        bad = {**ask(model="qwen2.5:7b"), "purpose": "poet"}
+        assert c.post("/api/ai/chat", json=bad).status_code == 422

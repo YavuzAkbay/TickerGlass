@@ -3,6 +3,7 @@ import { MIN_RETURNS, closesSince, correlationMatrix, monthsBefore } from '@tick
 import { ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { useT } from '../i18n';
+import { Reveal } from '../ui/Reveal';
 import { Skeleton } from '../ui/Skeleton';
 import { CORR_LOOKBACKS, usePortfolio, type CorrLookback } from './store';
 import { useCorrelationCloses } from './useCorrelationCloses';
@@ -85,14 +86,18 @@ export function Correlation({ valuation }: { valuation: Pick<Valuation, 'rows'> 
         <ChevronRight size={13} aria-hidden="true" />
         {t('portfolio.corr.title')}
       </button>
-      {open ? (
+      <Reveal open={open}>
         <div className="pf-corr">
           {symbols.length < 2 ? (
             <p className="pf-muted pf-note">{t('portfolio.corr.needTwo')}</p>
           ) : (
             <>
               <div className="pf-corr-bar">
-                <div className="wl-seg" role="group" aria-label={t('portfolio.corr.lookback')}>
+                <div
+                  className="wl-seg pf-sort"
+                  role="group"
+                  aria-label={t('portfolio.corr.lookback')}
+                >
                   {CORR_LOOKBACKS.map((l) => (
                     <button
                       key={l}
@@ -171,7 +176,7 @@ export function Correlation({ valuation }: { valuation: Pick<Valuation, 'rows'> 
             </>
           )}
         </div>
-      ) : null}
+      </Reveal>
     </>
   );
 }

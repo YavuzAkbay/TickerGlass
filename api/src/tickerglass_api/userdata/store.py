@@ -790,6 +790,8 @@ def _import_screen(session: Session, x: sc.BundleScreen, t: Any, summary: s.Impo
     )
     spec = sc.dump_spec(x.spec)
     alert = sc.dump_alert(x.alert)
+    if alert is not None and sc.alert_enabled(alert) and sc.uses_script_fields(spec):
+        alert = {**alert, "enabled": False}  # creating it here would be refused
     if row is None:
         session.add(
             m.Screen(
