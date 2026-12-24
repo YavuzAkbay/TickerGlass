@@ -24,7 +24,7 @@ async function mockStatistics(page: Page) {
     ],
   });
   const overview = () => ({
-    areas: [area('DE', 'Germany'), area('TR', 'Türkiye')],
+    areas: [area('DE', 'Germany'), area('TR', 'Türkiye'), area('US', 'United States')],
     sources: [
       {
         id: 'eurostat',
@@ -80,6 +80,11 @@ async function mockStatistics(page: Page) {
                 form: 'index',
                 decimals: 2,
                 every: 'month',
+                calculated: false,
+                variants: [
+                  { symbol: TR, change: '' },
+                  { symbol: `${TR}.YOY`, change: 'YOY' },
+                ],
                 statement: '',
                 note: '',
                 fetchedAt: 1_790_000_000,
@@ -219,14 +224,54 @@ test('the source label stays on a phone', async ({ page }) => {
   await expect(page.getByText('not affiliated with or endorsed by')).toBeVisible();
 });
 
-test('the settings tab lists the countries, none on', async ({ page }) => {
+test('the settings list the countries, none on', async ({ page }) => {
   await mockMarket(page);
   await mockBars(page);
   await mockStatistics(page);
   await page.goto('/');
   await openChartSettings(page);
+  await page.getByRole('tab', { name: 'Data source' }).click();
   await page.getByRole('tab', { name: 'Economic data' }).click();
   await expect(page.getByRole('switch', { name: 'Germany' })).not.toBeChecked();
   await expect(page.getByRole('switch', { name: 'Türkiye' })).not.toBeChecked();
   await page.screenshot({ path: 'test-results/stats-settings.png' });
+});
+
+test('the card switches to the change over a year, and Volume is hidden', async ({ page }) => {
+  await mockMarket(page);
+  await mockBars(page);
+  const stats = await mockStatistics(page);
+  stats.on = ['TR'];
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.chart);
+  const volume = page.locator('.ind-legend').getByText('Vol', { exact: true });
+  await open(page, 'AAPL');
+  await expect(volume).toBeVisible();
+
+  await open(page, TR);
+  const show = page.getByRole('group', { name: 'Show as' });
+  await expect(show.getByRole('button', { name: 'Level' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(volume).toHaveCount(0);
+  await show.getByRole('button', { name: 'Yearly change' }).click();
+  await expect.poll(() => page.evaluate(() => window.chart.getSymbol())).toBe(`${TR}.YOY`);
+
+  await open(page, 'AAPL');
+  await expect(volume).toBeVisible();
+});
+
+test('the terms of the US agency are shown where the United States is turned on', async ({
+  page,
+}) => {
+  await mockMarket(page);
+  await mockBars(page);
+  await mockStatistics(page);
+  await page.goto('/');
+  await openChartSettings(page);
+  await page.getByRole('tab', { name: 'Data source' }).click();
+  await page.getByRole('tab', { name: 'Economic data' }).click();
+  await expect(page.getByTestId('stats-terms')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Read the terms' })).toHaveAttribute(
+    'href',
+    'https://www.bls.gov/developers/termsOfService.htm',
+  );
 });

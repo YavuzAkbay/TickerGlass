@@ -11,6 +11,7 @@ import {
 } from '@tickerglass/ai-context';
 import { intervalSeconds, parseInterval, type Chart } from '@tickerglass/engine';
 import { exportInputFromChart } from '../chart/exportData';
+import { aiSourceNote, chartSymbols } from '../statistics/sources';
 
 /** Tokens kept free for the system prompt, the conversation and the answer. */
 const RESERVED_TOKENS = 2500;
@@ -97,6 +98,8 @@ export function briefFromChart(
     notes.push(`chart type ${chart.chartType}: the bars below are transformed, not traded prices`);
   }
   if (info?.currency) notes.push(`prices in ${info.currency}`);
+  const source = aiSourceNote(chartSymbols(chart));
+  if (source) notes.push(source);
   const live = lastBarLive(chart.getInterval(), n ? input.time[n - 1]! : 0, Date.now() / 1000);
   if (live)
     notes.push(

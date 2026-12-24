@@ -10,6 +10,7 @@ import { DropdownMenu } from '../ui/Menu';
 import { removeIndicator, toggleIndicatorVisible } from './actions';
 import type { StatusLineSettings } from '../store/chartView';
 import type { ChartHost } from './controller';
+import { isEmptyVolume } from '../statistics/volume';
 import { inputsTitle, sourceInputKey, type IndicatorState } from './model';
 import { indicatorMenuItems, openIndicatorSettings, sourceMenuItems } from './menu';
 import { useEffectiveInstancesOf } from './store';
@@ -53,6 +54,7 @@ export function IndicatorLegends({ session }: { session: ChartSession }) {
   const { chart } = session;
   const statusLine = useStore(session.view, (s) => s.statusLine);
   const instances = useEffectiveInstancesOf(session.indicators, session.preview);
+  const symbol = useStore(session.view, (s) => s.symbol);
   const status = useStore(session.indicatorRuntime, (s) => s.status);
   const panes = useStore(session.indicatorRuntime, (s) => s.panes);
   // Re-read last-bar values when results arrive.
@@ -62,7 +64,7 @@ export function IndicatorLegends({ session }: { session: ChartSession }) {
   const byPane = new Map<string, IndicatorState[]>();
   for (const inst of instances) {
     const pane = panes[inst.id];
-    if (!pane) continue;
+    if (!pane || isEmptyVolume(symbol, inst)) continue;
     byPane.set(pane, [...(byPane.get(pane) ?? []), inst]);
   }
   return (

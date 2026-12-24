@@ -7,12 +7,13 @@ import { parseTxt, SYMBOL_RE, formatTxt } from '../watchlist/model';
 import { LAYOUT_SCHEMA_VERSION, parseLayoutState } from '../persist/layoutState';
 import { createChartViewStore } from '../store/chartView';
 import type { StatsOverview } from './api';
-import { EconomicView } from './EconomicTab';
-import { filterAreas, formatBytes, withArea } from './model';
+import { EconomicView } from './EconomicSection';
+import { filterAreas, firstAreas, formatBytes, withArea } from './model';
 import { SourceDetails } from './SourceLabel';
 import { readingAt } from './reading';
-import { sourceLine, sourceNote, type SeriesInfo } from './sources';
+import { aiSourceNote, sourceLine, sourceNote, type SeriesInfo } from './sources';
 import { statsSymbolsIn } from './symbol';
+import { isEmptyVolume } from './volume';
 
 const TR = 'STATS:TR.PRODUCER';
 const info: SeriesInfo = {
@@ -29,6 +30,8 @@ const info: SeriesInfo = {
     form: 'index',
     decimals: 2,
     every: 'month',
+    calculated: false,
+    variants: [],
     statement: '',
     note: '',
     fetchedAt: null,
@@ -191,6 +194,22 @@ describe('the source is always named', () => {
     expect(sourceNote(['AAPL'], {})).toBeNull();
   });
 
+  it('as TickerGlass for numbers no agency published', () => {
+    const yoy = `${TR}.YOY`;
+    const made = { ...info, symbol: yoy, source: { ...info.source, calculated: true } };
+    const infos = { [TR]: info, [yoy]: made };
+    expect(sourceLine([yoy], infos)).toBe('Calculated by TickerGlass from Eurostat data');
+    expect(sourceLine([TR, yoy], infos)).toBe(
+      'Source: Eurostat. Calculated by TickerGlass from Eurostat data',
+    );
+  });
+
+  it('to a language model, with what the series is', () => {
+    const note = aiSourceNote([TR], { [TR]: info });
+    expect(note).toContain('Türkiye · Producer prices (Index). Source: Eurostat');
+    expect(aiSourceNote(['AAPL'], {})).toBeNull();
+  });
+
   it('in the screenshot footer', () => {
     const at = new Date(Date.UTC(2026, 0, 2));
     const charts = [{ symbol: TR, interval: '1M' }];
@@ -223,7 +242,23 @@ describe('the source is always named', () => {
   });
 });
 
+describe('the Volume indicator', () => {
+  it('is hidden under a statistic only, unless it has its own pane', () => {
+    const vol = { type: 'volume', placement: 'main' };
+    expect(isEmptyVolume(TR, vol)).toBe(true);
+    expect(isEmptyVolume('AAPL', vol)).toBe(false);
+    expect(isEmptyVolume(TR, { ...vol, placement: 'own' })).toBe(false);
+    expect(isEmptyVolume(TR, { type: 'sma', placement: 'main' })).toBe(false);
+  });
+});
+
 describe('Economic data settings', () => {
+  it('says that the BLS terms bind whoever turns the United States on', () => {
+    const us = overview({ areas: [area('US', 'United States')] });
+    expect(view(us)).toContain('https://www.bls.gov/developers/termsOfService.htm');
+    expect(view(overview())).not.toContain('bls.gov');
+  });
+
   it('finds countries by name without accents, other name or code', () => {
     const { areas } = overview();
     for (const q of ['turkiye', 'TURKEY', 'tr']) expect(filterAreas(areas, q)[0]?.code).toBe('TR');
@@ -252,6 +287,18 @@ describe('Economic data settings', () => {
     expect(html).not.toContain('Delete downloads');
     expect(html.match(/<input[^>]*role="switch"[^>]*>/g)).toHaveLength(2);
     expect(html.match(/<input[^>]*role="switch"[^>]*disabled/g)).toHaveLength(2);
+  });
+
+  it('lists what is on first, and the rest behind a button or a search', () => {
+    const codes = ['AT', 'BE', 'CH', 'DE', 'ES', 'FI', 'FR', 'IT', 'NL', 'TR'];
+    const areas = codes.map((c) => area(c, `Country ${c}`, c === 'TR'));
+    expect(firstAreas(areas)).toEqual(['TR', ...codes.slice(0, 7)]);
+    const html = view(overview({ areas }));
+    expect(html).toContain('Country TR');
+    expect(html).not.toContain('Country NL');
+    expect(html).toContain('Show all 10 countries');
+    expect(view(overview({ areas }), 'country nl')).toContain('Country NL');
+    expect(view(overview())).not.toContain('Show all');
   });
 
   it('formats sizes', () => {

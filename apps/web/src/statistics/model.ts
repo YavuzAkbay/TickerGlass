@@ -27,3 +27,10 @@ export function formatBytes(bytes: number): string {
 export function withArea(areas: readonly StatsArea[], code: string, on: boolean): string[] {
   return areas.filter((a) => (a.code === code ? on : a.enabled)).map((a) => a.code);
 }
+
+/** The codes listed before "Show all": what is on, filled up to `count` in the server's order. */
+export function firstAreas(areas: readonly StatsArea[], count = 8): string[] {
+  const on = areas.filter((a) => a.enabled);
+  const off = areas.filter((a) => !a.enabled).slice(0, Math.max(0, count - on.length));
+  return [...on, ...off].map((a) => a.code);
+}

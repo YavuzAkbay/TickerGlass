@@ -113,6 +113,24 @@ export function StatisticCard({ session, symbol }: { session: ChartSession; symb
           </div>
         </>
       ) : null}
+      {source?.variants.length ? (
+        <div className="stat-variants" role="group" aria-label={t('stats.show')}>
+          {source.variants.map((v) => (
+            <button
+              key={v.symbol}
+              type="button"
+              aria-pressed={v.symbol === symbol}
+              onClick={() => {
+                if (v.symbol === symbol) return;
+                setActiveChart(session.id);
+                commands.execute('chart.setSymbol', v.symbol);
+              }}
+            >
+              {t(v.change ? `stats.show.${v.change}` : 'stats.show.level')}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -9,7 +9,7 @@ Design note: [design/local-bars.md](design/local-bars.md).
 
 ## Import in the app
 
-Open **Settings → Data source** and scroll to **Imported data**. Importing and deleting is for
+Open **Settings → Data source → Your files**. Importing and deleting is for
 administrators; in an instance without sign-in, that is you.
 
 1. Choose the CSV file.

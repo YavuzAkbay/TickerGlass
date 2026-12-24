@@ -5,10 +5,19 @@ import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
-from .catalogue import Series
+from .catalogue import Change, Series
 
 #: Words that say nothing about which series is meant ("inflation rate in turkey").
 FILLER = frozenset({"rate", "index", "data", "in", "of", "the", "for"})
+#: Words for a change over a period.
+CHANGE_WORDS: dict[Change, frozenset[str]] = {
+    "": frozenset(),
+    "YOY": frozenset({"yoy", "yearly", "annual", "year", "change", "growth"}),
+    "MOM": frozenset({"mom", "monthly", "month", "change", "growth"}),
+    "QOQ": frozenset({"qoq", "quarterly", "quarter", "change", "growth"}),
+}
+#: The changes news reports quote instead of the level: found without a word for a change.
+HEADLINES = frozenset({"CONSUMER.YOY", "PAYROLLS.MOM"})
 #: Shortest unfinished word after an area written together with it (`trpro`): two letters
 #: would match many stock tickers.
 MIN_GLUED = 3
@@ -31,6 +40,12 @@ def match(query: str, series: Series) -> Match | None:
     tokens = [t for t in tokens if t not in FILLER] or tokens
     if not tokens:
         return None
+    # "Inflation" is how fast prices rise, so it means the yearly change first.
+    rise = series.kind.change == "YOY" and "inflation" in tokens
+    if series.kind.change and not rise and series.kind.code not in HEADLINES:
+        words = CHANGE_WORDS[series.kind.change]
+        if not any(len(t) >= 3 and w.startswith(t) for t in tokens for w in words):
+            return None
     kinds, areas = _series_words(series)
     score, kind, area, term = 0, False, False, False
     for token in tokens:
@@ -46,7 +61,7 @@ def match(query: str, series: Series) -> Match | None:
                 return None
             if whole:
                 score, kind, area = score + 2, True, True
-    return Match(score, kind, area, term)
+    return Match(score + rise, kind, area, term)
 
 
 def _glued(token: str, kinds: frozenset[str], areas: frozenset[str]) -> bool | None:
@@ -64,12 +79,13 @@ def _glued(token: str, kinds: frozenset[str], areas: frozenset[str]) -> bool | N
     return False if unfinished else None
 
 
-@lru_cache(maxsize=512)
+@lru_cache(maxsize=4096)
 def _series_words(series: Series) -> tuple[frozenset[str], frozenset[str]]:
     kind, area = series.kind, series.area
     names = (area.code, area.name, *area.aliases)
     return (
-        frozenset(_words(" ".join((kind.code, kind.name, *kind.words, *kind.terms)))),
+        frozenset(_words(" ".join((kind.code, kind.name, *kind.words, *kind.terms))))
+        | CHANGE_WORDS[kind.change],
         # "euroarea" as well as "euro" and "area".
         frozenset((*_words(" ".join(names)), *("".join(_words(n)) for n in names))),
     )

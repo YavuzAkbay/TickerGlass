@@ -22,14 +22,23 @@ def finish(rows: Sequence[tuple[int, float]], kind: SeriesDef) -> list[tuple[int
     out = sorted((t, v * kind.scale if kind.scale != 1.0 else v) for t, v in rows)
     if not kind.growth:
         return out
-    level = dict(out)
-    grown = []
-    for t, v in out:
+    # Growth is only ever taken of quarters.
+    return changes(out, 12 if kind.growth == "year" else 3, digits=2)
+
+
+def changes(
+    rows: Sequence[tuple[int, float]], months: int, *, digits: int, percent: bool = True
+) -> list[tuple[int, float]]:
+    """The change of each value on the one exactly `months` earlier, in percent or as a plain
+    difference. A period without that earlier value is left out, never compared with another."""
+    level = dict(rows)
+    out = []
+    for t, v in rows:
         day = datetime.fromtimestamp(t, UTC)
-        # Growth is only ever taken of quarters.
-        back = 12 if kind.growth == "year" else 3
-        months = day.year * 12 + day.month - 1 - back
-        base = level.get(month_ts(months // 12, months % 12 + 1))
-        if base:
-            grown.append((t, round((v / base - 1) * 100, 2)))
-    return grown
+        at = day.year * 12 + day.month - 1 - months
+        base = level.get(month_ts(at // 12, at % 12 + 1))
+        if base is None or (percent and base <= 0):
+            continue
+        # `+ 0.0`: a fall too small to show is 0, not -0.
+        out.append((t, round((v / base - 1) * 100 if percent else v - base, digits) + 0.0))
+    return out

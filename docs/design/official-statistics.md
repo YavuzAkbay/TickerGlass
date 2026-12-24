@@ -1,8 +1,8 @@
 # Official statistics (economic series)
 
-Status: phases 1 and 2 built 2026-12-24 (Eurostat, StatCan, ONS, ECB, BLS);
-phases 3 and 4 are not built. User guide:
-[../statistics.md](../statistics.md). Sections marked _(planned)_ describe later phases.
+Status: phases 1 to 3 built 2026-12-24 (Eurostat, StatCan, ONS, ECB, BLS);
+phase 4 is not built. User guide:
+[../statistics.md](../statistics.md).
 
 Charts of consumer prices, producer prices, unemployment, output and interest rates, for the countries the
 user ticks. Each installation fetches them straight from the statistics agency that publishes them.
@@ -118,7 +118,10 @@ Native interval is monthly; `3mo` takes the last value of the quarter. Shorter i
 points, never invented days in between. Charts open as a line. `STATS:EA.RATE` is the rate at the end of each
 month: a point per change would hide how long a rate stood, since a chart spaces its points evenly.
 
-_(planned)_ `YOY` compares with the same month a year earlier, `MOM` with the month before; a missing month gives no point.
+`STATS:<AREA>.<SERIES>.<CHANGE>` is a change calculated from the stored series when it is read; nothing more is
+downloaded or stored. `YOY` compares with the same month a year earlier, `MOM` with the month before, `QOQ` with the
+quarter before; a missing period gives no point. Offered for price, output, sales and jobs levels, not for rates and
+balances. Percent, except `STATS:US.PAYROLLS.MOM`: jobs added.
 
 ## 5. Cache
 
@@ -127,9 +130,10 @@ The cache is an ordinary local cache: created by the user's requests, deletable 
 - **Lazy.** Ticking a country makes its symbols searchable and costs no request. The first open fetches.
 - **Database first.** A request is answered from `official_observations`. If the series is due, the stored values are
   served at once and one background refresh runs.
-- **Schedule.** Due 24 hours after the last fetch. _(planned)_ ONS publishes its next release date, so its series
-  wait for that, for at most 7 days. After a failure: 1 h, then doubling to 24 h.
-- **Conditional requests** _(planned)_ where the agency supports them: ONS sends an `ETag`, ECB a `Last-Modified`. Eurostat and
+- **Schedule.** Due 24 hours after the last fetch. ONS publishes its next release date, so its series
+  wait for that, for at least a day and at most 7. After a failure: 1 h, then doubling to 24 h.
+- **Conditional requests** where the agency supports them: ONS sends an `ETag`, ECB a `Last-Modified`. Both answer 304
+  without a body when nothing changed. The mark is kept with the app version, so an update downloads the series again. Eurostat and
   BLS sent neither, so the 24-hour rule protects them.
 - **Revisions.** Agencies revise history. A refresh replaces the window it fetched in one transaction. A parse that
   is empty or under half of what is stored for that window is an error and keeps the old rows.
@@ -169,7 +173,7 @@ StatCan request, plus 1 for the ECB rate.
 
 ## 7. Settings
 
-New tab **Economic data**:
+Section **Economic data** of the **Data source** tab:
 
 - Switch per country with a search box. Each row lists its available series. There is no "select all": countries
   are picked one by one, and nothing is fetched until a series is opened.
@@ -194,10 +198,11 @@ one is a `STATS:` series:
 A click opens a small card with the dataset id and link, unit, last update, licence link and this line: "TickerGlass
 is not affiliated with or endorsed by this agency." The label cannot be switched off.
 
-- _(planned)_ Derived series read "Source: Eurostat. Change calculated by TickerGlass."
-- _(planned)_ Statistics Canada and the ONS prescribe wording; the card shows it in full.
-- The source is also in screenshots (footer) and CSV / XLSX exports (last row). _(planned)_ a `source` field for AI
-  and MCP tools.
+- Calculated series read "Calculated by TickerGlass from Eurostat data": no agency published those numbers.
+- Statistics Canada, the ONS and BLS prescribe wording; the card shows it in full.
+- The BLS terms bind whoever uses the API, so a note with a link is shown wherever the United States can be turned on.
+- The source is also in screenshots (footer) and CSV / XLSX exports (last row). AI gets it in the chart's
+  context, MCP tools in `sources`.
 - On phones the label stays; the card opens as a sheet.
 
 ## 9. Elsewhere in the app
@@ -225,7 +230,7 @@ is not affiliated with or endorsed by this agency." The label cannot be switched
 1. **Core** _(built)_: namespace, catalogue, tables, gate, store, Eurostat, branch points, and the settings tab with the country
    checklist, the source label, screenshots and exports.
 2. **More agencies** _(built)_: StatCan, ONS, ECB, BLS. The owner read the two BLS terms pages on 2026-12-24.
-3. **Finish**: changes over a month and a year, AI / MCP source field.
+3. **Finish** _(built)_: changes over a month, quarter and year, the source for AI and MCP, conditional requests.
 4. **Later**: IMF if it grants permission, then Japan with each user's own id.
 
 The source label is in phase 1 on purpose: no build shows a series without it.

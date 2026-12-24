@@ -706,3 +706,17 @@ def test_interleaved_requests_keep_their_own_user(mcp_multi: Multi, alice_token:
         t.join()
     assert failures == []
     assert seen == {"alice": {"alice-list"}, "bob": {"bob-list"}}
+
+
+def test_economic_values_come_with_their_source(
+    mcp_multi: Multi, alice_token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain = data(run(mcp_multi, alice_token, "get_bars", symbol="GLSS", count=5))
+    assert "sources" not in plain
+    monkeypatch.setattr(
+        "tickerglass_api.services.official.service.OfficialService.credits",
+        lambda _, texts: [{"symbol": texts[0], "source": "Some agency"}],
+    )
+    for name, args in (("get_bars", {"symbol": "GLSS"}), ("get_quotes", {"symbols": ["GLSS"]})):
+        out = data(run(mcp_multi, alice_token, name, **args))
+        assert out["sources"] == [{"symbol": "GLSS", "source": "Some agency"}]

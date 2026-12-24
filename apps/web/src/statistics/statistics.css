@@ -1,4 +1,4 @@
-/* ======== Official statistics: source label on the chart, Settings > Economic data ======== */
+/* ======== Official statistics: source label on the chart, Settings > Data source > Economic data ======== */
 
 /* Above the range chips, clear of the drawing dock and the time axis. */
 .stat-source {
@@ -48,6 +48,33 @@
   color: var(--muted);
 }
 
+.stat-variants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 6px;
+}
+.stat-variants button {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.stat-variants button:hover {
+  color: var(--text);
+}
+.stat-variants button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+.stat-variants button:focus-visible {
+  outline: var(--focus-ring);
+}
+
 .stat-card {
   width: 320px;
   max-width: 100%;
@@ -92,55 +119,127 @@
 }
 
 .stat-find {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
+  position: relative;
+  display: block;
+  padding: 10px;
   color: var(--muted);
+}
+.stat-find svg {
+  position: absolute;
+  top: 50%;
+  left: 21px;
+  translate: 0 -50%;
+  pointer-events: none;
 }
 .stat-find .io-input {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+  padding-left: 32px;
 }
-.stat-list {
-  max-height: 340px;
-  overflow-y: auto;
-}
-.stat-list > li + li {
+
+/* A country: the whole line opens its series, the switch turns it on. */
+.srv-list > li + li > .stat-area {
   border-top: 1px solid var(--border);
 }
+.srv-item.stat-area {
+  gap: 0;
+  padding: 0 14px 0 0;
+}
 .stat-more {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
   align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  padding: 2px 0;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 14px;
   border: 0;
   background: none;
-  color: var(--muted);
+  color: var(--text);
   font: inherit;
-  font-size: 12px;
+  text-align: left;
   cursor: pointer;
 }
-.stat-more:hover {
-  color: var(--text);
+.stat-more:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
-.stat-more:focus-visible,
 .stat-series button:focus-visible {
   outline: var(--focus-ring);
 }
 .stat-more svg {
-  transition: transform 0.15s ease;
+  flex: none;
+  color: var(--muted);
+  transition: rotate var(--dur-2) var(--ease-out);
 }
 .stat-more[aria-expanded='true'] svg {
-  transform: rotate(180deg);
+  rotate: 180deg;
+}
+.stat-code {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.stat-code[data-on] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.stat-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stat-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-agency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+.stat-agency a {
+  align-self: flex-start;
+  color: var(--text);
+  text-decoration: none;
+}
+.stat-agency a:hover {
+  text-decoration: underline;
+}
+.stat-agency a:focus-visible {
+  outline: var(--focus-ring);
+}
+.stat-agency .stat-licence {
+  color: var(--muted);
+  font-size: 12px;
+}
+.stat-terms {
+  margin: 0;
+  padding: 0 14px 10px 54px;
+}
+.stat-terms a,
+.chart-error-text a {
+  color: var(--accent-text);
 }
 .stat-series {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin: 0;
-  padding: 0 14px 12px;
+  padding: 4px 14px 12px 54px;
   list-style: none;
 }
 .stat-series button,
@@ -165,10 +264,6 @@
   .stat-more svg {
     transition: none;
   }
-}
-
-.stat-list .srv-item {
-  padding-right: 14px;
 }
 
 @media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {

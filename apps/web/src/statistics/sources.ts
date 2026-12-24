@@ -41,15 +41,31 @@ export const useSeriesSources = create<State>((set, get) => ({
   },
 }));
 
-/** `Source: Eurostat` for `symbols` (each agency once), or null when none is a statistic. */
+/**
+ * `Source: Eurostat` for `symbols` (each agency once), or null when none is a statistic. A
+ * calculated series is said to be TickerGlass's: no agency published those numbers.
+ */
 export function sourceLine(
   symbols: readonly string[],
   infos: Record<string, SeriesInfo> = useSeriesSources.getState().infos,
 ): string | null {
   const stats = statsSymbolsIn(symbols);
   if (!stats.length) return null;
-  const names = new Set(stats.map((s) => infos[s]?.source.name ?? UNNAMED_SOURCE));
-  return `Source: ${[...names].join(', ')}`;
+  const names = (calculated: boolean) => [
+    ...new Set(
+      stats
+        .map((s) => infos[s]?.source)
+        .filter((s) => (s?.calculated ?? false) === calculated)
+        .map((s) => s?.name ?? UNNAMED_SOURCE),
+    ),
+  ];
+  const [published, calculated] = [names(false), names(true)];
+  return [
+    ...(published.length ? [`Source: ${published.join(', ')}`] : []),
+    ...(calculated.length
+      ? [`Calculated by TickerGlass from ${calculated.join(' and ')} data`]
+      : []),
+  ].join('. ');
 }
 
 /** `sourceLine` followed by the notices the licences ask for, for files that leave the app. */
@@ -61,6 +77,32 @@ export function sourceNote(
   if (!line) return null;
   const notices = new Set(statsSymbolsIn(symbols).map((s) => infos[s]?.source.statement ?? ''));
   return [line, ...[...notices].filter(Boolean)].join('. ');
+}
+
+/** What a language model is told about the statistics in `symbols`; null when there are none. */
+export function aiSourceNote(
+  symbols: readonly string[],
+  infos: Record<string, SeriesInfo> = useSeriesSources.getState().infos,
+): string | null {
+  const note = sourceNote(symbols, infos);
+  if (!note) return null;
+  const what = statsSymbolsIn(symbols).flatMap((s) => {
+    const info = infos[s];
+    return info ? [`${s} is ${info.name} (${info.source.unit})`] : [];
+  });
+  return [...what, note, 'Name this source when you quote a value'].join('. ');
+}
+
+/** `aiSourceNote` for symbols that may not be on a chart: asks the server about them first. */
+export async function fetchAiSourceNote(symbols: readonly string[]): Promise<string | null> {
+  const infos: Record<string, SeriesInfo> = {};
+  await Promise.all(
+    statsSymbolsIn(symbols).map(async (symbol) => {
+      const r = await getSeriesInfo(symbol).catch(() => null);
+      if (r?.source) infos[symbol] = { symbol, name: r.name, source: r.source };
+    }),
+  );
+  return aiSourceNote(symbols, infos);
 }
 
 /** The main symbol of `chart` and the ones compared with it. */

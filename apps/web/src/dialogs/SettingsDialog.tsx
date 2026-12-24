@@ -5,7 +5,6 @@ import {
   ChartCandlestick,
   ChevronDown,
   Database,
-  Landmark,
   Monitor,
   Newspaper,
   Paintbrush,
@@ -46,7 +45,6 @@ import {
   templateData,
 } from '../persist/chartTemplates';
 import { useT, type MessageKey } from '../i18n';
-import { LocalDataSection } from '../localdata/LocalDataSection';
 import { chartTemplates, type TemplateRow } from '../persist/templateCache';
 import { confirmDialog, promptName } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
@@ -60,10 +58,9 @@ import { DesktopTab } from '../settings/DesktopTab';
 import { McpTab } from '../settings/McpTab';
 import { isAdminInfo } from '../auth/access';
 import { ServerTab } from '../settings/ServerTab';
-import { EconomicTab } from '../statistics/EconomicTab';
+import { DataSourceTab } from '../settings/DataSourceTab';
 import { UsersTab } from '../settings/UsersTab';
 import { useAuthStore } from '../store/auth';
-import { DataSourcePicker } from '../setup/ProviderPicker';
 import { chartTypeDef } from '../topbar/chartTypes';
 import { getChart } from '../store/chart';
 import { DropdownMenu, type MenuItem } from '../ui/Menu';
@@ -83,7 +80,6 @@ type TabId =
   | 'channels'
   | 'events'
   | 'dataSource'
-  | 'economic'
   | 'server'
   | 'ai'
   | 'mcp'
@@ -107,7 +103,6 @@ const TABS: {
   { id: 'digest', label: 'settings.tab.digest', icon: Newspaper },
   { id: 'channels', label: 'settings.tab.channels', icon: Send },
   { id: 'dataSource', label: 'settings.tab.dataSource', icon: Database },
-  { id: 'economic', label: 'settings.tab.economic', icon: Landmark },
   { id: 'server', label: 'settings.tab.server', icon: Server },
   { id: 'ai', label: 'settings.tab.ai', icon: Sparkles },
   { id: 'mcp', label: 'settings.tab.mcp', icon: Plug },
@@ -227,7 +222,7 @@ export default function SettingsDialog({ onClose, arg }: { onClose: () => void; 
   const [draft, setDraft] = useState(initial);
   const authInfo = useAuthStore((s) => s.info);
   const tabs = visibleTabs(authInfo);
-  // `openDialog('settings', { tab: 'ai' })` opens on a given tab.
+  // `openDialog('settings', { tab: 'ai' })` opens on a given tab, `section` on a part of it.
   const [tab, setTab] = useState<TabId>(() => {
     const want = (arg as { tab?: unknown } | undefined)?.tab;
     return tabs.some((d) => d.id === want) ? (want as TabId) : 'symbol';
@@ -633,16 +628,11 @@ export default function SettingsDialog({ onClose, arg }: { onClose: () => void; 
     content = <EventsTab />;
   } else if (tab === 'dataSource') {
     content = (
-      <>
-        <Section title={t('settings.dataSource.title')}>
-          <p className="dlg-note">{t('settings.dataSource.note')}</p>
-          <DataSourcePicker beforeSwitch={cancel} />
-        </Section>
-        <LocalDataSection beforeOpen={cancel} />
-      </>
+      <DataSourceTab
+        section={(arg as { section?: unknown } | undefined)?.section}
+        onClose={cancel}
+      />
     );
-  } else if (tab === 'economic') {
-    content = <EconomicTab onClose={cancel} />;
   } else if (tab === 'server') {
     content = <ServerTab />;
   } else if (tab === 'ai') {

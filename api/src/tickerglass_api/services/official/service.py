@@ -18,11 +18,12 @@ import pandas as pd
 from sqlalchemy import Engine, and_, delete, func, select
 from sqlalchemy.orm import Session
 
+from ... import __version__
 from ...intervals import IntervalSpec
 from ...models import AppMeta, OfficialObservation, OfficialSeries, OfficialSource
 from ...providers.base import BAR_COLUMNS, ProviderError, SymbolNotFound
 from ...providers.guard import UpstreamGuard
-from ...statsns import STATS_PREFIX
+from ...statsns import STATS_PREFIX, stats_symbols_in
 from ..sessions import StoredInfo
 from . import bls, ecb, eurostat, ons, statcan
 from .agency import Agency, UnexpectedAnswer, Values
@@ -37,6 +38,7 @@ from .catalogue import (
 )
 from .client import OfficialClient
 from .gate import SourceGate, aware
+from .periods import changes
 from .search import Match, match
 
 log = logging.getLogger(__name__)
@@ -46,6 +48,8 @@ CONFIG_KEY = "official_statistics"
 STATS_EXCHANGE = "STATS"
 #: A series is checked again this long after a success.
 REFRESH_EVERY = timedelta(hours=24)
+#: Longest wait for a release date the agency announced: values can be corrected before it.
+REFRESH_MAX = timedelta(days=7)
 #: After a failure, for a series that has stored values: doubles up to `REFRESH_EVERY`.
 RETRY_FIRST = timedelta(hours=1)
 #: Rough database size of one stored observation, index included (for the settings only).
@@ -60,6 +64,9 @@ AGENCIES: dict[str, Agency] = {
     "ecb": ecb,
     "bls": bls,
 }
+
+#: Agencies whose answers name the next release.
+RELEASES: dict[str, Callable[[bytes], datetime | None]] = {"ons": ons.next_release}
 
 Row = dict[str, Any]
 
@@ -243,7 +250,7 @@ class OfficialService:
         return True, aware(state.next_check_at) <= self.now()
 
     def _ensure(self, series: Series) -> None:
-        """Make sure the series is stored: download it now if it never was, or in the
+        """Make sure the (published) series is stored: download it now if it never was, or in the
         background, serving what is stored, when a check is due."""
         with Session(self._engine) as s:
             stored, due = self._due(s, series.symbol)
@@ -285,14 +292,29 @@ class OfficialService:
                     return  # another caller has just fetched it
                 batch = self._batch(s, wanted)
                 first = any(not self._due(s, x.symbol)[0] for x in batch)
+                known = s.get(OfficialSeries, wanted.symbol)
+                mark = (known.validator or "") if known is not None else ""
             source, agency = kind.source, AGENCIES[kind.source.id]
             gate = self._gates[source.id]
             plan = agency.plan(batch, self.now().date(), first)
+            # Only an answer about this one series can say that it has not changed. One read by
+            # another version of the app is fetched again: it may have been stored differently.
+            alone = len(plan.requests) == 1 and len(batch) == 1
+            version, _, validator = mark.partition(" ")
+            validator = validator if alone and version == __version__ else ""
+            following: datetime | None = None
             found: Values = {}
             try:
                 for request in plan.requests:
-                    body = self.client.fetch(request, gate, source.timeout_s)
-                    for symbol, rows in agency.read(body, batch).items():
+                    answer = self.client.fetch(request, gate, source.timeout_s, validator)
+                    if answer.body is None:
+                        gate.succeeded()
+                        self._unchanged(wanted.symbol)
+                        return
+                    validator = answer.validator if alone else ""
+                    if source.id in RELEASES:
+                        following = RELEASES[source.id](answer.body)
+                    for symbol, rows in agency.read(answer.body, batch).items():
                         found.setdefault(symbol, []).extend(rows)
             except UnexpectedAnswer as exc:
                 gate.failed(f"unexpected answer: {exc}")
@@ -302,7 +324,7 @@ class OfficialService:
                 self._postpone(batch, str(exc))
                 raise
             gate.succeeded()
-            errors = self._store(batch, found, plan.since)
+            errors = self._store(batch, found, plan.since, validator, following)
         if wanted.symbol in errors:
             raise ProviderError(f"{kind.source.name}: {errors[wanted.symbol]}")
 
@@ -326,11 +348,27 @@ class OfficialService:
             and x.area.code in ticked
         ]
 
-    def _store(self, batch: Sequence[Series], found: Values, since: int | None) -> dict[str, str]:
+    def _unchanged(self, symbol: str) -> None:
+        with Session(self._engine) as s, s.begin():
+            state = s.get(OfficialSeries, symbol)
+            if state is not None:  # not unticked meanwhile
+                state.next_check_at = self.now() + REFRESH_EVERY
+                state.failures, state.error = 0, None
+
+    def _store(
+        self,
+        batch: Sequence[Series],
+        found: Values,
+        since: int | None,
+        validator: str,
+        following: datetime | None,
+    ) -> dict[str, str]:
         """Replace the stored values of each series (from `since` on), in one transaction. An
         answer with none, or under half of what is stored, is taken for a fault and keeps the
-        old values. Returns the faults by symbol."""
+        old values. `following` is when the agency publishes next. Returns the faults by
+        symbol."""
         now = self.now()
+        wait = min(REFRESH_MAX, max(REFRESH_EVERY, (following or now) - now))
         errors: dict[str, str] = {}
         table = OfficialObservation
         with Session(self._engine) as s, s.begin():
@@ -364,9 +402,10 @@ class OfficialService:
                     OfficialSeries(
                         series=x.symbol,
                         fetched_at=now,
-                        next_check_at=now + REFRESH_EVERY,
+                        next_check_at=now + wait,
                         failures=0,
                         error=None,
+                        validator=f"{__version__} {validator}" if validator else None,
                     )
                 )
         return errors
@@ -389,15 +428,16 @@ class OfficialService:
 
     # -- market reads --------------------------------------------------------
 
-    def _values(self, symbol: str) -> list[tuple[int, float]]:
-        table = OfficialObservation
+    def _values(self, series: Series) -> list[tuple[int, float]]:
+        """The stored values of a series, or the changes calculated from them."""
+        table, kind = OfficialObservation, series.kind
         with Session(self._engine) as s:
-            return [
-                (t, v)
-                for t, v in s.execute(
-                    select(table.t, table.value).where(table.series == symbol).order_by(table.t)
-                )
-            ]
+            query = select(table.t, table.value).where(table.series == series.base.symbol)
+            rows = [(t, v) for t, v in s.execute(query.order_by(table.t))]
+        if not kind.change:
+            return rows
+        months = {"YOY": 12, "MOM": 1, "QOQ": 3}[kind.change]
+        return changes(rows, months, digits=kind.decimals, percent=kind.form == "percent")
 
     def bars(
         self,
@@ -412,8 +452,8 @@ class OfficialService:
         whether older ones exist in that range. One bar per published period, whatever shorter
         interval is asked for (no days are invented); `3mo` has the last value of each quarter."""
         series = self._known(symbol)
-        self._ensure(series)
-        values = self._values(series.symbol)
+        self._ensure(series.base)
+        values = self._values(series)
         if spec.name == "3mo":
             values = _quarters(values)
         values = [
@@ -435,18 +475,13 @@ class OfficialService:
             if series is None or series.area.code not in ticked:
                 continue
             with Session(self._engine) as s:
-                if self._due(s, series.symbol)[1]:
-                    self._refresh_later(series)
-                last = s.execute(
-                    select(OfficialObservation.t, OfficialObservation.value)
-                    .where(OfficialObservation.series == series.symbol)
-                    .order_by(OfficialObservation.t.desc())
-                    .limit(2)
-                ).all()
+                if self._due(s, series.base.symbol)[1]:
+                    self._refresh_later(series.base)
+            last = self._values(series)[-2:]
             if not last:
                 continue
-            t, value = last[0]
-            prev = last[1][1] if len(last) > 1 else None
+            t, value = last[-1]
+            prev = last[0][1] if len(last) > 1 else None
             change = value - prev if prev is not None else None
             out.append(
                 {
@@ -469,7 +504,7 @@ class OfficialService:
     def info(self, symbol: str) -> Row:
         """Symbol metadata in the shape providers answer, plus where the numbers come from."""
         series = self._known(symbol)
-        return _info(series, *self._stored(series.symbol))
+        return _info(series, *self._stored(series.base.symbol))
 
     def _stored(self, symbol: str) -> tuple[datetime | None, int | None]:
         """When the series was downloaded, and its latest period."""
@@ -484,7 +519,31 @@ class OfficialService:
             series = self._known(symbol)
         except ProviderError:
             return None
-        return StoredInfo(_info(series, *self._stored(series.symbol)), fetched_at=self.now())
+        return StoredInfo(_info(series, *self._stored(series.base.symbol)), fetched_at=self.now())
+
+    def credits(self, texts: Sequence[str]) -> list[Row]:
+        """Who to name for each statistic in `texts` (symbols or expressions), for callers that
+        pass values on without the chart's source label. Requests nothing."""
+        out: list[Row] = []
+        for symbol in dict.fromkeys(x for text in texts for x in stats_symbols_in(text)):
+            stored = self.cached_info(symbol)
+            if stored is None:
+                continue
+            source = stored["source"]
+            name = source["name"]
+            out.append(
+                {
+                    "symbol": symbol,
+                    "name": stored["name"],
+                    "unit": source["unit"],
+                    "source": f"Calculated by TickerGlass from {name} data"
+                    if source["calculated"]
+                    else name,
+                    "url": source["datasetUrl"],
+                    "notice": source["statement"],
+                }
+            )
+        return out
 
     def search(self, query: str) -> tuple[list[Row], list[Row]]:
         """Matches to list before the provider's (the query names a kind of series, or the
@@ -500,7 +559,9 @@ class OfficialService:
         ticked = self.areas()
         first: list[tuple[bool, int, Row]] = []
         rest: list[tuple[bool, int, Row]] = []
-        for x in all_series():
+        # A namespace query lists what is published; changes follow their series otherwise.
+        listed = (x for base in all_series() for x in (base, *base.variants[1:]))
+        for x in all_series() if everything else listed:
             on = x.area.code in ticked
             found = (
                 Match(score=0, kind=True, area=True, term=True) if everything else match(words, x)
@@ -582,6 +643,9 @@ def _info(series: Series, fetched_at: datetime | None, latest: int | None) -> Ro
             "form": kind.form,
             "decimals": kind.decimals,
             "every": kind.every,
+            "calculated": bool(kind.change or kind.growth),
+            # The same series as published and as changes, for the switch on the chart's card.
+            "variants": [{"symbol": x.symbol, "change": x.kind.change} for x in series.variants],
             "note": kind.note,
             "statement": statement,
             "fetchedAt": _unix(fetched_at),

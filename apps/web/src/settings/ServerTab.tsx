@@ -1,5 +1,5 @@
 import { Download, Eraser, LogOut, RefreshCw, Server } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { leaveAfterLogout, logout } from '../api/auth';
 import { useIsAdmin } from '../auth/access';
@@ -17,7 +17,7 @@ import {
   type UpdateStatus,
 } from '../desktop/updater';
 import { checkForUpdate, type UpdateCheck } from '../api/updates';
-import { useT, type MessageKey } from '../i18n';
+import { useT } from '../i18n';
 import { ErrorBox } from '../ui/ErrorBox';
 import { confirmDialog } from '../ui/Prompt';
 import { Reveal } from '../ui/Reveal';
@@ -26,6 +26,7 @@ import { toast } from '../ui/Toast';
 import { ArchiveSection } from './ArchiveSection';
 import { BackupsSection } from './BackupsSection';
 import { SecSection } from './SecSection';
+import { SectionTabs } from './SectionTabs';
 import { formatBytes } from './serverFormat';
 import { ActionRow, BusyIcon, Group, Lead } from './serverUi';
 import { StatusRow } from './StatusRow';
@@ -44,83 +45,30 @@ function formatUptime(seconds: number): string {
 
 /** The line under the install button: "Downloading… 42%", "Installing…", "Restarting…". */
 type ServerSection = 'overview' | 'sec' | 'archive' | 'backups';
-const SECTIONS: [ServerSection, MessageKey][] = [
-  ['overview', 'srv.section.overview'],
-  ['sec', 'srv.sec'],
-  ['archive', 'arch.title'],
-  ['backups', 'bak.title'],
-];
 
 /**
  * Settings → Server: the overview for everyone; admins also get SEC EDGAR, the history archive
- * and backups. All sections stay mounted, so a half-typed field and a running job's progress
- * survive looking at another one.
+ * and backups.
  */
 export function ServerTab() {
   const t = useT();
   const admin = useIsAdmin();
   const [section, setSection] = useState<ServerSection>('overview');
-  const tabs = useRef<HTMLDivElement>(null);
-
-  const pick = (index: number, focus = false) => {
-    const next = SECTIONS[(index + SECTIONS.length) % SECTIONS.length]!;
-    setSection(next[0]);
-    tabs.current?.closest('.dlg-settings-content')?.scrollTo(0, 0);
-    if (focus) tabs.current?.querySelector<HTMLElement>(`#srv-tab-${next[0]}`)?.focus();
-  };
 
   if (!admin) return <ServerOverview />;
-  const at = SECTIONS.findIndex(([id]) => id === section);
   return (
-    <>
-      <div
-        ref={tabs}
-        className="srv-tabs"
-        role="tablist"
-        aria-label={t('srv.sections')}
-        style={{ '--n': SECTIONS.length, '--at': at } as CSSProperties}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowRight') pick(at + 1, true);
-          else if (e.key === 'ArrowLeft') pick(at - 1, true);
-        }}
-      >
-        {SECTIONS.map(([id, label], i) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={`srv-tab-${id}`}
-            aria-selected={id === section}
-            aria-controls={`srv-panel-${id}`}
-            tabIndex={id === section ? 0 : -1}
-            onClick={() => pick(i)}
-          >
-            {t(label)}
-          </button>
-        ))}
-      </div>
-      {SECTIONS.map(([id]) => (
-        <div
-          key={id}
-          // Animated when shown: `hidden` is display: none, so the entrance replays by itself.
-          className="io-enter"
-          role="tabpanel"
-          id={`srv-panel-${id}`}
-          aria-labelledby={`srv-tab-${id}`}
-          hidden={id !== section}
-        >
-          {id === 'overview' ? (
-            <ServerOverview />
-          ) : id === 'sec' ? (
-            <SecSection />
-          ) : id === 'archive' ? (
-            <ArchiveSection />
-          ) : (
-            <BackupsSection />
-          )}
-        </div>
-      ))}
-    </>
+    <SectionTabs
+      prefix="srv"
+      label={t('srv.sections')}
+      sections={[
+        { id: 'overview', label: t('srv.section.overview'), content: <ServerOverview /> },
+        { id: 'sec', label: t('srv.sec'), content: <SecSection /> },
+        { id: 'archive', label: t('arch.title'), content: <ArchiveSection /> },
+        { id: 'backups', label: t('bak.title'), content: <BackupsSection /> },
+      ]}
+      value={section}
+      onChange={setSection}
+    />
   );
 }
 

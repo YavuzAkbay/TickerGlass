@@ -10,7 +10,7 @@ from ... import __version__
 from ...metrics import upstream
 from ...providers.base import ProviderError, RateLimited, UpstreamUnavailable
 from ...providers.http import Send, _outcome, _retry_after, urllib_send
-from .agency import Request
+from .agency import Answer, Request
 from .catalogue import SOURCES
 from .gate import SourceGate
 
@@ -19,6 +19,8 @@ log = logging.getLogger(__name__)
 ALLOWED_HOSTS = frozenset(s.host for s in SOURCES.values())
 MAX_BODY_BYTES = 10 * 1024 * 1024
 PROVIDER = "official"
+#: Longest validator kept (`official_series.validator`, with the version in front).
+MAX_VALIDATOR = 200
 #: Eurostat answers some first requests for a series with HTTP 500 and the next one normally.
 RETRY_WAITS_S = (1.5, 4.0)
 
@@ -39,21 +41,24 @@ class OfficialClient:
         self.post = post
         self._retry_waits_s = retry_waits_s
 
-    def fetch(self, request: Request, gate: SourceGate, timeout_s: float) -> bytes:
-        """The body of a 2xx answer, within the limits of `gate`, which learns the outcome. An
+    def fetch(
+        self, request: Request, gate: SourceGate, timeout_s: float, validator: str = ""
+    ) -> Answer:
+        """A 2xx answer, within the limits of `gate`, which learns the outcome. With the
+        `validator` of an earlier answer the agency may say that nothing changed. An
         HTTP 500 is tried again shortly, every try counted; a refusal never is."""
         for wait in self._retry_waits_s:
-            body = self._try(request, gate, timeout_s, last=False)
-            if body is not None:
-                return body
+            answer = self._try(request, gate, timeout_s, validator, last=False)
+            if answer is not None:
+                return answer
             time.sleep(wait)
-        body = self._try(request, gate, timeout_s, last=True)
-        assert body is not None  # the last try raises instead
-        return body
+        answer = self._try(request, gate, timeout_s, validator, last=True)
+        assert answer is not None  # the last try raises instead
+        return answer
 
     def _try(
-        self, request: Request, gate: SourceGate, timeout_s: float, *, last: bool
-    ) -> bytes | None:
+        self, request: Request, gate: SourceGate, timeout_s: float, validator: str, *, last: bool
+    ) -> Answer | None:
         """One request; None after an HTTP 500 that is worth another try."""
         parts = urllib.parse.urlsplit(request.url)
         if parts.scheme != "https" or (parts.hostname or "") not in ALLOWED_HOSTS or parts.port:
@@ -63,6 +68,9 @@ class OfficialClient:
         headers = {"User-Agent": f"TickerGlass/{__version__}", "Accept": "*/*"}
         if request.body is not None:
             headers["Content-Type"] = "application/json"
+        kind, _, value = validator.partition(" ")
+        if value:
+            headers["If-None-Match" if kind == "etag" else "If-Modified-Since"] = value
         try:
             status, resp_headers, body = (
                 self.send(request.url, headers, timeout_s)
@@ -78,6 +86,9 @@ class OfficialClient:
             gate.unavailable()
             log.debug("request to %s failed: %s", host, type(exc).__name__)
             raise UpstreamUnavailable(f"{host}: {type(exc).__name__}") from None
+        if status == 304 and value:
+            upstream.record(PROVIDER, _outcome(200))
+            return Answer(None, validator)
         upstream.record(PROVIDER, _outcome(status))
         if status == 429:
             hint = _retry_after(resp_headers) if "retry-after" in resp_headers else None
@@ -93,4 +104,12 @@ class OfficialClient:
             reason = "answer too large" if 200 <= status < 300 else f"HTTP {status}"
             gate.failed(f"{host}: {reason}")
             raise ProviderError(f"{host}: {reason}")
-        return body
+        return Answer(body, _validator(resp_headers))
+
+
+def _validator(headers: Mapping[str, str]) -> str:
+    for kind, name in (("etag", "etag"), ("modified", "last-modified")):
+        value = headers.get(name, "")
+        if value and value.isprintable() and len(value) <= MAX_VALIDATOR:
+            return f"{kind} {value}"
+    return ""

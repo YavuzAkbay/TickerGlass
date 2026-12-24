@@ -215,6 +215,7 @@ ECFIN = Credit(
 #: zero or negative.
 Form = Literal["index", "percent", "points", "money"]
 Every = Literal["month", "quarter"]
+Change = Literal["", "YOY", "MOM", "QOQ"]
 
 
 @dataclass(frozen=True)
@@ -247,6 +248,9 @@ class SeriesDef:
     scale: float = 1.0
     #: Growth in percent, calculated here because the agency's service has levels only.
     growth: Literal["", "previous", "year"] = ""
+    #: The change over a period this is, calculated here from the stored series of the same
+    #: name; empty for what the agency publishes.
+    change: Change = ""
     #: Agency codes of areas that this dataset names differently.
     geos: tuple[tuple[str, str], ...] = ()
     #: What the agency measures, where it differs from what people may expect.
@@ -868,7 +872,46 @@ SERIES: tuple[SeriesDef, ...] = tuple(
     )
     if k.source.id in SOURCES
 )
-_BY_KEY: dict[tuple[str, str], SeriesDef] = {(a, k.code): k for k in SERIES for a in k.areas}
+#: Series whose change over a period says something: levels that are always above zero. Rates and
+#: balances are changes or differences already.
+_CHANGING = frozenset(
+    ("CONSUMER", "CORE", "FOOD", "ENERGY", "PRODUCER", "HOUSES", "INDUSTRY", "RETAIL", "PAYROLLS")
+)
+
+
+def _change(kind: SeriesDef, change: Change) -> SeriesDef:
+    name, period = {
+        "YOY": ("yearly change", "same month a year earlier"),
+        "MOM": ("monthly change", "month before"),
+        "QOQ": ("quarterly change", "quarter before"),
+    }[change]
+    if change == "YOY" and kind.every == "quarter":
+        period = "same quarter a year earlier"
+    # Jobs added in a month are reported as a number, not in percent.
+    number = kind.form == "money" and kind.code == "PAYROLLS" and change == "MOM"
+    return replace(
+        kind,
+        code=f"{kind.code}.{change}",
+        name=f"{kind.name}, {name}",
+        unit=f"{kind.unit}, change on the {period}" if number else f"% on the {period}",
+        form="money" if number else "percent",
+        decimals=0 if number else 1,
+        note=f"{kind.note} The change is calculated by TickerGlass from the published values, "
+        "so it can differ slightly from the figure the agency announces.".strip(),
+        change=change,
+    )
+
+
+def changes_of(kind: SeriesDef) -> tuple[SeriesDef, ...]:
+    """The changes offered for a published series."""
+    if kind.change or kind.code not in _CHANGING:
+        return ()
+    return _change(kind, "YOY"), _change(kind, "QOQ" if kind.every == "quarter" else "MOM")
+
+
+_BY_KEY: dict[tuple[str, str], SeriesDef] = {
+    (a, k.code): k for kind in SERIES for k in (kind, *changes_of(kind)) for a in kind.areas
+}
 _WITH_SERIES = frozenset(a for a, _ in _BY_KEY)
 #: Areas by code, in the order the settings list them.
 AREAS: dict[str, Area] = {
@@ -892,6 +935,20 @@ class Series:
     def symbol(self) -> str:
         return stats_symbol(self.area.code, self.kind.code)
 
+    @cached_property
+    def base(self) -> "Series":
+        """The published series this is, or is calculated from: the one that is stored."""
+        if not self.kind.change:
+            return self
+        return Series(self.area, _BY_KEY[self.area.code, self.kind.code.split(".")[0]])
+
+    @cached_property
+    def variants(self) -> tuple["Series", ...]:
+        """The published series and its changes; empty when it has none."""
+        base = self.base.kind
+        made = [Series(self.area, _BY_KEY[self.area.code, k.code]) for k in changes_of(base)]
+        return (self.base, *made) if made else ()
+
     @property
     def geo(self) -> str:
         """The agency's code of the area in this dataset."""
@@ -913,4 +970,5 @@ def find_series(symbol: str) -> Series | None:
 
 
 def all_series() -> list[Series]:
+    """Every published series; changes are not listed (`Series.variants`)."""
     return [Series(a, k) for a in AREAS.values() for k in SERIES if a.code in k.areas]

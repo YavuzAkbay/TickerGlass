@@ -7,7 +7,7 @@ No API key is needed.
 
 ## Turn on a country
 
-**Settings → Economic data**. Nothing is on at first. Turning a country on makes its series
+**Settings → Data source → Economic data**. Nothing is on at first. Turning a country on makes its series
 searchable and downloads nothing yet: a series is downloaded when you first open it. On a server with
 accounts, only administrators can change the countries.
 
@@ -42,7 +42,15 @@ and the series. Opening it offers to turn it on.
 A symbol is `STATS:<COUNTRY>.<SERIES>` with the two-letter country code: `STATS:TR.PRODUCER`,
 `STATS:DE.JOBLESS`. `EU` and `EA` are the totals of the European Union and the euro area. Countries
 that do not publish a series do not offer it: most countries outside the EU have no bond yield, debt,
-budget or trade series. **Settings → Economic data** lists what each country has.
+budget or trade series. **Settings → Data source → Economic data** lists what each country has.
+
+**Changes.** Add `.YOY` for the change on a year earlier, and `.MOM` (monthly series) or `.QOQ` (quarterly
+series) for the change on the period before: `STATS:US.CONSUMER.YOY` is the yearly inflation rate. They exist for
+`CONSUMER`, `CORE`, `FOOD`, `ENERGY`, `PRODUCER`, `HOUSES`, `INDUSTRY`, `RETAIL` and `PAYROLLS`, and are in percent,
+except `PAYROLLS.MOM`: jobs added, in thousands. The card on the chart switches between them, and search finds
+them (`us inflation`, `turkey producer prices yearly`). TickerGlass calculates them from the published values, so
+they can differ slightly from the figure an agency announces, and monthly changes of series that are not
+seasonally adjusted follow the seasons.
 
 Available: the 27 EU countries, both totals, and Albania, Bosnia and Herzegovina, Georgia, Iceland,
 Moldova, Montenegro, North Macedonia, Norway, Serbia, Switzerland, Türkiye and Ukraine; also Canada,
@@ -70,13 +78,17 @@ for the data set, unit, licence and time of the download. It cannot be hidden, b
 source is a condition of using the data. Screenshots carry it in the footer and CSV and Excel exports
 in the last row.
 
+AI features and MCP tools get the name of the source with the values. The Volume indicator is hidden, because these
+series have no volume.
+
 TickerGlass is not affiliated with or endorsed by the agencies whose data it shows.
 
 ## Storage and request limits
 
 - Downloaded values stay in the server's database, a few hundred rows per series. The settings tab
   shows the total.
-- A series is checked again at most once a day, and only while something uses it. Stored values are
+- A series is checked again at most once a day, and only while something uses it. British series wait for their
+  next release date, for up to a week, and an agency that can say "not changed" is asked for newer data only. Stored values are
   shown at once and refreshed in the background.
 - About 10 requests a minute, and at most 200 a day, go to an agency. The count survives a restart.
 - When an agency asks for a pause, the server waits as long as it says. When it refuses, the server

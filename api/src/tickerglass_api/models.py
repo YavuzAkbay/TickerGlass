@@ -937,6 +937,8 @@ class OfficialSeries(Base):
     #: Failed checks in a row.
     failures: Mapped[int] = mapped_column(Integer)
     error: Mapped[str | None] = mapped_column(String(200))
+    #: App version and the agency's mark of the stored answer, to ask only for a newer one.
+    validator: Mapped[str | None] = mapped_column(String(250))
 
 
 class OfficialSource(Base):

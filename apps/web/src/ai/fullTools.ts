@@ -20,6 +20,7 @@ import { fetchEvents } from '../events/api';
 import { findIndicator, updateIndicator } from '../indicators/actions';
 import { findIndicatorDef, coerceInputs } from './catalog';
 import { syncBus } from '../layout/sync';
+import { fetchAiSourceNote } from '../statistics/sources';
 import { runInSession } from '../store/chart';
 import { useChartView } from '../store/chartView';
 import { briefFromChart, visibleFocus } from './context';
@@ -295,6 +296,7 @@ async function getBarsTool(ctx: ToolContext, args: Record<string, unknown>): Pro
       chartSymbol: ctx.chart.getSymbol(),
       chartSymbolChangePct: Number.isFinite(chartChange) ? Number(chartChange.toFixed(2)) : null,
       context: brief.text,
+      source: await fetchAiSourceNote([symbol]),
     }),
     `Read ${symbol} ${interval} bars`,
     true,

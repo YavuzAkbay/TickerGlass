@@ -4,8 +4,9 @@ import { useStore } from 'zustand';
 import { setActiveChart } from '../store/chart';
 import { useUiStore } from '../store/ui';
 import { useProviderName } from '../api/provider';
+import { AreaTerms } from '../statistics/AreaTerms';
 import { turnOnAreas } from '../statistics/refresh';
-import { statsSymbolsIn } from '../statistics/symbol';
+import { areaOf, statsSymbolsIn } from '../statistics/symbol';
 import { autoRetryDelaySeconds, classifyChartError, unsupportedText } from './errorState';
 import type { ChartSession } from './session';
 
@@ -99,6 +100,9 @@ export function ChartError({ session }: { session: ChartSession }) {
         <>
           <p className="chart-error-title">Economic data is off</p>
           <p className="chart-error-text">{error.message}</p>
+          {[...new Set(statsSymbolsIn([symbol]).map(areaOf))].map((area) => (
+            <AreaTerms key={area} area={area} className="chart-error-text" />
+          ))}
           <button
             type="button"
             className="chart-error-btn"
@@ -109,7 +113,11 @@ export function ChartError({ session }: { session: ChartSession }) {
           <button
             type="button"
             className="chart-error-btn"
-            onClick={() => useUiStore.getState().openDialog('settings', { tab: 'economic' })}
+            onClick={() =>
+              useUiStore
+                .getState()
+                .openDialog('settings', { tab: 'dataSource', section: 'economic' })
+            }
           >
             Choose countries
           </button>

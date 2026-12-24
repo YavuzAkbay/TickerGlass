@@ -543,7 +543,8 @@ def test_search_lists_areas_that_are_off(service: OfficialService, agency: Agenc
         return [r["symbol"] for r in first], [r["symbol"] for r in rest]
 
     assert rows("eucpi")[0][0] == "STATS:EU.CONSUMER"
-    assert rows("euro area inflation rate")[0][0] == "STATS:EA.CONSUMER"
+    assert rows("euro area inflation rate")[0][0] == "STATS:EA.CONSUMER.YOY"
+    assert "STATS:EA.CONSUMER" in rows("euro area inflation rate")[0]
     # A kind alone: the totals only, after the provider's matches.
     assert rows("unemployment") == (
         [],
@@ -815,3 +816,127 @@ def test_us_series_share_few_requests(engine: Engine, clock: Clock) -> None:
     assert len(asked) == 5 and asked[-1]["startyear"] == "2017"
     assert closes(service, "STATS:US.CONSUMER") == [104.0, 103.0, 102.0, 105.0]
     service.close()
+
+
+# ------------------------------------------------- changes, release dates, credits
+
+
+def test_changes_are_calculated_from_the_stored_series(
+    service: OfficialService, agency: Agency, engine: Engine
+) -> None:
+    service.set_areas(["TR"])
+    agency.months = {"2025-01": 100.0, "2025-03": 80.0, "2026-01": 110.0, "2026-02": 121.0}
+    frame, _ = service.bars(f"{TR}.YOY", MONTHLY, limit=100)
+    assert list(zip(frame["ts"], frame["close"], strict=True)) == [(month(2026, 1), 10.0)]
+    # March 2025 has no February before it: no point, rather than a change over two months.
+    assert closes(service, f"{TR}.MOM") == [10.0]
+    assert closes(service) == [100.0, 80.0, 110.0, 121.0]
+    assert len(agency.urls) == 1
+    with Session(engine) as s:
+        assert set(s.scalars(select(OfficialObservation.series))) == {TR}
+    quote = service.quotes([f"{TR}.MOM"])[0]
+    assert (quote["last"], quote["prevClose"], quote["changePercent"]) == (10.0, None, None)
+    source = service.info(f"{TR}.YOY")["source"]
+    assert (source["calculated"], source["form"], source["decimals"]) == (True, "percent", 1)
+    assert [v["symbol"] for v in source["variants"]] == [TR, f"{TR}.YOY", f"{TR}.MOM"]
+    assert not service.info(TR)["source"]["calculated"]
+
+
+def test_only_levels_have_changes() -> None:
+    assert [x.kind.change for x in series("STATS:DE.HOUSES").variants] == ["", "YOY", "QOQ"]
+    for symbol in ("STATS:TR.JOBLESS", "STATS:DE.TRADE", "STATS:DE.GDP", "STATS:DE.SENTIMENT"):
+        assert series(symbol).variants == () and find_series(f"{symbol}.YOY") is None
+    assert find_series("STATS:DE.HOUSES.MOM") is None
+    assert parse_stats("STATS:TR.PRODUCER.YOY.YOY") is None
+    jobs = series("STATS:US.PAYROLLS.MOM").kind
+    assert (jobs.form, jobs.decimals) == ("money", 0)  # jobs added, not percent
+
+
+def test_search_finds_changes(service: OfficialService) -> None:
+    service.set_areas(["US", "TR"])
+
+    def rows(q: str) -> list[str]:
+        first, rest = service.search(q)
+        return [r["symbol"].removeprefix("STATS:") for r in (*first, *rest)]
+
+    assert rows("us inflation")[0] == "US.CONSUMER.YOY"
+    assert rows("us cpi")[:2] == ["US.CONSUMER", "US.CONSUMER.YOY"]
+    assert "US.CONSUMER.MOM" not in rows("us cpi")
+    assert rows("uscpi mom") == ["US.CONSUMER.MOM", "US.CORE.MOM"]
+    assert rows("turkey producer prices") == ["TR.PRODUCER"]
+    assert rows("turkey producer prices yearly") == ["TR.PRODUCER.YOY"]
+
+
+def test_ons_waits_for_the_next_release_and_asks_only_for_newer_data(
+    engine: Engine, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[Mapping[str, str]] = []
+    release = "28 December 2026"
+
+    def send(url: str, headers: Mapping[str, str], _: float) -> tuple[int, dict[str, str], bytes]:
+        sent.append(headers)
+        if headers.get("If-None-Match") == 'W/"a"':
+            return 304, {}, b""
+        doc = {
+            "description": {"cdid": "D7BT", "nextRelease": release},
+            "months": [{"date": "2026 NOV", "value": "1.5"}],
+        }
+        return 200, {"etag": 'W/"a"'}, json.dumps(doc).encode()
+
+    service = OfficialService(engine, client=OfficialClient(send=send), now=clock)
+    service.set_areas(["GB"])
+    cpi = "STATS:GB.CONSUMER"
+
+    def look() -> int:
+        assert closes(service, cpi) == [1.5]
+        drain(service)
+        return len(sent)
+
+    assert look() == 1 and "If-None-Match" not in sent[0]
+    clock.now += timedelta(days=3)
+    assert look() == 1  # nothing new before the release
+    clock.now += timedelta(days=1)
+    assert look() == 2 and sent[1]["If-None-Match"] == 'W/"a"'
+    clock.now += timedelta(hours=23)
+    assert look() == 2  # "not changed" counts as a check, and the values stay
+    # Another version of the app may store the answer differently: it asks for all of it.
+    monkeypatch.setattr("tickerglass_api.services.official.service.__version__", "0.0.0-other")
+    clock.now += timedelta(days=2)
+    assert look() == 3 and "If-None-Match" not in sent[2]
+    service.close()
+
+
+def test_a_far_or_unknown_release_date_does_not_stop_the_checks(
+    engine: Engine, clock: Clock
+) -> None:
+    dates = iter(("20 June 2027", "To be announced", "1 January 2020"))
+    sent = 0
+
+    def send(url: str, headers: Mapping[str, str], _: float) -> tuple[int, dict[str, str], bytes]:
+        nonlocal sent
+        sent += 1
+        doc = {
+            "description": {"cdid": "D7BT", "nextRelease": next(dates)},
+            "months": [{"date": "2026 NOV", "value": "1.5"}],
+        }
+        return 200, {}, json.dumps(doc).encode()
+
+    service = OfficialService(engine, client=OfficialClient(send=send), now=clock)
+    service.set_areas(["GB"])
+    for wait, count in ((0, 1), (6, 1), (1.1, 2), (1.1, 3)):
+        clock.now += timedelta(days=wait)
+        closes(service, "STATS:GB.CONSUMER")
+        drain(service)
+        assert sent == count
+    service.close()
+
+
+def test_credits_name_the_agency_of_each_series(service: OfficialService) -> None:
+    service.set_areas(["TR"])
+    closes(service)
+    found = service.credits(["AAPL", f"{TR}/STATS:DE.PRODUCER", f"{TR}.YOY"])
+    assert [(c["symbol"], c["source"]) for c in found] == [
+        (TR, "Eurostat"),  # Germany is off: nothing is read of it
+        (f"{TR}.YOY", "Calculated by TickerGlass from Eurostat data"),
+    ]
+    assert service.credits(["AAPL", "BREADTH:SP500.ADV"]) == []

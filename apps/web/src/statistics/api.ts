@@ -32,6 +32,8 @@ export interface StatsOverview {
 
 /** A value per month or per quarter. */
 export type Every = 'month' | 'quarter';
+/** Over a year, a month or a quarter; empty for the published values. */
+export type SeriesChange = '' | 'YOY' | 'MOM' | 'QOQ';
 export type SeriesForm = 'index' | 'percent' | 'points' | 'money';
 
 /** Where a series comes from: `source` of `GET /api/symbols/STATS:...`. */
@@ -47,6 +49,10 @@ export interface SeriesSource {
   form: SeriesForm;
   decimals: number;
   every: Every;
+  /** Calculated by TickerGlass from the agency's values, not published by it. */
+  calculated: boolean;
+  /** The published series and its changes; empty when it has none. */
+  variants: { symbol: string; change: SeriesChange }[];
   note: string;
   /** The notice the agency's licence asks for; empty when it asks for none. */
   statement: string;

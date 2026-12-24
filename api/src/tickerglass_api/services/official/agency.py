@@ -29,6 +29,14 @@ class Plan:
     since: int | None = None
 
 
+@dataclass(frozen=True)
+class Answer:
+    #: None when the agency says that nothing changed.
+    body: bytes | None
+    #: What to send next time to ask only for something newer; empty when the agency sent none.
+    validator: str = ""
+
+
 class Agency(Protocol):
     def plan(self, batch: Sequence[Series], today: date, first: bool) -> Plan:
         """The requests for `batch`; `first` when some of it was never downloaded."""

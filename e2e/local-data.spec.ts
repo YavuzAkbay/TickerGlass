@@ -116,6 +116,7 @@ test('imported data: preview and import a CSV, chart it, delete it', async ({ pa
   await openChartSettings(page);
   const dialog = page.getByRole('dialog').first();
   await dialog.getByRole('tab', { name: 'Data source' }).click();
+  await dialog.getByRole('tab', { name: 'Your files' }).click();
   await expect(dialog.getByTestId('local-empty')).toBeVisible();
 
   await dialog.getByLabel('CSV file', { exact: true }).setInputFiles({
@@ -151,6 +152,7 @@ test('imported data: preview and import a CSV, chart it, delete it', async ({ pa
 
   await openChartSettings(page);
   await dialog.getByRole('tab', { name: 'Data source' }).click();
+  await dialog.getByRole('tab', { name: 'Your files' }).click();
   await dialog.getByRole('button', { name: `Delete ${SYMBOL}` }).click();
   await page
     .getByRole('dialog', { name: 'Delete imported data?' })

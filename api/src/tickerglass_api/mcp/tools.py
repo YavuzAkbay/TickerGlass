@@ -180,7 +180,10 @@ def get_quotes(env: Env, a: GetQuotesArgs) -> Json:
     with state.upstream_guard.priority("visible"):
         rows = state.market_service.quotes(wanted)
     seen = {str(r.get("symbol", "")).upper() for r in rows}
-    return {"quotes": rows, "missing": [s for s in wanted if s not in seen]}
+    out: Json = {"quotes": rows, "missing": [s for s in wanted if s not in seen]}
+    if credits := state.official.credits(wanted):
+        out["sources"] = credits
+    return out
 
 
 def _timestamp(value: int | str | None, label: str) -> int | None:
@@ -248,6 +251,8 @@ def get_bars(env: Env, a: GetBarsArgs) -> Json:
     out["count"] = len(bars.t)
     # More (older) bars exist than were returned: page with `to` = the oldest `t`.
     out["truncated"] = bars.hasMore
+    if credits := state.official.credits([bars.symbol]):
+        out["sources"] = credits
     return out
 
 
@@ -639,7 +644,8 @@ TOOLS: tuple[Tool, ...] = (
         "get_quotes",
         "Get quotes",
         "Latest quotes (price, change, volume, market state) for up to 50 tickers. Unknown "
-        "tickers are listed under `missing`." + INFO_ONLY,
+        "tickers are listed under `missing`. Economic series (STATS:) come with `sources`: name "
+        "them when you quote a value." + INFO_ONLY,
         GetQuotesArgs,
         get_quotes,
         True,
@@ -649,7 +655,8 @@ TOOLS: tuple[Tool, ...] = (
         "Get price bars",
         "OHLCV candles for one ticker, columnar: parallel arrays t (unix seconds, bar open), "
         "o, h, l, c, v. Returns the most recent `count` bars (max 1000) before `to`; "
-        "`truncated` means older bars exist." + INFO_ONLY,
+        "`truncated` means older bars exist. Economic series (STATS:, one value per month or "
+        "quarter) come with `sources`: name them when you quote a value." + INFO_ONLY,
         GetBarsArgs,
         get_bars,
         True,

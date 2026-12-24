@@ -52,6 +52,7 @@ import type { EventsResponse } from '../events/api';
 import { isBreadthSymbol } from '../breadth/symbol';
 import { isLocalSymbol } from '../localdata/symbol';
 import { isStatsSymbol } from '../statistics/symbol';
+import { isEmptyVolume } from '../statistics/volume';
 import type { LoadedOptionsTerm } from './options';
 import type { FromWorker, ToWorker } from './protocol';
 import type { StoreApi } from 'zustand/vanilla';
@@ -325,6 +326,8 @@ export class IndicatorController {
    */
   private readonly stalled = new Set<string>();
   private hidden = false;
+  /** The symbol last shown was a statistic, where the Volume indicator is hidden. */
+  private onStatistic = false;
   private sentRevision = -1;
   private symbol: string | null = null;
   private interval: string | null = null;
@@ -560,7 +563,10 @@ export class IndicatorController {
 
   private effectiveVisible(inst: IndicatorState): boolean {
     return (
-      !this.hidden && inst.visible && visibleOnInterval(inst.visibility, this.chart.getInterval())
+      !this.hidden &&
+      inst.visible &&
+      !isEmptyVolume(this.chart.getSymbol(), inst) &&
+      visibleOnInterval(inst.visibility, this.chart.getInterval())
     );
   }
 
@@ -719,6 +725,16 @@ export class IndicatorController {
       this.dropTimeframes();
     }
     this.symbol = symbol;
+    const statistic = isStatsSymbol(symbol);
+    if (statistic !== this.onStatistic) {
+      this.onStatistic = statistic;
+      this.deferContext = true;
+      try {
+        this.sync(this.list);
+      } finally {
+        this.deferContext = false;
+      }
+    }
     if (interval !== this.interval) {
       this.interval = interval;
       this.dropTimeframes();
