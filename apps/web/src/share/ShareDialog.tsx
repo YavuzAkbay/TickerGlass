@@ -4,7 +4,7 @@ import { useT } from '../i18n';
 import { downloadBlob, safeFileName } from '../persist/layouts';
 import { Modal } from '../ui/Modal';
 import { toast } from '../ui/Toast';
-import { formatTradingViewTxt, txtFileName } from '../watchlist/model';
+import { formatTxt, txtFileName } from '../watchlist/model';
 import {
   buildShareLink,
   canShareLink,
@@ -19,7 +19,7 @@ import './share.css';
 
 /**
  * Share a watchlist or a screen: a link (the content is in the URL fragment), a JSON file, and for a
- * watchlist also a TradingView `.txt` and the plain symbols. Nothing leaves this browser.
+ * watchlist also a plain `.txt` and the symbols. Nothing leaves this browser.
  */
 export default function ShareDialog({
   payload,
@@ -51,9 +51,8 @@ export default function ShareDialog({
     () => (payload.type === 'watchlist' ? payload.items.filter((i) => typeof i === 'string') : []),
     [payload],
   );
-  const tv = useMemo(
-    () =>
-      payload.type === 'watchlist' ? formatTradingViewTxt(fromShareItems(payload.items)) : null,
+  const txt = useMemo(
+    () => (payload.type === 'watchlist' ? formatTxt(fromShareItems(payload.items)) : null),
     [payload],
   );
 
@@ -144,20 +143,17 @@ export default function ShareDialog({
             {t('share.copySymbols')}
           </button>
         ) : null}
-        {tv ? (
+        {txt !== null ? (
           <button
             type="button"
             className="io-btn"
-            data-testid="share-download-tv"
+            data-testid="share-download-txt"
             onClick={() =>
-              void downloadBlob(
-                new Blob([tv.text], { type: 'text/plain' }),
-                txtFileName(payload.name),
-              )
+              void downloadBlob(new Blob([txt], { type: 'text/plain' }), txtFileName(payload.name))
             }
           >
             <Download size={14} aria-hidden="true" />
-            {t('share.downloadTv')}
+            {t('share.downloadTxt')}
           </button>
         ) : null}
         <button
@@ -176,16 +172,6 @@ export default function ShareDialog({
         </button>
       </div>
 
-      {tv?.approximate.length ? (
-        <p className="share-note" data-testid="share-tv-approx">
-          {t('share.tv.approx', {
-            count: tv.approximate.length,
-            symbols:
-              tv.approximate.slice(0, 5).join(', ') +
-              (tv.approximate.length > 5 ? ` +${tv.approximate.length - 5}` : ''),
-          })}
-        </p>
-      ) : null}
       <p className="share-note">
         {t(asLink ? 'share.link.note' : 'share.code.note')}
         {watchlist ? '' : ` ${t('share.screen.note')}`}

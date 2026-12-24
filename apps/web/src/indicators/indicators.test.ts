@@ -83,7 +83,7 @@ describe('model', () => {
     expect(studyTitle(sma, b.inputs, (id) => (id === a.id ? a : undefined))).toBe('SMA 9 SMA: MA');
   });
 
-  it('lists the inputs of a parenthesised title (Options Expected Move) like TradingView', () => {
+  it('lists the inputs of a parenthesised title (Options Expected Move)', () => {
     const oem = getIndicator('expected-move-cone')!;
     const a = createInstance(oem, undefined);
     expect(studyTitle(oem, a.inputs, () => undefined)).toBe('OEM (Listed expirations, 1 month, 1)');

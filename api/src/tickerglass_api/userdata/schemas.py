@@ -13,6 +13,7 @@ from pydantic.alias_generators import to_camel
 
 from ..breadthns import is_breadth_symbol
 from ..localns import is_local_symbol
+from ..statsns import is_stats_symbol
 from .alerts import BundleAlert, BundleFilingAlert
 from .portfolio import BundleJournalEntry, BundlePortfolio, BundleTx
 from .screens import BundleScreen
@@ -407,7 +408,12 @@ _WL_ID = re.compile(r"^[A-Za-z0-9_-]{1,36}$")
 
 def _check_wl_symbol(value: str) -> str:
     value = value.strip().upper()
-    if not (_WL_SYMBOL.fullmatch(value) or is_local_symbol(value) or is_breadth_symbol(value)):
+    if not (
+        _WL_SYMBOL.fullmatch(value)
+        or is_local_symbol(value)
+        or is_breadth_symbol(value)
+        or is_stats_symbol(value)
+    ):
         raise ValueError(f"invalid symbol: {value!r}")
     return value
 

@@ -114,6 +114,7 @@ const slot = (symbol: string, extra: Partial<ChartSlotState> = {}): ChartSlotSta
   compares: { items: [], scaleRestore: null },
   chartSettings: {
     chartType: 'candles',
+    otherChartType: 'line',
     chartStyle: {},
     showPrevClose: false,
     timezone: 'exchange',
@@ -782,7 +783,11 @@ describe('layout state: chart grid (v5)', () => {
         {
           id: 'c1',
           ...v4(),
-          chartSettings: { ...v4().chartSettings, statusLine: DEFAULT_STATUS_LINE },
+          chartSettings: {
+            ...v4().chartSettings,
+            otherChartType: 'line',
+            statusLine: DEFAULT_STATUS_LINE,
+          },
         },
       ],
       activeChartId: 'c1',

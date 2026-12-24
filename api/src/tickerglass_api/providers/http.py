@@ -112,10 +112,12 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def urllib_send(
-    url: str, headers: Mapping[str, str], timeout: float
+    url: str, headers: Mapping[str, str], timeout: float, data: bytes | None = None
 ) -> tuple[int, Mapping[str, str], bytes]:
-    """The default `Send`: one GET through `urllib`, redirects not followed."""
-    request = urllib.request.Request(url, headers=dict(headers), method="GET")
+    """The default `Send`: one GET through `urllib` (a POST with `data`), redirects not followed."""
+    request = urllib.request.Request(
+        url, data=data, headers=dict(headers), method="GET" if data is None else "POST"
+    )
     try:
         with _OPENER.open(request, timeout=timeout) as resp:
             status, head = resp.status, resp.headers

@@ -14,6 +14,7 @@ from .services.breadth.store import BreadthStore
 from .services.brokers.sync import BrokerService
 from .services.local import LocalStore
 from .services.market import MarketService
+from .services.official.service import OfficialService
 from .services.sec.filings import FilingsService
 from .services.sec.holders import HoldersService
 from .services.sec.holders_job import HoldersJob
@@ -47,6 +48,11 @@ def get_local_store(request: Request) -> LocalStore:
 def get_breadth_store(request: Request) -> BreadthStore:
     store: BreadthStore = request.app.state.breadth_store
     return store
+
+
+def get_official(request: Request) -> OfficialService:
+    service: OfficialService = request.app.state.official
+    return service
 
 
 def get_insiders(request: Request) -> InsiderService:
@@ -93,6 +99,7 @@ BarServiceDep = Annotated[BarService, Depends(get_bar_service)]
 SymbolServiceDep = Annotated[SymbolService, Depends(get_symbol_service)]
 MarketServiceDep = Annotated[MarketService, Depends(get_market_service)]
 LocalStoreDep = Annotated[LocalStore, Depends(get_local_store)]
+OfficialDep = Annotated[OfficialService, Depends(get_official)]
 BreadthStoreDep = Annotated[BreadthStore, Depends(get_breadth_store)]
 InsidersDep = Annotated[InsiderService, Depends(get_insiders)]
 FilingsDep = Annotated[FilingsService, Depends(get_filings)]

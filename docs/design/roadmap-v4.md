@@ -1,6 +1,6 @@
 # Roadmap v4: "beyond the paywall"
 
-Goal: after [roadmap v3](roadmap-v3.md) closed the TradingView paywall gaps, v4 targets what
+Goal: after [roadmap v3](roadmap-v3.md) closed the paywall gaps, v4 targets what
 dedicated research and portfolio tools sell: portfolio analytics (Koyfin, Sharesight, Ghostfolio),
 market breadth and rotation (Finviz, StockCharts), free SEC filing data, a daily digest, a smoother
 trade workflow, more AI help and a phone layout. Same rules as [roadmap v2](roadmap-v2.md): one

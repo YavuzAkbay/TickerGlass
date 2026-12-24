@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Database, RefreshCw, Search, TriangleAlert } from 'lucide-react';
+import { Database, Landmark, RefreshCw, Search, TriangleAlert } from 'lucide-react';
 import { useStore } from 'zustand';
 import { setActiveChart } from '../store/chart';
 import { useUiStore } from '../store/ui';
 import { useProviderName } from '../api/provider';
+import { turnOnAreas } from '../statistics/refresh';
+import { statsSymbolsIn } from '../statistics/symbol';
 import { autoRetryDelaySeconds, classifyChartError, unsupportedText } from './errorState';
 import type { ChartSession } from './session';
 
@@ -91,6 +93,25 @@ export function ChartError({ session }: { session: ChartSession }) {
           <p className="chart-error-text">No data for {symbol}. Check the ticker and try again.</p>
           <button type="button" className="chart-error-btn" onClick={search}>
             <Search size={14} aria-hidden /> Search symbols
+          </button>
+        </>
+      ) : error.status === 409 && statsSymbolsIn([symbol]).length ? (
+        <>
+          <p className="chart-error-title">Economic data is off</p>
+          <p className="chart-error-text">{error.message}</p>
+          <button
+            type="button"
+            className="chart-error-btn"
+            onClick={() => void turnOnAreas(statsSymbolsIn([symbol]))}
+          >
+            <Landmark size={14} aria-hidden /> Turn on
+          </button>
+          <button
+            type="button"
+            className="chart-error-btn"
+            onClick={() => useUiStore.getState().openDialog('settings', { tab: 'economic' })}
+          >
+            Choose countries
           </button>
         </>
       ) : kind === 'unsupported' ? (

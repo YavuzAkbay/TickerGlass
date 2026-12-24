@@ -94,6 +94,7 @@ TickerGlass gives you those features as free, open-source software that you run 
 
 - [Screener](docs/screener.md) for stocks, ETFs, commodities and crypto, with a rule builder, columns from your own scripts, saved screens, hotlists and a sector heatmap
 - [Market overview](docs/overview.md): indexes, [breadth](docs/breadth.md), sectors, movers, heatmap and a relative rotation graph on one screen
+- [Economic data](docs/statistics.md): inflation, GDP growth, unemployment, confidence, public debt, bond yields and more for 42 countries, straight from Eurostat, the US Bureau of Labor Statistics, Statistics Canada, the ONS and the ECB
 - [Daily digest](docs/digest.md) of the market and your symbols, in the app or sent to your notification channels
 - [SEC filings](docs/sec.md): insider trades, new-filing alerts and institutional (13F) holders, straight from EDGAR
 - [Calendar](docs/calendar.md) of earnings, dividends and US economic releases
@@ -335,6 +336,16 @@ MARKET_PROVIDER=demo
 
 Demo prices are synthetic and are not real quotes.
 
+### Economic data and agency terms
+
+[Economic data](docs/statistics.md) is off until you turn on a country. Your own TickerGlass server then downloads the series directly from the statistics agency; this project does not host, ship, or redistribute the values. You are therefore the one using the agency's service, and its terms apply to you.
+
+**United States (Bureau of Labor Statistics).** By using the BLS API you accept its [terms of service](https://www.bls.gov/developers/termsOfService.htm). They include an indemnification clause: API users agree to cover claims and expenses, including attorney's fees, that BLS faces because of their use of the API. Because each TickerGlass installation connects to BLS itself, this applies to whoever runs it. If you do not accept those terms, leave the United States turned off, and TickerGlass will not request data from the BLS API.
+
+BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.
+
+The [sources and notices](docs/statistics.md#sources) of all agencies are listed in the guide. This section is a summary, not legal advice; read the terms themselves, and ask a lawyer if you are unsure what they mean for you.
+
 ## Ask AI about your charts
 
 Ask a language model about the chart you are looking at, or about a range you drag across, and
@@ -499,7 +510,7 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [Desktop app](docs/desktop.md)             | [SEC EDGAR data](docs/sec.md)                              |
 | [Market overview](docs/overview.md)        | [Market breadth](docs/breadth.md)                          |
 | [Daily digest](docs/digest.md)             | [Position sizing and trade plans](docs/position-sizing.md) |
-| [On a phone](docs/phone.md)                |                                                            |
+| [On a phone](docs/phone.md)                | [Economic data](docs/statistics.md)                        |
 
 ## Development
 
@@ -543,7 +554,7 @@ If TickerGlass is useful to you, a ⭐ on GitHub helps other people find it.
 
 ## Privacy
 
-Self-hosting lets you control where the application server and database run. TickerGlass includes no analytics or telemetry. The desktop app asks GitHub whether a new version is out when it starts and twice a day; you can turn that off in Settings > Desktop. Browser preferences and some chart data are also kept in that browser's local storage. With the default Yahoo provider, your server contacts Yahoo Finance for market data. If you configure notification integrations, alert messages are sent to the services you select. The economic calendar fetches public release dates from bea.gov, census.gov and federalreserve.gov once a day (`MACRO_CALENDAR=false` turns it off). SEC filing data is requested from sec.gov only after an admin enters a contact address, which SEC then receives. Broker sync contacts Alpaca or Interactive Brokers only for connections you add. AI features send chart data, questions and, when you use them, journal statistics, watchlist tables, earnings numbers and digest text only to the AI servers an admin connects: a local Ollama, or a cloud provider when one is set up in Settings → AI. The desktop app checks GitHub Releases for updates. Review the code and configuration for your deployment before making privacy claims about a particular setup.
+Self-hosting lets you control where the application server and database run. TickerGlass includes no analytics or telemetry. The desktop app asks GitHub whether a new version is out when it starts and twice a day; you can turn that off in Settings > Desktop. Browser preferences and some chart data are also kept in that browser's local storage. With the default Yahoo provider, your server contacts Yahoo Finance for market data. If you configure notification integrations, alert messages are sent to the services you select. The economic calendar fetches public release dates from bea.gov, census.gov and federalreserve.gov once a day (`MACRO_CALENDAR=false` turns it off). Economic data is requested from the statistics agencies only for countries an admin turns on. SEC filing data is requested from sec.gov only after an admin enters a contact address, which SEC then receives. Broker sync contacts Alpaca or Interactive Brokers only for connections you add. AI features send chart data, questions and, when you use them, journal statistics, watchlist tables, earnings numbers and digest text only to the AI servers an admin connects: a local Ollama, or a cloud provider when one is set up in Settings → AI. The desktop app checks GitHub Releases for updates. Review the code and configuration for your deployment before making privacy claims about a particular setup.
 
 ## Disclaimer
 

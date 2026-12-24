@@ -1,5 +1,6 @@
 /** Screenshot composition: filename, footer text and cell placement (pure), plus the canvas build. */
 import type { Chart } from '@tickerglass/engine';
+import { chartSymbols, sourceLine } from '../statistics/sources';
 
 export const FOOTER_HEIGHT = 24;
 
@@ -33,13 +34,14 @@ export function screenshotFilename(symbol: string, interval: string, date: Date)
   return `${safe(symbol)}_${safe(interval)}_${stamp}.png`;
 }
 
-/** Footer line: every chart's symbol and interval, then the UTC time. */
+/** Footer line: every chart's symbol and interval, the UTC time, and the source of official statistics. */
 export function footerText(
   charts: readonly { symbol: string; interval: string }[],
   date: Date,
+  source: string | null = null,
 ): string {
   const names = charts.map((c) => `${c.symbol} ${c.interval}`).join('  |  ');
-  return `${names}  ·  ${utcStamp(date)} UTC`;
+  return `${names}  ·  ${utcStamp(date)} UTC${source ? `  ·  ${source}` : ''}`;
 }
 
 /**
@@ -107,6 +109,7 @@ export function composeScreenshot(charts: readonly Chart[], date: Date): HTMLCan
     footerText(
       charts.map((c) => ({ symbol: c.getSymbol(), interval: c.getInterval() })),
       date,
+      sourceLine(charts.flatMap(chartSymbols)),
     ),
     8,
     origin.h + FOOTER_HEIGHT / 2,

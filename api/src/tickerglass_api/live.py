@@ -15,8 +15,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 
-from .breadthns import is_breadth
-from .localns import is_local
+from .namespaces import is_internal
 from .providers.base import MarketDataProvider, ProviderError
 from .providers.guard import UpstreamGuard
 from .services.bars import SessionLookup
@@ -336,7 +335,7 @@ class LiveHub:
         new_upstream: list[str] = []
         for sym in wanted:
             client.symbols.add(sym)
-            if is_local(sym) or is_breadth(sym):
+            if is_internal(sym):
                 continue
             count = self._refs.get(sym, 0)
             self._refs[sym] = count + 1
@@ -364,7 +363,7 @@ class LiveHub:
             if sym not in client.symbols:
                 continue
             client.symbols.discard(sym)
-            if is_local(sym) or is_breadth(sym):
+            if is_internal(sym):
                 continue
             count = self._refs.get(sym, 0) - 1
             if count > 0:

@@ -40,12 +40,15 @@ import {
   type StatusLineSettings,
 } from '../store/chartView';
 import { setActiveChart, useChartStore } from '../store/chart';
+import { typesFor } from '../statistics/chartType';
 import { isObj } from './net';
 
 export const LAYOUT_SCHEMA_VERSION = 5;
 
 export interface ChartSettings {
   chartType: ChartType;
+  /** The type for the other kind of symbol (economic series or not). */
+  otherChartType: ChartType;
   chartStyle: DeepPartial<ChartStyle>;
   showPrevClose: boolean;
   timezone: string;
@@ -95,6 +98,7 @@ const chartSettingsOf = (view: StoreApi<ChartViewState>): ChartSettings => {
   const s = view.getState();
   return {
     chartType: s.chartType,
+    otherChartType: s.otherChartType,
     chartStyle: s.chartStyle,
     showPrevClose: s.showPrevClose,
     timezone: s.timezone,
@@ -284,7 +288,12 @@ function parseSlot(raw: unknown, base: ChartSettings): ChartSlotState | null {
       : [],
     compares: parseCompareLayout(raw.compares),
     chartSettings: {
-      chartType: pick('chartType', (v) => typeof v === 'string'),
+      // Layouts saved before economic charts had their own type have one type only.
+      ...typesFor(
+        isObj(raw.chart) && typeof raw.chart.symbol === 'string' ? raw.chart.symbol : '',
+        pick('chartType', (v) => typeof v === 'string'),
+        typeof cs.otherChartType === 'string' ? (cs.otherChartType as ChartType) : undefined,
+      ),
       chartStyle: pick('chartStyle', isObj),
       showPrevClose: pick('showPrevClose', (v) => typeof v === 'boolean'),
       timezone: pick('timezone', (v) => typeof v === 'string'),

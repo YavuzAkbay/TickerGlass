@@ -914,6 +914,46 @@ class MacroEventRow(Base):
     impact: Mapped[str] = mapped_column(String(8))
 
 
+class OfficialObservation(Base):
+    """One published value of a `STATS:` series, downloaded by this installation
+    (docs/statistics.md). A cache: deleted when its area is unticked."""
+
+    __tablename__ = "official_observations"
+
+    series: Mapped[str] = mapped_column(String(32), primary_key=True)
+    #: Unix seconds UTC of the period's first day.
+    t: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    value: Mapped[float] = mapped_column(Float)
+
+
+class OfficialSeries(Base):
+    """When a downloaded `STATS:` series was fetched and is to be checked again."""
+
+    __tablename__ = "official_series"
+
+    series: Mapped[str] = mapped_column(String(32), primary_key=True)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_check_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    #: Failed checks in a row.
+    failures: Mapped[int] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(String(200))
+
+
+class OfficialSource(Base):
+    """Requests made to a statistics agency today, and any pause it asked for."""
+
+    __tablename__ = "official_sources"
+
+    source: Mapped[str] = mapped_column(String(16), primary_key=True)
+    day: Mapped[date] = mapped_column(Date)
+    used: Mapped[int] = mapped_column(Integer)
+    blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: 429 answers in a row.
+    refusals: Mapped[int] = mapped_column(Integer)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(200))
+
+
 class JobLease(Base):
     """Cross-process lease of a background job (one holder at a time)."""
 

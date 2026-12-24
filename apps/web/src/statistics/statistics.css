@@ -1,0 +1,185 @@
+/* ======== Official statistics: source label on the chart, Settings > Economic data ======== */
+
+/* Above the range chips, clear of the drawing dock and the time axis. */
+.stat-source {
+  position: absolute;
+  bottom: 72px;
+  left: 66px;
+  z-index: 3;
+  max-width: calc(100% - 150px);
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 75%, transparent);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.stat-source:disabled {
+  cursor: default;
+}
+.stat-source:hover:not(:disabled) {
+  color: var(--text);
+  text-decoration: underline;
+}
+.stat-source:focus-visible {
+  outline: var(--focus-ring);
+}
+
+/* The chart's card for a statistic: the name is a sentence, not a ticker. */
+.stat-head .sh-symbol {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stat-head .sc-close {
+  margin-left: auto;
+}
+.stat-change {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.stat-since {
+  color: var(--muted);
+}
+
+.stat-card {
+  width: 320px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.stat-card h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.stat-card section + section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.stat-card dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+}
+.stat-card dt {
+  color: var(--muted);
+}
+.stat-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.stat-card a {
+  color: var(--accent-text);
+}
+.stat-card p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.stat-card-foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.stat-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  color: var(--muted);
+}
+.stat-find .io-input {
+  flex: 1;
+  min-width: 0;
+}
+.stat-list {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.stat-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.stat-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.stat-more:hover {
+  color: var(--text);
+}
+.stat-more:focus-visible,
+.stat-series button:focus-visible {
+  outline: var(--focus-ring);
+}
+.stat-more svg {
+  transition: transform 0.15s ease;
+}
+.stat-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.stat-series {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0 14px 12px;
+  list-style: none;
+}
+.stat-series button,
+.stat-series span {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+}
+.stat-series button {
+  color: var(--text);
+  cursor: pointer;
+}
+.stat-series button:hover {
+  background: var(--hover);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stat-more svg {
+    transition: none;
+  }
+}
+
+.stat-list .srv-item {
+  padding-right: 14px;
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  /* The strip with the range chips (44px) and the time axis sit below. */
+  .stat-source {
+    bottom: 78px;
+    left: 8px;
+    max-width: calc(100% - 90px);
+    padding: 6px 8px;
+  }
+  .stat-card {
+    width: 100%;
+  }
+}

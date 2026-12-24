@@ -17,7 +17,7 @@ The Fundamentals section of the navigator shows the active chart symbol's compan
 
 Depth is the provider's, not ours. Yahoo typically returns about four annual and four to five quarterly periods, so the
 Statements footer says how many periods came back (for example "Yahoo returned 4 annual / 5 quarterly periods").
-TradingView's paid plans go back 20 years; TickerGlass shows what the provider has and does not extrapolate.
+TickerGlass shows what the provider has and does not extrapolate.
 
 Providers without statements (Twelve Data, Massive, Tiingo, Stooq, Alpaca, crypto) show "provider does not
 offer fundamentals" in the Statements and Valuation tabs. Peers work with any provider that fills the

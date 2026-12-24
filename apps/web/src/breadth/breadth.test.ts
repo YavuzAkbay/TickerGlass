@@ -5,7 +5,7 @@ import { matchesTab } from '../dialogs/symbolSearch';
 import { QuoteStream, type SocketLike } from '../quotes/stream';
 import { useQuoteStore } from '../quotes/store';
 import { normalizeSymbol } from '../store/app';
-import { parseTxt, toTradingViewSymbol, toYahooSymbol } from '../watchlist/model';
+import { parseTxt, toYahooSymbol } from '../watchlist/model';
 import { validSymbol } from '../watchlist/store';
 import { BREADTH_PREFIX, isBreadthSymbol } from './symbol';
 
@@ -40,13 +40,6 @@ describe('BREADTH: symbols in the app', () => {
     expect(r.unmapped).toEqual([]);
     expect(r.skipped).toBe(1);
     expect(toYahooSymbol('BREADTH:SP500.ADV')).toBe('BREADTH:SP500.ADV');
-  });
-
-  it('are written to a TradingView list as they are, marked approximate', () => {
-    expect(toTradingViewSymbol('BREADTH:SP500.ADV')).toEqual({
-      symbol: 'BREADTH:SP500.ADV',
-      approximate: true,
-    });
   });
 
   it('read as a plain symbol or a formula in the symbol dialogs', () => {

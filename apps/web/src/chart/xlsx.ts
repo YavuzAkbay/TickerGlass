@@ -51,6 +51,8 @@ function sheetXml(table: ExportTable, fmtTime: TimeFormatter): string {
     }
     rows.push(`<row r="${i + 2}">${cells}</row>`);
   }
+  if (table.source)
+    rows.push(`<row r="${table.n + 2}">${stringCell(`A${table.n + 2}`, table.source)}</row>`);
   return (
     `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
     `<sheetData>${rows.join('')}</sheetData></worksheet>`

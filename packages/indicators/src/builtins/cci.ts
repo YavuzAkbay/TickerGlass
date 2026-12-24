@@ -91,7 +91,7 @@ export const CCI = defineIndicator({
       // A flat window has no deviation: x - mean can still be ~1 ulp from
       // rounding while the deviation is exactly 0 (or rounding noise), and the
       // division would yield +-Infinity (poisoning the smoothing line). Report
-      // 0, as TradingView does for flat series. NaN (warm-up) fails the test and
+      // 0 for flat series. NaN (warm-up) fails the test and
       // stays NaN.
       const flat = meanDev <= Math.abs(mean) * 1e-12;
       const cci = flat ? 0 : (x - mean) / (0.015 * meanDev);

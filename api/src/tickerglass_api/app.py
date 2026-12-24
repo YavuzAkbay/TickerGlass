@@ -79,6 +79,7 @@ from .routes import (
     screens,
     sec,
     server,
+    statistics,
     symbols,
     templates,
     transfer,
@@ -100,6 +101,7 @@ from .services.cache_source import ensure_cache_source
 from .services.digest.job import DigestJob
 from .services.local import LocalStore
 from .services.macro.job import MacroJob
+from .services.official.service import AreaNotSelected, OfficialService
 from .services.provider_choice import SelectedBy, env_choice, resolve_startup_provider
 from .services.provider_config import load_into_registry
 from .services.screener.universe import seed_bundle
@@ -185,6 +187,7 @@ def create_app(
         # Imported bars: independent of the provider, so not part of the market stack.
         app.state.local_store = LocalStore(engine)
         app.state.breadth_store = BreadthStore(engine)
+        app.state.official = OfficialService.shared(engine)
         sec_locks = CikLocks()  # one refresh per issuer, whichever SEC feature asks
         app.state.insiders = InsiderService(engine, settings, locks=sec_locks)
         app.state.filings = FilingsService(engine, settings, locks=sec_locks)
@@ -328,6 +331,7 @@ def create_app(
         # own thread).
         await switcher.close()
         await app.state.live_hub.close()
+        await asyncio.to_thread(app.state.official.close)
         engine.dispose()
         if server_lock is not None:
             server_lock.release()
@@ -433,6 +437,12 @@ def create_app(
             status_code=501,
         )
 
+    @app.exception_handler(AreaNotSelected)
+    async def _area_off(_: Request, exc: AreaNotSelected) -> JSONResponse:
+        return JSONResponse(
+            {"detail": str(exc), "code": "area_not_selected", "area": exc.area}, status_code=409
+        )
+
     @app.exception_handler(CacheRetired)
     async def _cache_retired(_: Request, __: CacheRetired) -> JSONResponse:
         # The data source was switched while this request was running; a retry runs on it.
@@ -467,6 +477,7 @@ def create_app(
     api.include_router(market.router)
     api.include_router(local.router)
     api.include_router(breadth.router)
+    api.include_router(statistics.router)
     api.include_router(sec.router)
     api.include_router(providers.router)
     api.include_router(layouts.router)

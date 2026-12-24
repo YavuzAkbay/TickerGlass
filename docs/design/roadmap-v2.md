@@ -1,6 +1,6 @@
 # Roadmap v2: "level up"
 
-Goal: everything TradingView puts behind a paywall, plus what a self-hoster expects from a
+Goal: everything charting platforms usually put behind a paywall, plus what a self-hoster expects from a
 well-behaved app on their own hardware. Work goes in order, one item at a time; each item gets a
 short design note (in this file or its own `docs/design/*.md`) before code, and lands with tests.
 

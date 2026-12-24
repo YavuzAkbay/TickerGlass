@@ -32,6 +32,7 @@ import {
   toCsv,
 } from '../chart/exportData';
 import { composeScreenshot, screenshotFilename } from '../chart/screenshot';
+import { chartSymbols, sourceNote } from '../statistics/sources';
 import { leaves } from '../layout/grid';
 import { useLayoutGrid } from '../layout/store';
 import { downloadBlob, type DownloadResult } from '../persist/layouts';
@@ -103,7 +104,7 @@ export async function exportChartData(format: 'csv' | 'xlsx'): Promise<void> {
       toast('No data to export');
       return;
     }
-    const table = buildTable(input);
+    const table = { ...buildTable(input), source: sourceNote(chartSymbols(chart)) };
     const fmtTime = makeTimeFormatter(chart.timezone, isIntradayInterval(chart.getInterval()));
     const filename = dataFilename(chart.getSymbol(), chart.getInterval(), format, new Date());
     let result: DownloadResult;

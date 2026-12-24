@@ -23,6 +23,8 @@ export interface ExportTable {
   n: number;
   time: Float64Array;
   columns: ExportColumn[];
+  /** A last row naming where the data comes from (official statistics). */
+  source?: string | null;
 }
 
 /** Chart-independent input for buildTable (so tests need no engine Chart). */
@@ -188,6 +190,7 @@ export function toCsv(table: ExportTable, fmtTime: TimeFormatter): string {
     }
     rows.push(row.join(','));
   }
+  if (table.source) rows.push(csvTextField(table.source));
   return rows.join('\n');
 }
 

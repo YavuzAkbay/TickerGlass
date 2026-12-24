@@ -55,7 +55,7 @@ const DECIMAL_MARKS: [DecimalMark, MessageKey][] = [
 ];
 
 /** Show an imported symbol on the active chart. */
-function openOnChart(symbol: string): void {
+export function openOnChart(symbol: string): void {
   commands.execute('chart.setSymbol', symbol);
   // "Open" means go to the chart, also from a full-window screen (watchlists).
   if (useUiStore.getState().screen !== 'charts') useUiStore.getState().closeScreen();

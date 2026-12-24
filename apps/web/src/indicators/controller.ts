@@ -51,6 +51,7 @@ import { userScriptProblem } from '../scripts/definitions';
 import type { EventsResponse } from '../events/api';
 import { isBreadthSymbol } from '../breadth/symbol';
 import { isLocalSymbol } from '../localdata/symbol';
+import { isStatsSymbol } from '../statistics/symbol';
 import type { LoadedOptionsTerm } from './options';
 import type { FromWorker, ToWorker } from './protocol';
 import type { StoreApi } from 'zustand/vanilla';
@@ -183,6 +184,7 @@ function optionsUnavailableReason(symbol: string, replay: boolean): string | nul
   if (replay) return 'Options data is not available in replay';
   if (isLocalSymbol(symbol)) return 'Options data is not available for imported (LOCAL:) symbols';
   if (isBreadthSymbol(symbol)) return 'Options data is not available for breadth (BREADTH:) series';
+  if (isStatsSymbol(symbol)) return 'Options data is not available for economic (STATS:) series';
   if (isExpressionSymbol(symbol)) return 'Options data is not available for symbol expressions';
   return null;
 }

@@ -1,9 +1,9 @@
 # Roadmap v3: "paywall gaps"
 
-Goal: close the gaps left after comparing TradingView's pricing table (checked 2026-12-01) with
-TickerGlass. TradingView now limits drawings (30 on Basic), indicators, alerts, layouts, AI scans
+Goal: close the gaps left after comparing the usual paid plans of charting platforms (2026-12-01) with
+TickerGlass. They limit drawings (30 on Basic), indicators, alerts, layouts, AI scans
 and MCP requests per plan; TickerGlass has none of those caps, so v3 focuses on the features
-TradingView sells that we still lack. Same rules as [roadmap v2](roadmap-v2.md): one item at a
+they sell that we still lack. Same rules as [roadmap v2](roadmap-v2.md): one item at a
 time, a short design note before code, tests with each item.
 
 Status legend: `todo` · `design` · `wip` · `done` · `dropped`.
@@ -32,7 +32,7 @@ watchlists and symbols. Keep the generic wording (no named product in the table)
 
 ### A1 AI screener (natural language → screen) — `done` 2026-12-01 (design: [ai-screener.md](ai-screener.md); guide: [ai.md](../ai.md#find-stocks-with-a-sentence-screens))
 
-TradingView meters "AI Screener scans" (100–500/day). Ask AI turns a sentence ("profitable tech
+Paid plans meter "AI Screener scans" (100–500/day). Ask AI turns a sentence ("profitable tech
 stocks with RSI under 30 and price above the 200-day average") into a screener rule set.
 
 - Reuse the existing server-side formula parser and the screener rule model
@@ -47,7 +47,7 @@ stocks with RSI under 30 and price above the 200-day average") into a screener r
 
 ### A2 AI alert generation — `done` 2026-12-01 (design: [ai-alerts.md](ai-alerts.md); guide: [ai.md](../ai.md#alerts-from-a-sentence))
 
-"AI alert generations" (50–500/day) on TradingView. Ask AI turns a sentence into an alert
+"AI alert generations" (50–500/day) on paid plans. Ask AI turns a sentence into an alert
 ("tell me when AAPL crosses above its 50-day average on the daily").
 
 - Tool `alert_propose` returns a condition in the existing alert model (left / op / right,
@@ -72,7 +72,7 @@ No code exists for it today (`chart-patterns` covers chart formations, not candl
 
 ### A4 MCP server — `done` 2026-12-01 (read-only v1, architecture A; indicator tools via a Node sidecar remain a later option) (design: [mcp-server.md](mcp-server.md); guide: [mcp.md](../mcp.md))
 
-TradingView sells 10–500 MCP requests a day. A self-hosted MCP server has no cap.
+Paid plans include 10–500 MCP requests a day. A self-hosted MCP server has no cap.
 
 Shipped: the API endpoint `/api/mcp` (Python MCP SDK in the FastAPI app, stateless, read-only tools,
 per-user bearer tokens, `MCP_ENABLED` / `MCP_RATE_PER_MIN` / `MCP_ALLOWED_ORIGINS`) and the token
@@ -106,7 +106,7 @@ calendars (no provider offers them), chart-event markers for the market-wide dat
 ### B2 Multi-timeframe screener filters and scripts in the screener — B2a `done`, B2b `todo` (v2 4.5)
 
 `rsi(14, '1W') < 30 and close > sma(200)` computed in the nightly snapshot for weekly and monthly
-columns. Second step, the answer to TradingView's Pine Screener: run a user script over the
+columns. Second step, a script screener: run a user script over the
 universe and filter on its output (isolated runtime from alerts-on-scripts, with time and memory
 limits, results cached in the snapshot).
 
@@ -119,7 +119,7 @@ parser change; lengths are bounded by the 450 stored daily bars (no 200-week ave
 ### B3 Fundamentals view — `done` (v2 4.1)
 
 Income, balance and cash-flow statements (annual and quarterly), valuation history, peer table.
-Depth is limited by the provider (TradingView offers 20 years on paid plans); show what the
+Depth is limited by the provider (paid plans elsewhere offer 20 years); show what the
 provider returns and say so.
 
 Shipped: navigator Fundamentals section with Statements, Valuation (per fiscal period, priced at
@@ -130,13 +130,13 @@ tracks.
 ### B4 Options chain and IV — `done` (v2 4.4)
 
 Chain by expiry, IV smile, put/call ratio, expected-move band on the chart. Yahoo provider first.
-Later: a saved options strategy builder (TradingView limits these to 3–25).
+Later: a saved options strategy builder (paid plans limit these to 3–25).
 
 Shipped: `options` provider capability (Yahoo, demo), `GET /api/options/{symbol}` with ATM IV,
 expected move and put/call summary, navigator Options section (chain, IV smile) and an
 expected-move band on the chart ([options.md](../options.md)). Not done: strategy builder.
 
-Follow-up done: the **Options Expected Move** indicator (`expected-move-cone`, `OEM`), TradingView's options-implied
+Follow-up done: the **Options Expected Move** indicator (`expected-move-cone`, `OEM`), an options-implied
 one-sigma cone right of the last bar with one point per listed expiry. It adds `GET /api/options/{symbol}/term`
 (ATM IV per expiry), the `usesOptions` host data channel for indicators and the time-anchored `cone` output
 ([indicators.md](../indicators.md) §11). The flat expected-move lines above are unchanged.
@@ -157,7 +157,7 @@ with preview and column mapping, and `LOCAL:` symbols in formulas and watchlists
 ### C2 Local history archive — `done` 2026-12-02 (v2 3.4) (design: [history-archive.md](history-archive.md); guide: [caching.md](../caching.md#6-history-archive))
 
 Keep fetched bars permanently so history does not depend on a provider's lookback. This is how we
-beat TradingView's bar caps (5K on Basic, 40K on Ultimate).
+beat the usual bar caps (5K on Basic, 40K on Ultimate).
 
 Shipped: opt-in `ARCHIVE_ENABLED` / `ARCHIVE_MAX_ROWS`, a per-data-source `archive_bars` table
 written through from the bar cache, older bars copied back on every backfill and served when a first
@@ -190,7 +190,7 @@ real-time exchange data (limited by free providers), publishing scripts to a com
 A0 → A1 → A2 → A3 → A4 → B1 → B2 → B3 → B4 → C1 → C2 → C3
 
 Reasoning: A0 is minutes. A1 and A2 share the same tool plumbing and ship the two AI features
-TradingView meters. A3 is cheap and visible. A4 needs the most design. B items extend the screener
+paid plans meter. A3 is cheap and visible. A4 needs the most design. B items extend the screener
 and research panels that already exist. C items change the data layer and go last.
 
 Leftover roadmap v2 items (2.6 Home Assistant / MQTT, 2.7 YunoHost, H1–H4 hardening) stay in

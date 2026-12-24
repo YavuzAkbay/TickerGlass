@@ -216,7 +216,9 @@ async function setChartTool(ctx: ToolContext, args: Record<string, unknown>): Pr
     if (!(await waitForChart(ctx, symbol))) return fail(`no data for ${symbol} ${interval}`);
     changed.push(`${symbol} ${interval}`);
   }
-  if (chartType && chartType !== view.chartType) {
+  // Read again: moving to or from an economic series changes the type.
+  const drawn = runInSession(ctx.chartId, () => useChartView.getState().chartType);
+  if (chartType && chartType !== drawn) {
     runInSession(ctx.chartId, () => view.set({ chartType }));
     changed.push(chartType);
   }

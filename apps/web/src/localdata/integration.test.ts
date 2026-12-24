@@ -7,7 +7,7 @@ import { QuoteStream, type SocketLike } from '../quotes/stream';
 import { useQuoteStore } from '../quotes/store';
 import { normalizeSymbol } from '../store/app';
 import { useChartStore } from '../store/chart';
-import { parseTxt, toTradingViewSymbol, toYahooSymbol } from '../watchlist/model';
+import { parseTxt, toYahooSymbol } from '../watchlist/model';
 import { validSymbol } from '../watchlist/store';
 import { localDataEpoch } from './epoch';
 import { chartReads, refreshLocalSymbol } from './refresh';
@@ -34,13 +34,6 @@ describe('LOCAL: symbols in the app', () => {
     expect(r.unmapped).toEqual([]);
     expect(r.skipped).toBe(1);
     expect(toYahooSymbol('LOCAL:ACME')).toBe('LOCAL:ACME');
-  });
-
-  it('are written to a TradingView list as they are, marked approximate', () => {
-    expect(toTradingViewSymbol('LOCAL:ACME.L')).toEqual({
-      symbol: 'LOCAL:ACME.L',
-      approximate: true,
-    });
   });
 
   it('read as a plain symbol or a formula in the symbol dialogs', () => {

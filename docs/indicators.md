@@ -588,7 +588,7 @@ price stayed at each level, next to `vp-session`, which shows how much traded th
 ## 11. Options Expected Move (`expected-move-cone`)
 
 `expected-move-cone` (shortName `OEM`, category `volatility`, overlay): the one-sigma range the listed options
-imply, as a cone right of the last bar, like TradingView's indicator of the same name. Legend:
+imply, as a cone right of the last bar. Legend:
 `OEM (Listed expirations, 1 month, 1) 769.47 706.49` (last point's upper and lower).
 
 - **Inputs**: `Mode` (`Listed expirations`), `Horizon` (`1 week`, `2 weeks`, `1 month` default, `3 months`;

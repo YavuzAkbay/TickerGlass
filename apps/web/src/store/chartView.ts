@@ -7,6 +7,7 @@ import type {
   LegendTitleMode,
 } from '@tickerglass/engine';
 import { createActiveFacade } from '../chart/facade';
+import { STATS_CHART_TYPE, typesAfter, typesFor } from '../statistics/chartType';
 import { normalizeSymbol, useAppStore } from './app';
 
 /** What the status line (the legend over the chart) shows. */
@@ -63,6 +64,8 @@ export interface ChartViewData {
   symbol: string;
   interval: string;
   chartType: ChartType;
+  /** The type for the other kind of symbol (economic series or not), see `ChartTypes`. */
+  otherChartType: ChartType;
   /** Per-type style overrides on top of theme defaults. */
   chartStyle: DeepPartial<ChartStyle>;
   showPrevClose: boolean;
@@ -81,6 +84,7 @@ export const DEFAULT_CHART_VIEW: ChartViewData = {
   symbol: 'AAPL',
   interval: '1D',
   chartType: 'candles',
+  otherChartType: STATS_CHART_TYPE,
   chartStyle: {},
   showPrevClose: false,
   timezone: 'exchange',
@@ -95,6 +99,7 @@ export const pickChartView = (s: ChartViewData): ChartViewData => ({
   symbol: s.symbol,
   interval: s.interval,
   chartType: s.chartType,
+  otherChartType: s.otherChartType,
   chartStyle: s.chartStyle,
   showPrevClose: s.showPrevClose,
   timezone: s.timezone,
@@ -106,11 +111,16 @@ export function createChartViewStore(initial?: Partial<ChartViewData>): StoreApi
   return createStore<ChartViewState>()((set) => ({
     ...DEFAULT_CHART_VIEW,
     ...initial,
+    ...typesFor(
+      initial?.symbol ?? DEFAULT_CHART_VIEW.symbol,
+      initial?.chartType ?? DEFAULT_CHART_VIEW.chartType,
+      initial?.otherChartType,
+    ),
     // Upper-cased like the engine (Chart.setSymbol), so drawing bucket keys
     // match the symbol the engine filters by.
     setSymbol: (raw) => {
       const symbol = normalizeSymbol(raw);
-      set({ symbol });
+      set((s) => ({ symbol, ...typesAfter(s.symbol, symbol, s) }));
       useAppStore.setState((s) => ({
         recentSymbols: [symbol, ...s.recentSymbols.filter((x) => x !== symbol)].slice(0, 12),
       }));

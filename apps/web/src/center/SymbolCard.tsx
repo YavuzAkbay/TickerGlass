@@ -26,6 +26,8 @@ import { useApi, useChartTick, useNow } from '../sidebar/hooks';
 import { earningsStat } from '../sidebar/panels/Details';
 import { setActiveChart } from '../store/chart';
 import { useUiStore } from '../store/ui';
+import { StatisticCard } from '../statistics/StatisticCard';
+import { isStatsSymbol } from '../statistics/symbol';
 import { useIsMobile } from '../ui/useMediaQuery';
 import { SessionClock } from './SessionClock';
 import './symbolCard.css';
@@ -38,7 +40,11 @@ export function SymbolCard({ session }: { session: ChartSession }) {
   const slot = session.chart.getLegendSlot('main', 'header');
   if (!slot) return null;
   return createPortal(
-    <Card key={symbol} session={session} symbol={symbol} expr={isExpressionSymbol(symbol)} />,
+    isStatsSymbol(symbol) && !isExpressionSymbol(symbol) ? (
+      <StatisticCard key={symbol} session={session} symbol={symbol} />
+    ) : (
+      <Card key={symbol} session={session} symbol={symbol} expr={isExpressionSymbol(symbol)} />
+    ),
     slot,
   );
 }

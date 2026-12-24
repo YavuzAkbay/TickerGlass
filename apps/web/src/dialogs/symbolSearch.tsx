@@ -1,7 +1,9 @@
+import { Landmark } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SymbolSearchResult } from '@tickerglass/engine';
 import { useMetered } from '../api/provider';
 import { feed } from '../chart/feed';
+import { isStatsSymbol } from '../statistics/symbol';
 
 export type SymbolTab = 'all' | 'stocks' | 'funds' | 'crypto' | 'forex' | 'indices' | 'futures';
 
@@ -22,7 +24,8 @@ const TAB_TYPES: Record<Exclude<SymbolTab, 'all'>, string[]> = {
   // `crypto` and `forex` are how imported (LOCAL:) symbols are typed.
   crypto: ['cryptocurrency', 'crypto'],
   forex: ['currency', 'forex'],
-  indices: ['index'],
+  // `economy` are official statistics (STATS:).
+  indices: ['index', 'economy'],
   futures: ['future'],
 };
 
@@ -210,9 +213,12 @@ interface RowProps {
 
 export function SymbolRow({ result, query, active, onSelect, onHover, action }: RowProps) {
   const badge = typeBadge(result);
+  // A statistic is known by its name; its symbol would only push that out of the row.
+  const statistic = isStatsSymbol(result.symbol);
   return (
     <div
       role="option"
+      title={statistic ? result.symbol : undefined}
       aria-selected={active}
       data-active={active || undefined}
       className={`dlg-symrow${active ? ' active' : ''}`}
@@ -220,10 +226,14 @@ export function SymbolRow({ result, query, active, onSelect, onHover, action }: 
       onClick={onSelect}
     >
       <span className="dlg-symlogo" aria-hidden="true">
-        {result.symbol.replace(/[^A-Za-z0-9]/g, '').charAt(0) || '?'}
+        {statistic ? (
+          <Landmark size={13} />
+        ) : (
+          result.symbol.replace(/[^A-Za-z0-9]/g, '').charAt(0) || '?'
+        )}
       </span>
-      <span className="dlg-symticker">{highlight(result.symbol, query)}</span>
-      <span className="dlg-symname">{result.name}</span>
+      {statistic ? null : <span className="dlg-symticker">{highlight(result.symbol, query)}</span>}
+      <span className={`dlg-symname${statistic ? ' lead' : ''}`}>{result.name}</span>
       {badge ? <span className="dlg-symbadge">{badge}</span> : null}
       <span className="dlg-symexch">{result.exchange ?? ''}</span>
       {action}

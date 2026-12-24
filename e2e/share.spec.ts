@@ -144,20 +144,20 @@ test('the list tab menu on the watchlists screen shares that list', async ({ pag
   await expect(page.getByTestId('share-name')).toHaveText('Tech');
 });
 
-test('downloads: TradingView .txt with exchange prefixes and sections, and a JSON file that re-imports', async ({
+test('downloads: a .txt with sections, and a JSON file that re-imports', async ({
   page,
   server,
 }) => {
   await boot(page, server);
   await openShare(page);
 
-  const [tv] = await Promise.all([
+  const [txt] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByTestId('share-download-tv').click(),
+    page.getByTestId('share-download-txt').click(),
   ]);
-  expect(tv.suggestedFilename()).toBe('Tech.txt');
-  const tvText = await (await import('node:fs/promises')).readFile((await tv.path())!, 'utf8');
-  expect(tvText).toBe('###Core,AAPL,LSE:BP,COINBASE:BTCUSD,###Chips,NVDA');
+  expect(txt.suggestedFilename()).toBe('Tech.txt');
+  const txtBody = await (await import('node:fs/promises')).readFile((await txt.path())!, 'utf8');
+  expect(txtBody).toBe('###Core,AAPL,BP.L,BTC-USD,###Chips,NVDA');
 
   const [json] = await Promise.all([
     page.waitForEvent('download'),
@@ -265,7 +265,7 @@ test('share a screen: copy the link, open it elsewhere, save it as a new screen'
   await expect(page.getByTestId('share-name')).toHaveText('Oversold giants');
   await expect(page.getByTestId('share-summary')).toContainText('Rules: 2');
   await expect(page.getByTestId('share-copy-symbols')).toBeHidden();
-  await expect(page.getByTestId('share-download-tv')).toBeHidden();
+  await expect(page.getByTestId('share-download-txt')).toBeHidden();
   await page.getByTestId('share-copy-link').click();
   const url = await readClipboard(page);
   expect(url).toMatch(/#tg-import=/);

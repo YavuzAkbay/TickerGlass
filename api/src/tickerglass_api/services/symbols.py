@@ -15,12 +15,15 @@ from sqlalchemy.orm import Session
 from ..breadthns import is_breadth
 from ..localns import is_local
 from ..models import SymbolMeta
+from ..namespaces import is_internal
 from ..providers.base import MarketDataProvider, ProviderError, SymbolNotFound
 from ..settings import Settings
+from ..statsns import is_stats
 from .breadth.store import BreadthStore
 from .cache import SmartCache
 from .cache_gate import CacheGate, CacheRetired
 from .local import LocalStore
+from .official.service import OfficialService
 from .sessions import StoredInfo
 from .stats import CacheStats
 from .symbol_query import candidates
@@ -48,7 +51,8 @@ class _Search:
 class SymbolService:
     """Symbol metadata (persisted) and search (cached in memory, see `SmartCache`).
     Imported symbols (`LOCAL:...`) are answered from their own tables; searches list them
-    beside the provider's matches, and so are the breadth series (`BREADTH:...`)."""
+    beside the provider's matches, and so are the breadth series (`BREADTH:...`) and the official
+    statistics (`STATS:...`)."""
 
     def __init__(
         self,
@@ -67,6 +71,7 @@ class SymbolService:
         self._provider = provider
         self._local = LocalStore(engine)
         self._breadth = BreadthStore(engine)
+        self._official = OfficialService.shared(engine)
         # With a gate, commits of this service stop once its `generation` is retired.
         self._gate = gate
         self._generation = generation
@@ -107,6 +112,8 @@ class SymbolService:
             return self._local.info(symbol)
         if is_breadth(symbol):
             return self._breadth.info(symbol)
+        if is_stats(symbol):
+            return self._official.info(symbol)
         now = datetime.now(UTC)
         with Session(self._engine) as s:
             row = s.get(SymbolMeta, symbol)
@@ -170,6 +177,8 @@ class SymbolService:
             return self._local.cached_info(symbol)
         if is_breadth(symbol):
             return self._breadth.cached_info(symbol)
+        if is_stats(symbol):
+            return self._official.cached_info(symbol)
         with Session(self._engine) as s:
             row = s.get(SymbolMeta, symbol.upper())
             return None if row is None else StoredInfo(row.data, fetched_at=row.fetched_at)
@@ -180,13 +189,14 @@ class SymbolService:
         A loosely typed symbol (`btcusd`, `bitcoin`) also lists what it means, see `_widen`.
 
         Imported symbols starting with the query come before the provider's matches, those
-        merely containing it after. A `LOCAL:` or `BREADTH:` query never reaches the provider, and a
-        failing provider search still answers with the imported matches."""
+        merely containing it after. A query in one of the app's own namespaces never reaches the
+        provider, and a failing provider search still answers with the imported matches."""
         text = query.strip()
         first, rest = self._local.search(text)
         b_first, b_rest = self._breadth.search(text)
-        first, rest = [*first, *b_first], [*rest, *b_rest]
-        if is_local(text) or is_breadth(text):
+        s_first, s_rest = self._official.search(text)
+        first, rest = [*first, *b_first, *s_first], [*rest, *b_rest, *s_rest]
+        if is_internal(text):
             return [*first, *rest][:limit]
         try:
             found = self._widen(text, self._provider_search(text, limit), limit)

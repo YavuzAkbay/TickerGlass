@@ -81,7 +81,7 @@ describe('expected-move-cone (OEM)', () => {
     expect(run({}, { ...term, skipped: 2 }).status('x')).toEqual({ state: 'ok' });
   });
 
-  it('has the TradingView legend title pieces and asks the host for its horizon', () => {
+  it('has the legend title pieces and asks the host for its horizon', () => {
     const def = EXPECTED_MOVE_CONE;
     expect(def.shortName).toBe('OEM');
     expect(def.titleInParens).toBe(true);

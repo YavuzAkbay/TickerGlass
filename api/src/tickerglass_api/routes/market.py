@@ -3,10 +3,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from ..breadthns import is_breadth
 from ..deps import BarServiceDep, MarketServiceDep, SymbolServiceDep, UpstreamGuardDep
 from ..intervals import resolve_interval
-from ..localns import is_local
+from ..namespaces import is_internal
 from ..providers.base import Capabilities, ProviderError, ProviderUnsupported
 from ..providers.guard import Priority
 from ..services.performance import compute_performance
@@ -137,7 +136,7 @@ def news_multi(
         # Not per symbol: an unsupported feature must not read as "no news".
         raise ProviderUnsupported("news")
     parsed = dict.fromkeys(s.upper() for s in _parse_symbols(symbols, MAX_NEWS_SYMBOLS))
-    wanted = [s for s in parsed if not is_local(s) and not is_breadth(s)]
+    wanted = [s for s in parsed if not is_internal(s)]
     merged: dict[str, dict[str, Any]] = {}
     failure: ProviderError | None = None
     ok = False

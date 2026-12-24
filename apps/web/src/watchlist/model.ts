@@ -1,6 +1,7 @@
 /** Pure watchlist helpers: rows, sorting, active list and `.txt` import/export. */
 import { isBreadthSymbol } from '../breadth/symbol';
 import { isLocalSymbol } from '../localdata/symbol';
+import { isStatsSymbol } from '../statistics/symbol';
 import type { LiveQuote } from '../quotes/types';
 import type { SnapshotRow } from '../screener/server/snapshot';
 import { COLUMN_DEFS } from './columns/registry';
@@ -19,11 +20,11 @@ import {
 export const MAX_WATCHLIST_ITEMS = 1000;
 export const MAX_SECTION_TITLE = 100;
 /**
- * Provider symbols, an imported `LOCAL:NAME` or a breadth series `BREADTH:UNIVERSE.METRIC` (the
- * only symbols with a ':').
+ * Provider symbols, an imported `LOCAL:NAME`, a breadth series `BREADTH:UNIVERSE.METRIC` or an
+ * official statistic `STATS:AREA.SERIES` (the only symbols with a ':').
  */
 export const SYMBOL_RE =
-  /^(?:[A-Z0-9.\-=^/&_]{1,32}|(?=.{1,32}$)(?:LOCAL:[A-Z0-9]+(?:[._-][A-Z0-9]+)*|BREADTH:[A-Z0-9]+\.[A-Z0-9]+))$/;
+  /^(?:[A-Z0-9.\-=^/&_]{1,32}|(?=.{1,32}$)(?:LOCAL:[A-Z0-9]+(?:[._-][A-Z0-9]+)*|BREADTH:[A-Z0-9]+\.[A-Z0-9]+|STATS:[A-Z]{2}\.[A-Z]+))$/;
 
 type Quotes = Record<string, LiveQuote | undefined>;
 /** Server-screener snapshot rows by symbol (the snapshot columns' sort values). */
@@ -224,9 +225,7 @@ const SPECIAL: Record<string, string> = {
   'NASDAQ:NDX': '^NDX',
   'NASDAQ:IXIC': '^IXIC',
   'DJ:DJI': '^DJI',
-  'TVC:VIX': '^VIX',
   'CBOE:VIX': '^VIX',
-  'TVC:DXY': 'DX-Y.NYB',
 };
 
 /** `symbol` is '' when the exchange prefix is unknown or ambiguous: the bare ticker is never guessed. */
@@ -238,8 +237,9 @@ function mapSymbol(raw: string): { symbol: string; mapped: boolean } {
   const i = up.indexOf(':');
   if (i < 0) return { symbol: up, mapped: true };
   const ex = up.slice(0, i);
-  // Not an exchange: the namespaces of imported and breadth symbols, part of the symbol itself.
-  if (isLocalSymbol(up) || isBreadthSymbol(up)) return { symbol: up, mapped: true };
+  // Not an exchange: the namespaces of imported, breadth and economic symbols, part of the symbol itself.
+  if (isLocalSymbol(up) || isBreadthSymbol(up) || isStatsSymbol(up))
+    return { symbol: up, mapped: true };
   const ticker = up.slice(i + 1);
   if (!ticker) return unmapped;
   const fut = /^(.+?)[12]!$/.exec(ticker);
@@ -368,172 +368,4 @@ export function addBlocker(
 ): 'duplicate' | 'full' | null {
   if (items.some((i) => i.type === 'symbol' && i.symbol === symbol)) return 'duplicate';
   return items.length >= MAX_WATCHLIST_ITEMS ? 'full' : null;
-}
-
-// ------------------------------------------------------------ TradingView export
-
-/** Yahoo index / special symbols -> TradingView (the reverse of `SPECIAL`). */
-const TV_SPECIAL: Record<string, string> = {
-  '^GSPC': 'SP:SPX',
-  '^NDX': 'NASDAQ:NDX',
-  '^IXIC': 'NASDAQ:IXIC',
-  '^DJI': 'DJ:DJI',
-  '^VIX': 'TVC:VIX',
-  'DX-Y.NYB': 'TVC:DXY',
-};
-/** Yahoo suffix -> TradingView exchange (the reverse of `SUFFIX`, one prefix per suffix). */
-const TV_EXCHANGE: Record<string, string> = {
-  '.L': 'LSE',
-  '.DE': 'XETR',
-  '.F': 'FWB',
-  '.TO': 'TSX',
-  '.V': 'TSXV',
-  '.AX': 'ASX',
-  '.HK': 'HKEX',
-  '.T': 'TSE',
-  '.NS': 'NSE',
-  '.BO': 'BSE',
-  '.IS': 'BIST',
-  '.SW': 'SIX',
-  '.MC': 'BME',
-  '.MI': 'MIL',
-  '.ST': 'OMXSTO',
-  '.OL': 'OSL',
-  '.CO': 'OMXCOP',
-  '.HE': 'OMXHEX',
-  '.KS': 'KRX',
-  '.KQ': 'KOSDAQ',
-  '.TW': 'TWSE',
-  '.TWO': 'TPEX',
-  '.SI': 'SGX',
-  '.SS': 'SSE',
-  '.SZ': 'SZSE',
-  '.SA': 'BMFBOVESPA',
-  '.MX': 'BMV',
-};
-/** TradingView writes every Euronext market as `EURONEXT:`; TickerGlass cannot read that prefix back. */
-const TV_EURONEXT = new Set(['.PA', '.AS', '.BR', '.LS', '.IR']);
-/** Yahoo futures root -> TradingView exchange of its continuous contract (`CME_MINI:ES1!`). */
-const TV_FUTURES: Record<string, string> = {
-  ES: 'CME_MINI',
-  NQ: 'CME_MINI',
-  RTY: 'CME_MINI',
-  YM: 'CBOT_MINI',
-  CL: 'NYMEX',
-  NG: 'NYMEX',
-  HO: 'NYMEX',
-  RB: 'NYMEX',
-  PL: 'NYMEX',
-  PA: 'NYMEX',
-  GC: 'COMEX',
-  SI: 'COMEX',
-  HG: 'COMEX',
-  ZC: 'CBOT',
-  ZS: 'CBOT',
-  ZW: 'CBOT',
-  ZB: 'CBOT',
-  ZN: 'CBOT',
-  ZF: 'CBOT',
-  ZT: 'CBOT',
-  KC: 'ICEUS',
-  SB: 'ICEUS',
-  CT: 'ICEUS',
-  CC: 'ICEUS',
-  LE: 'CME',
-  HE: 'CME',
-};
-
-/** Listing exchange names (as the screener universe writes them) -> TradingView prefix the importer reads back. */
-const TV_US_EXCHANGE: Record<string, string> = {
-  NASDAQ: 'NASDAQ',
-  NYSE: 'NYSE',
-  AMEX: 'AMEX',
-  'NYSE AMERICAN': 'AMEX',
-  NYSEARCA: 'AMEX',
-  ARCA: 'AMEX',
-};
-
-export interface TvSymbol {
-  /** `EXCHANGE:TICKER`, or the bare ticker where TradingView resolves it by itself. */
-  symbol: string;
-  /** A guess or a loss: the exchange is unknown, or TickerGlass cannot read the entry back. */
-  approximate: boolean;
-}
-
-/**
- * TradingView entry for a Yahoo symbol: the reverse of the import mapping. Lossless (re-importing gives the
- * same symbol) for: indices in `TV_SPECIAL`, suffixed listings (`.L`, `.DE`, `.TO` with class shares,
- * `.HK` with its zero padding, ...), `XXXYYY=X` pairs, `XXX-USD`/`-EUR` crypto (written `COINBASE:XXXUSD`)
- * and `XX=F` futures of `TV_FUTURES` (`CME_MINI:ES1!`).
- * US class shares are written `NYSE:BRK.B` (the importer reads a US prefix back as `BRK-B`, a bare `BRK.B`
- * would stay as is, which Yahoo does not know); `exchange` (NASDAQ / NYSE / AMEX, when known) replaces `NYSE`.
- * Lossy: Euronext (`EURONEXT:AIR`, which TickerGlass does not import); `-X`
- * class shares outside Canada (`BT-A.L` -> `LSE:BT.A`, read back as `BT.A.L`); `JPY=X` (-> `FX_IDC:USDJPY`);
- * futures with an unlisted root and indices without a TradingView name (written as they are, `approximate`).
- * A plain US ticker is written bare (TradingView picks its primary listing), or with `exchange` when known.
- */
-export function toTradingViewSymbol(yahoo: string, exchange?: string | null): TvSymbol {
-  const y = yahoo.trim().toUpperCase();
-  const special = TV_SPECIAL[y];
-  if (special) return { symbol: special, approximate: false };
-  // Imported data exists only here: written as it is, TradingView cannot resolve it.
-  if (isLocalSymbol(y) || isBreadthSymbol(y)) return { symbol: y, approximate: true };
-  if (y.startsWith('^')) return { symbol: y, approximate: true };
-
-  const fut = /^([A-Z0-9]{1,5})=F$/.exec(y);
-  if (fut) {
-    const ex = TV_FUTURES[fut[1]!];
-    return ex
-      ? { symbol: `${ex}:${fut[1]}1!`, approximate: false }
-      : { symbol: `${fut[1]}1!`, approximate: true };
-  }
-  const fx = /^([A-Z]{6})=X$/.exec(y);
-  if (fx) return { symbol: `FX_IDC:${fx[1]}`, approximate: false };
-  const fxShort = /^([A-Z]{3})=X$/.exec(y); // Yahoo: `JPY=X` is USD/JPY
-  if (fxShort) return { symbol: `FX_IDC:USD${fxShort[1]}`, approximate: true };
-  const crypto = /^([A-Z0-9]{2,10})-(USD|EUR)$/.exec(y);
-  if (crypto) return { symbol: `COINBASE:${crypto[1]}${crypto[2]}`, approximate: false };
-
-  const suf = /^(.+)(\.[A-Z]{1,3})$/.exec(y);
-  if (suf) {
-    const [, base, ext] = suf as unknown as [string, string, string];
-    if (TV_EURONEXT.has(ext)) return { symbol: `EURONEXT:${base}`, approximate: true };
-    const ex = TV_EXCHANGE[ext];
-    if (ex) {
-      if (ex === 'HKEX' && /^\d+$/.test(base))
-        return { symbol: `HKEX:${base.replace(/^0+/, '') || '0'}`, approximate: false };
-      const cls = /^(.+)-([A-Z])$/.exec(base);
-      if (cls)
-        return { symbol: `${ex}:${cls[1]}.${cls[2]}`, approximate: !CLASS_SHARE_SUFFIX.has(ex) };
-      return { symbol: `${ex}:${base}`, approximate: false };
-    }
-  }
-  const usEx = exchange ? TV_US_EXCHANGE[exchange.trim().toUpperCase()] : undefined;
-  const cls = /^([A-Z]{1,5})-([A-Z])$/.exec(y);
-  if (cls) return { symbol: `${usEx ?? 'NYSE'}:${cls[1]}.${cls[2]}`, approximate: false };
-  return { symbol: usEx && /^[A-Z]{1,5}$/.test(y) ? `${usEx}:${y}` : y, approximate: false };
-}
-
-/**
- * TradingView watchlist text: like `formatTxt` (comma separated, `###Section` headers) with every symbol
- * mapped by `toTradingViewSymbol`. `approximate` lists the Yahoo symbols whose entry is a guess or a loss.
- */
-export function formatTradingViewTxt(
-  items: readonly WatchlistItem[],
-  exchangeOf?: (yahoo: string) => string | null | undefined,
-): {
-  text: string;
-  approximate: string[];
-} {
-  const approximate: string[] = [];
-  const text = items
-    .map((i) => {
-      // A comma in a header would split it.
-      if (i.type === 'section') return `###${i.title.replace(/[,\s]+/g, ' ').trim()}`;
-      const tv = toTradingViewSymbol(i.symbol, exchangeOf?.(i.symbol));
-      if (tv.approximate) approximate.push(i.symbol);
-      return tv.symbol;
-    })
-    .join(',');
-  return { text, approximate };
 }

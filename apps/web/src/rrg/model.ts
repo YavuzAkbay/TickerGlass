@@ -2,6 +2,7 @@
 import { isExpressionSymbol } from '@tickerglass/engine';
 import { isBreadthSymbol } from '../breadth/symbol';
 import { isLocalSymbol } from '../localdata/symbol';
+import { isStatsSymbol } from '../statistics/symbol';
 import type { WatchlistEntry } from '../watchlist/types';
 import type { RrgFrame } from './math';
 
@@ -54,7 +55,7 @@ export function parseHidden(v: unknown): Record<string, string[]> {
   return out;
 }
 
-/** Plain symbols of a watchlist (no sections, expressions, `BREADTH:` or `LOCAL:`), first `MAX_MEMBERS`. */
+/** Plain symbols of a watchlist (no sections, expressions, `BREADTH:`, `LOCAL:` or `STATS:`), first `MAX_MEMBERS`. */
 export function listMembers(entry: Pick<WatchlistEntry, 'items'>): {
   symbols: string[];
   capped: boolean;
@@ -63,7 +64,8 @@ export function listMembers(entry: Pick<WatchlistEntry, 'items'>): {
   for (const it of entry.items) {
     if (it.type !== 'symbol') continue;
     const s = it.symbol.toUpperCase();
-    if (isExpressionSymbol(s) || isBreadthSymbol(s) || isLocalSymbol(s)) continue;
+    if (isExpressionSymbol(s) || isBreadthSymbol(s) || isLocalSymbol(s) || isStatsSymbol(s))
+      continue;
     seen.add(s);
   }
   const all = [...seen];

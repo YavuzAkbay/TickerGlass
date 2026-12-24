@@ -56,6 +56,7 @@ from .services.holds import UpstreamHold
 from .services.local import LocalStore
 from .services.maintenance import CacheMaintenance
 from .services.market import MarketService
+from .services.official.service import OfficialService
 from .services.provider_choice import ProviderChoice, SelectedBy, save_provider_choice
 from .services.screener.job import ScreenerJob
 from .services.stats import CacheStats
@@ -284,6 +285,7 @@ def build_stack(
         quote_pacer=lambda: pace(hub().symbol_count()),
         local=LocalStore(engine),
         breadth=BreadthStore(engine),
+        official=OfficialService.shared(engine),
     )
     return MarketStack(
         runtime=runtime,

@@ -51,13 +51,13 @@ describe('txt', () => {
 
   it('maps exchanges, reports unmapped prefixes, drops duplicates and invalid entries', () => {
     const r = parseTxt(
-      'LSE:VOD\nHKEX:700, EURONEXT:ABC;\nFOO:BAR,nasdaq:aapl,AAPL,bad symbol,###  ,TVC:DXY',
+      'LSE:VOD\nHKEX:700, EURONEXT:ABC;\nFOO:BAR,nasdaq:aapl,AAPL,bad symbol,###  ,CBOE:VIX',
     );
     expect(symbols(r.items).filter((s) => !s.startsWith('#'))).toEqual([
       'VOD.L',
       '0700.HK',
       'AAPL',
-      'DX-Y.NYB',
+      '^VIX',
     ]);
     // Unknown exchange: reported, never imported as the bare ticker.
     expect(r.unmapped).toEqual(['EURONEXT:ABC;', 'FOO:BAR']); // EURONEXT alone: which market?

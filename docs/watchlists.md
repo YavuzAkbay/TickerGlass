@@ -193,14 +193,8 @@ of the Watchlists screen, the multi-selection menu (shares just those symbols) a
   send to a server, so it appears in no access log. Up to about 16 KB of payload (a full 1000-symbol list fits);
   beyond that the dialog says so and offers the JSON file instead.
 - **Copy symbols**: the plain symbols, comma separated.
-- **Download TradingView .txt**: `EXCHANGE:SYMBOL` entries with `###Section` headers, the reverse of the
-  [plain-text import](#watchlist-plain-text-format) mapping (`BP.L` -> `LSE:BP`, `0700.HK` -> `HKEX:700`,
-  `EURUSD=X` -> `FX_IDC:EURUSD`, `BTC-USD` -> `COINBASE:BTCUSD`, `ES=F` -> `CME_MINI:ES1!`, `^GSPC` -> `SP:SPX`).
-  A plain US ticker is written bare (TradingView picks its primary listing). Lossy cases: US class shares
-  (`BRK-B` is written `BRK.B`, which TickerGlass reads back as `BRK.B`), Euronext listings (`EURONEXT:AIR`; the
-  prefix does not say which market, so TickerGlass cannot import it), non-Canadian class shares (`BT-A.L` ->
-  `LSE:BT.A`), `JPY=X` (-> `FX_IDC:USDJPY`), and futures or indices TickerGlass has no TradingView name for
-  (written as they are). The dialog lists the symbols that have no exact equivalent.
+- **Download .txt**: the plain symbols with `###Section` headers, the format the
+  [plain-text import](#watchlist-plain-text-format) reads.
 - **Download JSON**: the same document as the link, for sending as a file.
 
 Opening a link (on load, or by changing the `#` of an open tab) shows a **preview** (name, symbols, sections) and

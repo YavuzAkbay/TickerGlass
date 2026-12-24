@@ -14,9 +14,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from ...breadthns import is_breadth
-from ...localns import is_local
 from ...models import SecFetchState, SecTicker
+from ...namespaces import is_internal
 from ...providers.base import ProviderError, UpstreamUnavailable
 from ...providers.exchanges import split_symbol
 from ...providers.http import Send, urllib_send
@@ -52,7 +51,7 @@ def sec_ticker(symbol: str) -> str | None:
     """SEC's spelling of a US-listed ticker (`BRK.B` and `BRK-B` -> `BRK-B`), or None for a
     symbol with an exchange suffix, crypto, FX, an index, a breadth or imported series."""
     text = symbol.strip().upper()
-    if not text or is_local(text) or is_breadth(text):
+    if not text or is_internal(text):
         return None
     if any(c in text for c in "^=/:") or text.endswith("-USD"):
         return None

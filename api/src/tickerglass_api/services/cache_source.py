@@ -27,6 +27,7 @@ from ..models import (
     SeriesMeta,
     SymbolMeta,
 )
+from .official.service import clear_downloads
 
 log = logging.getLogger(__name__)
 
@@ -111,7 +112,8 @@ def ensure_cache_source(engine: Engine, source: str) -> bool:
 
 def clear_market_tables(session: Session) -> dict[str, int]:
     """Delete the cached bars, series bookkeeping and symbol metadata (rows per table), in
-    the caller's transaction, and the computed values of script columns. User data and the
+    the caller's transaction, plus the computed values of script columns and the downloaded
+    official statistics. User data and the
     `cache_source` marker stay. Shared by
     `POST /server/cache/clear` and the backup snapshot (on its copy)."""
     deleted: dict[str, int] = {}
@@ -119,4 +121,5 @@ def clear_market_tables(session: Session) -> dict[str, int]:
         result = session.execute(delete(table))
         deleted[table.__tablename__] = int(getattr(result, "rowcount", 0) or 0)
     _reset_script_columns(session)
+    clear_downloads(session)
     return deleted

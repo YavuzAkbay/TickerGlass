@@ -349,6 +349,9 @@ def test_startup_applies_the_restore_then_migrates(
         "last_error VARCHAR(500), PRIMARY KEY (id), "
         "FOREIGN KEY(log_id) REFERENCES alert_log (id) ON DELETE CASCADE)"
     )
+    con.execute("DROP TABLE official_observations")
+    con.execute("DROP TABLE official_series")
+    con.execute("DROP TABLE official_sources")
     con.execute("DROP TABLE screener_script_values")
     con.execute("DROP TABLE screener_script_columns")
     con.execute("DROP TABLE macro_events")

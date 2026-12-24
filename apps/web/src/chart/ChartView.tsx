@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DARK_THEME, LIGHT_THEME } from '@tickerglass/engine';
 import { SymbolCard } from '../center/SymbolCard';
+import { SourceLabel } from '../statistics/SourceLabel';
 import { AxisControls } from './AxisControls';
 import { ChartError } from './ChartError';
 import { ChartLoadBar } from './ChartLoadBar';
@@ -222,6 +223,7 @@ export function ChartView({ id }: { id: string }) {
       {session ? <CompareLegends session={session} /> : null}
       {session ? <IndicatorLegends session={session} /> : null}
       {session ? <AxisControls session={session} /> : null}
+      {session ? <SourceLabel session={session} /> : null}
       {session ? <SymbolCard session={session} /> : null}
       {active ? (
         <>

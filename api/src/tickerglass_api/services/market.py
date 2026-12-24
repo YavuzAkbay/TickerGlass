@@ -12,6 +12,7 @@ from typing import Any
 
 from ..breadthns import is_breadth
 from ..localns import is_local
+from ..namespaces import is_internal
 from ..providers.base import (
     FILINGS_UNAVAILABLE,
     MarketDataProvider,
@@ -24,10 +25,12 @@ from ..providers.base import (
     UpstreamUnavailable,
 )
 from ..settings import Settings
+from ..statsns import is_stats
 from .bars import SessionLookup
 from .breadth.store import BreadthStore
 from .cache import BatchResult, SmartCache
 from .local import LocalStore
+from .official.service import OfficialService
 from .options import select_expiries, summarize, term_structure
 from .sessions import METADATA_MAX_AGE, TradingHours
 from .stats import CacheStats
@@ -56,6 +59,8 @@ def _upstream_symbol(symbol: str, feature: str) -> str:
         raise ProviderUnsupported(feature, "local")
     if is_breadth(sym):
         raise ProviderUnsupported(feature, "breadth")
+    if is_stats(sym):
+        raise ProviderUnsupported(feature, "official statistics")
     return sym
 
 
@@ -135,10 +140,12 @@ class MarketService:
         quote_pacer: Callable[[], float] | None = None,
         local: LocalStore | None = None,
         breadth: BreadthStore | None = None,
+        official: OfficialService | None = None,
     ) -> None:
         self._provider = provider
         self._local = local
         self._breadth = breadth
+        self._official = official
         self._quote_pacer = quote_pacer
         self._session_lookup = session_lookup
         self._metadata_max_age = metadata_max_age
@@ -237,7 +244,10 @@ class MarketService:
         series = [s for s in wanted if is_breadth(s)]
         if series and self._breadth is not None:
             local = {**local, **{q["symbol"]: q for q in self._breadth.quotes(series)}}
-        remote = [s for s in wanted if not is_local(s) and not is_breadth(s)]
+        published = [s for s in wanted if is_stats(s)]
+        if published and self._official is not None:
+            local = {**local, **{q["symbol"]: q for q in self._official.quotes(published)}}
+        remote = [s for s in wanted if not is_internal(s)]
         found: dict[str, Row] = {}
         if remote:
             try:
@@ -313,11 +323,7 @@ class MarketService:
 
         Raises `PartialQuotes` only when nothing at all can be returned.
         """
-        wanted = [
-            s
-            for s in dict.fromkeys(s.upper() for s in symbols)
-            if not is_local(s) and not is_breadth(s)
-        ]
+        wanted = [s for s in dict.fromkeys(s.upper() for s in symbols) if not is_internal(s)]
         if not wanted:
             return []
         found = self._extended.get_many(wanted, self._load_extended, max_age=max_age)

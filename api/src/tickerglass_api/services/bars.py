@@ -57,6 +57,7 @@ from ..breadthns import is_breadth
 from ..intervals import INTERVALS, IntervalSpec
 from ..localns import is_local
 from ..models import Bar, SeriesMeta
+from ..namespaces import is_internal
 from ..providers.base import (
     BAR_COLUMNS,
     MarketDataProvider,
@@ -66,6 +67,7 @@ from ..providers.base import (
     SymbolNotFound,
 )
 from ..settings import Settings
+from ..statsns import is_stats
 from .archive import NEVER_FETCHED, Incompatible, SeriesArchive
 from .barops import (
     Overlap,
@@ -79,6 +81,7 @@ from .barops import (
 from .breadth.store import BreadthStore
 from .cache_gate import CacheGate, CacheRetired
 from .local import LocalStore
+from .official.service import OfficialService
 from .sessions import (
     METADATA_MAX_AGE,
     QUIET_STREAK_MAX,
@@ -188,6 +191,7 @@ class BarService:
         self._provider = provider
         self._local = LocalStore(engine)
         self._breadth = BreadthStore(engine)
+        self._official = OfficialService.shared(engine)
         # With a gate, commits of this service stop once its `generation` is retired.
         self._gate = gate
         self._generation = generation
@@ -276,13 +280,7 @@ class BarService:
     def effective_prepost(self, symbol: str, spec: IntervalSpec, prepost: bool) -> bool:
         """Whether a `prepost` request is served as pre/post-market bars: only intraday
         series, only when the provider has them, never for imported symbols."""
-        return (
-            prepost
-            and spec.intraday
-            and self._extended_history
-            and not is_local(symbol)
-            and not is_breadth(symbol)
-        )
+        return prepost and spec.intraday and self._extended_history and not is_internal(symbol)
 
     def get_bars(
         self,
@@ -303,6 +301,9 @@ class BarService:
             return BarsResult(_adjusted(df) if adjusted else df, more)
         if is_breadth(symbol):
             df, more = self._breadth.bars(symbol, spec, start=start, end=end, limit=limit)
+            return BarsResult(_adjusted(df) if adjusted else df, more)
+        if is_stats(symbol):
+            df, more = self._official.bars(symbol, spec, start=start, end=end, limit=limit)
             return BarsResult(_adjusted(df) if adjusted else df, more)
         prepost = self.effective_prepost(symbol, spec, prepost)
         self.sync(symbol, spec, prepost, now=now, end=end)
@@ -339,7 +340,7 @@ class BarService:
         Raises only when nothing is cached; a failed tail refresh leaves the cache as is.
         Imported symbols have nothing to sync.
         """
-        if is_local(symbol) or is_breadth(symbol):
+        if is_internal(symbol):
             return
         now = (now or datetime.now(UTC)).astimezone(UTC)
         self._last_request_at = now

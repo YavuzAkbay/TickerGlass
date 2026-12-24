@@ -214,6 +214,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.dlg-symname.lead {
+  color: var(--text-strong);
+  font-weight: 600;
+}
 .dlg-symbadge {
   flex: none;
   padding: 1px 6px;
