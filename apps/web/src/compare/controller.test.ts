@@ -374,9 +374,9 @@ describe('CompareController', () => {
     expect(chart.studies.get('cmp-e')!.values).toEqual([2, 2, 2, 2, 2]);
     expect(useCompareRuntime.getState().info['cmp-e']).toMatchObject({
       exchangeName: 'Expression',
-      priceHint: 4,
+      priceHint: 6,
     });
-    expect(chart.studies.get('cmp-e')!.spec.precision).toBe(4);
+    expect(chart.studies.get('cmp-e')!.spec.precision).toBe(6);
   });
 
   it('describes the study per placement, with the overlay precision', async () => {

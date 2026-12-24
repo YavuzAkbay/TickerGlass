@@ -1,6 +1,5 @@
 import { Eye, EyeOff, Layers, Search, X } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { SymbolSearchResult } from '@tickerglass/engine';
 import { Modal } from '../ui/Modal';
 import {
   addCompare,
@@ -8,19 +7,12 @@ import {
   setComparePlacement,
   toggleCompareVisible,
 } from '../compare/actions';
-import { ExpressionErrorBox, ExpressionRow, classifyQuery } from '../compare/ExpressionRow';
 import { PLACEMENT_NAMES } from '../compare/menu';
 import { MAX_COMPARES, PLACEMENTS, type ComparePlacement } from '../compare/model';
 import { useCompareRuntime, useCompareStore } from '../compare/store';
-import {
-  SYMBOL_TABS,
-  SymbolRow,
-  matchesTab,
-  enterChoice,
-  useDeferredEnter,
-  useSymbolSearch,
-  type SymbolTab,
-} from './symbolSearch';
+import { SYMBOL_TABS, SymbolRow, matchesTab, type SymbolTab } from './symbolSearch';
+import { CalculationBody } from './CalculationBody';
+import { useExpressionInput } from './useExpressionInput';
 import '../compare/compare.css';
 import './dialogs.css';
 
@@ -121,22 +113,10 @@ function CurrentCompares() {
 
 /** Overlay other symbols, or symbol expressions, on the chart. */
 export default function CompareDialog({ onClose }: { onClose: () => void; arg?: unknown }) {
-  const [query, setQuery] = useState('');
   const [tab, setTab] = useState<SymbolTab>('all');
-  const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const count = useCompareStore((s) => s.items.length);
   const atCap = count >= MAX_COMPARES;
-  const q = query.trim();
-  const kind = classifyQuery(q);
-  // Operator queries are expressions, not names to look up.
-  const search = useSymbolSearch(kind.kind === 'plain' ? query : '');
-  const found = kind.kind === 'plain' ? search.items.filter((r) => matchesTab(r, tab)) : [];
-  const rows: { symbol: string; expression: boolean; result?: SymbolSearchResult }[] = [
-    ...(kind.kind === 'expression' ? [{ symbol: kind.canonical, expression: true }] : []),
-    ...found.map((r) => ({ symbol: r.symbol, expression: false, result: r })),
-  ];
-  const idx = Math.max(0, Math.min(active, rows.length - 1));
 
   const add = (symbol: string, p: ComparePlacement) => {
     if (atCap) return;
@@ -144,31 +124,34 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
     input.current?.focus();
   };
 
-  const { defer: deferEnter } = useDeferredEnter<ComparePlacement>(search.fresh, query, (p) =>
-    add(
-      enterChoice(
-        rows.map((r) => r.symbol),
-        q,
-      ),
-      p,
-    ),
-  );
+  const box = useExpressionInput<ComparePlacement>({
+    input,
+    filter: (r) => matchesTab(r, tab),
+    onOpen: add,
+  });
+  const { query: q, calc, search, rows, idx, term } = box;
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
-    const n = rows.length;
-    if (e.key === 'ArrowDown') setActive(n ? (idx + 1) % n : 0);
-    else if (e.key === 'ArrowUp') setActive(n ? (idx - 1 + n) % n : 0);
-    else if (e.key === 'Enter') {
-      if (q !== '' && kind.kind !== 'error') {
-        if (kind.kind === 'expression' || search.fresh) {
-          const row = rows[idx];
-          if (row) add(row.symbol, placementOf(e));
-        } else deferEnter(placementOf(e));
-      }
-    } else return;
+    if (e.key === 'ArrowDown') box.move(1);
+    else if (e.key === 'ArrowUp') box.move(-1);
+    else if (e.key === 'Enter') box.submit(placementOf(e));
+    else return;
     e.preventDefault();
   };
+
+  const suggestions = rows.map((r, i) => (
+    <SymbolRow
+      key={`${r.symbol}-${i}`}
+      result={r}
+      query={term}
+      active={i === idx}
+      onHover={() => box.hover(i)}
+      onSelect={() => box.pick(i, 'same')}
+      // In a calculation a suggestion completes the text; the row above adds the result.
+      {...(calc ? {} : { action: <AddButtons symbol={r.symbol} disabled={atCap} onAdd={add} /> })}
+    />
+  ));
 
   let body: ReactNode;
   if (q === '') {
@@ -182,22 +165,24 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
         </p>
       </div>
     );
-  } else if (kind.kind === 'error') {
+  } else if (calc) {
     body = (
-      <>
-        <ExpressionErrorBox query={q} error={kind.error} />
-        <div className="dlg-compare-actions">
-          <AddButtons symbol={q} disabled onAdd={add} />
-        </div>
-      </>
+      <CalculationBody
+        box={box}
+        suggestions={suggestions}
+        onOpen={(symbol) => add(symbol, 'same')}
+        action={(symbol, disabled) => (
+          <AddButtons symbol={symbol} disabled={disabled || atCap} onAdd={add} />
+        )}
+      />
     );
-  } else if (kind.kind === 'plain' && search.error) {
+  } else if (search.error) {
     body = (
       <div className="dlg-empty dlg-error" role="alert">
         Search failed: {search.error}
       </div>
     );
-  } else if (kind.kind === 'plain' && search.tooShort) {
+  } else if (search.tooShort) {
     body = <div className="dlg-empty">Type at least {search.minChars} characters to search</div>;
   } else if (rows.length === 0) {
     body = (
@@ -212,29 +197,7 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
       </div>
     );
   } else {
-    body = rows.map((r, i) => {
-      const action = <AddButtons symbol={r.symbol} disabled={atCap} onAdd={add} />;
-      return r.expression ? (
-        <ExpressionRow
-          key={`expr-${r.symbol}`}
-          canonical={r.symbol}
-          active={i === idx}
-          onHover={() => setActive(i)}
-          onSelect={() => add(r.symbol, 'same')}
-          action={action}
-        />
-      ) : (
-        <SymbolRow
-          key={`${r.symbol}-${i}`}
-          result={r.result!}
-          query={q}
-          active={i === idx}
-          onHover={() => setActive(i)}
-          onSelect={() => add(r.symbol, 'same')}
-          action={action}
-        />
-      );
-    });
+    body = suggestions;
   }
 
   return (
@@ -245,17 +208,13 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
           ref={input}
           className="dlg-search-input symbol-input"
           autoCapitalize="characters"
-          value={query}
+          {...box.inputProps}
           placeholder="Search, or type an expression like AAPL/MSFT"
           aria-label="Search symbols to compare"
-          aria-invalid={kind.kind === 'error' || undefined}
+          aria-invalid={box.preview.kind === 'error' || undefined}
           spellCheck={false}
           autoComplete="off"
           autoFocus
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
           onKeyDown={onKeyDown}
         />
         {search.loading ? <span className="dlg-spinner" aria-label="Loading" /> : null}
@@ -276,7 +235,7 @@ export default function CompareDialog({ onClose }: { onClose: () => void; arg?: 
               className={`dlg-side-item${tab === t.id ? ' active' : ''}`}
               onClick={() => {
                 setTab(t.id);
-                setActive(0);
+                box.resetActive();
               }}
             >
               <span>{t.label}</span>

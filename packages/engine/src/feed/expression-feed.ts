@@ -24,6 +24,7 @@ import {
   tryParseSymbolExpression,
   type AlignMode,
   type BarColumnsLike,
+  type ExprNode,
   type OhlcLike,
   type ParsedSymbol,
 } from './expression';
@@ -49,6 +50,13 @@ interface LegTail {
   bars: Bar[];
   /** Calendar key context (calendar mode only). */
   ctx: BucketContext | null;
+}
+
+/** Multiplies or divides somewhere, so values can be far smaller than the legs' own prices. */
+function isScaled(n: ExprNode): boolean {
+  if (n.kind === 'neg') return isScaled(n.arg);
+  if (n.kind !== 'bin') return false;
+  return n.op === '*' || n.op === '/' || isScaled(n.left) || isScaled(n.right);
 }
 
 function sliceColumns(c: BarColumns, start: number, end: number): BarColumns {
@@ -142,7 +150,7 @@ export class ExpressionFeed implements DataFeed {
     );
     let hint = 0;
     for (const i of infos) hint = Math.max(hint, i.priceHint);
-    const priceHint = p.dividesBySymbol ? Math.max(4, hint) : hint;
+    const priceHint = Math.max(hint, p.dividesBySymbol ? 6 : isScaled(p.ast) ? 4 : 0);
     return {
       symbol: p.canonical,
       name: p.canonical,

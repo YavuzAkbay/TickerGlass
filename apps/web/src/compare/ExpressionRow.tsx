@@ -1,22 +1,32 @@
 import { tryParseSymbolExpression, type ExpressionError } from '@tickerglass/engine';
 import { SquareFunction } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { hasOperator } from './operand';
 
 export type QueryKind =
   | { kind: 'plain' }
   /** A symbol expression with its canonical form. */
   | { kind: 'expression'; canonical: string }
+  /** A calculation still being typed: `AAPL/`, `(AAPL`. */
+  | { kind: 'incomplete' }
   /** Looks like an expression (operators typed) but does not parse. */
   | { kind: 'error'; error: ExpressionError };
-
-/** Operators typed: this is an expression attempt, not a ticker/company search. */
-const OPERATORS = /[+*/()]| - /;
 
 /** Two or more alphabetic words in a row ("Class A"): reads like a company name. */
 const COMPANY_NAME = /[A-Za-z]+(?: +[A-Za-z]+)+/;
 
-/** How a (trimmed) search query reads: plain search text, a symbol expression, or a broken one. */
-export function classifyQuery(q: string): QueryKind {
+/** The only thing wrong with `q` is that it stops too early. */
+function isIncomplete(q: string, error: ExpressionError): boolean {
+  if (error.pos === q.length) return true;
+  const open = q.split('(').length - q.split(')').length;
+  return open > 0 && tryParseSymbolExpression(q + ')'.repeat(open)).ok;
+}
+
+/**
+ * How a (trimmed) search query reads: plain search text, a symbol expression, an unfinished or
+ * a broken one. `calc`: known to be a calculation, so it is never taken for a company name.
+ */
+export function classifyQuery(q: string, calc = false): QueryKind {
   if (q === '') return { kind: 'plain' };
   const parsed = tryParseSymbolExpression(q);
   if (parsed.ok) {
@@ -24,9 +34,21 @@ export function classifyQuery(q: string): QueryKind {
       ? { kind: 'plain' }
       : { kind: 'expression', canonical: parsed.value.canonical };
   }
-  return OPERATORS.test(q) && !COMPANY_NAME.test(q)
+  if (!hasOperator(q)) return { kind: 'plain' };
+  if (isIncomplete(q, parsed.error)) return { kind: 'incomplete' };
+  // `Alphabet - Class A` is a name; `TRY=X/apple inc` is a calculation with a name in it.
+  return calc || /[+*/]/.test(q) || !COMPANY_NAME.test(q)
     ? { kind: 'error', error: parsed.error }
     : { kind: 'plain' };
+}
+
+/** Shown while a calculation is unfinished. */
+export function ExpressionHint() {
+  return (
+    <div className="dlg-expr-hint" role="status">
+      Type a symbol or number
+    </div>
+  );
 }
 
 /** Parse error with a caret under the offending character. */

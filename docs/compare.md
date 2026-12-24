@@ -227,8 +227,8 @@ string as symbol and name, exchange name "Expression", type `expression`, the pr
 - currency only if the expression is linear (no symbol times symbol, no division by a symbol) and all legs share
   one;
 - session only if all legs share timezone and session;
-- price hint the maximum of the legs' hints, and at least 4 when the expression divides by a symbol; min tick is
-  10 to the minus price hint.
+- price hint the maximum of the legs' hints, at least 6 when the expression divides by a symbol and at least 4
+  when it otherwise multiplies or divides (`AAPL/1000`); min tick is 10 to the minus price hint.
 
 ### getBars paging
 
@@ -306,7 +306,13 @@ layout contract is in [persistence.md](persistence.md) §5 and §6.
 
 ## 7. Where expressions are accepted
 
-The Compare and symbol search dialogs accept expressions. For queries that look like a company name (two or more
+The Compare and symbol search dialogs and the command palette accept expressions (`dialogs/useExpressionInput.ts`). The search runs on
+the operand at the caret (`compare/operand.ts`); numbers are constants and are not searched. The arrow keys fill the
+highlighted match into the text, so `usdtry` ↓ `/` `apple` ↓ gives `TRY=X/AAPL`. The top row shows what Enter opens:
+an operand not filled in yet becomes its exact ticker, else the highlighted match, else stays as typed. A hyphen typed
+right after a filled symbol becomes `-`. An unfinished expression (`AAPL/`) shows a hint, not an error.
+
+For queries that look like a company name (two or more
 alphabetic words) they fall back to a normal symbol search instead of a parse error. Known gap: `S&P (500)` shows a
 parse error. Watchlists reject expressions with a toast; Details and News show "Not available for symbol
 expressions".

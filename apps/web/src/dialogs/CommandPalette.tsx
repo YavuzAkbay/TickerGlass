@@ -27,7 +27,8 @@ import {
   type IndicatorInfo,
   type Intent,
 } from '../commands/natural';
-import { classifyQuery } from '../compare/ExpressionRow';
+import { MAX_CHART_SYMBOL, TOO_LONG_FOR_CHART } from '../commands/core';
+import { hasOperator } from '../compare/operand';
 import { commands, formatShortcut, type Command } from '../commands/registry';
 import { addIndicator } from '../indicators/actions';
 import { isLocalSymbol, toLocalSymbol } from '../localdata/symbol';
@@ -35,9 +36,12 @@ import { useChartView } from '../store/chartView';
 import { CHART_TYPE_MENU } from '../topbar/chartTypes';
 import { intervalLabel } from '../topbar/intervals';
 import { Modal } from '../ui/Modal';
-import { SymbolRow, useDeferredEnter, useSymbolSearch } from './symbolSearch';
+import { toast } from '../ui/Toast';
+import { CalculationBody } from './CalculationBody';
+import { SymbolRow, useDeferredEnter } from './symbolSearch';
 import { symbolChoices } from './paletteSymbols';
 import { useCommandList } from './useCommandList';
+import { useExpressionInput } from './useExpressionInput';
 import './dialogs.css';
 
 interface Match {
@@ -210,19 +214,45 @@ const isTypedLocalSymbol = (q: string): boolean =>
 /** Symbols suggested below or above the commands. */
 const MAX_SUGGESTIONS = 6;
 
-/** Mod+K palette: fuzzy search over every visible command, plus symbol suggestions. */
+const typedIntents = (q: string): Intent[] =>
+  parseIntents(q, { indicators: indicatorInfos(), chartTypes: CHART_TYPES });
+
+/**
+ * Mod+K palette: fuzzy search over every visible command, plus symbol suggestions and
+ * calculations (`TRY=X/AAPL`), which the arrow keys fill in.
+ */
 export default function CommandPalette({ onClose }: { onClose: () => void; arg?: unknown }) {
-  const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const all = useCommandList();
-  const q = query.trim();
 
   const exec = (id: string, arg?: unknown) => {
     // Close first: the command may open another dialog.
     onClose();
     commands.execute(id, arg);
   };
+
+  const openCalculation = (symbol: string) => {
+    if (symbol.length > MAX_CHART_SYMBOL) toast(TOO_LONG_FOR_CHART, 'error');
+    else exec('chart.setSymbol', symbol);
+  };
+
+  const box = useExpressionInput<void>({
+    input,
+    filter: () => true,
+    limit: MAX_SUGGESTIONS,
+    // "rsi 14", or the name of a command with an operator in it ("import/export").
+    isCommand: (text) =>
+      typedIntents(text).length > 0 ||
+      (hasOperator(text) &&
+        /\w$/.test(text) &&
+        all.some(
+          (c) => !c.hidden && ` ${c.title.toLowerCase()}`.includes(` ${text.toLowerCase()}`),
+        )),
+    onOpen: openCalculation,
+  });
+  const { query: q, calc, search } = box;
 
   const matched = all
     .filter((c) => !c.hidden && (!c.searchOnly || q) && commands.isEnabled(c.id))
@@ -240,12 +270,11 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
           a.c.title.localeCompare(b.c.title),
     );
 
-  const intents = parseIntents(q, { indicators: indicatorInfos(), chartTypes: CHART_TYPES }).map(
-    (i) =>
-      intentEntry(i, (fn) => {
-        onClose();
-        fn();
-      }),
+  const intents = typedIntents(q).map((i) =>
+    intentEntry(i, (fn) => {
+      onClose();
+      fn();
+    }),
   );
 
   const commandEntries: Entry[] = matched.map(({ c, m }) => ({
@@ -257,9 +286,6 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
     positions: m.positions,
     run: () => exec(c.id),
   }));
-  // A typed command ("rsi 14") or an expression is not a symbol or company to look up.
-  const searchable = intents.length === 0 && classifyQuery(q).kind === 'plain';
-  const search = useSymbolSearch(searchable ? query : '', MAX_SUGGESTIONS);
   const ticker = TICKER_RE.test(q) || isTypedLocalSymbol(q) ? q.toUpperCase() : null;
   const symbolEntries: Entry[] = symbolChoices(search.items, ticker).map((choice) => {
     const symbol = choice.result?.symbol ?? choice.typed;
@@ -294,23 +320,50 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
 
   useEffect(() => {
     list.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' });
-  }, [idx, entries.length]);
+  }, [idx, entries.length, calc, box.idx, box.rows.length]);
 
-  const deferEnter = useDeferredEnter<void>(search.fresh, query, () => entries[idx]?.run());
+  /** Move the highlight to row `i`; a symbol is filled in, so an operator can follow it. */
+  const goTo = (i: number) => {
+    setActive(i);
+    box.fillSymbol(entries[i]?.result?.symbol ?? null);
+  };
+  const move = (dir: 1 | -1) => {
+    const n = entries.length;
+    if (n === 0) return;
+    // The first press takes the highlighted symbol, the next ones move on.
+    if (dir === 1 && !box.filled && entries[idx]?.result) goTo(idx);
+    else goTo((idx + dir + n) % n);
+  };
+  const pending = useDeferredEnter<'enter' | 1 | -1>(search.fresh, q, (key) => {
+    if (key === 'enter') entries[idx]?.run();
+    else move(key);
+  });
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
     const n = entries.length;
-    if (e.key === 'ArrowDown') setActive(n ? (idx + 1) % n : 0);
-    else if (e.key === 'ArrowUp') setActive(n ? (idx - 1 + n) % n : 0);
-    else if (e.key === 'PageDown') setActive(Math.min(n - 1, idx + 8));
-    else if (e.key === 'PageUp') setActive(Math.max(0, idx - 8));
-    else if (e.key === 'Enter') {
-      const entry = entries[idx];
-      if (!search.fresh && (!entry || entry.symbol)) deferEnter.defer();
+    const entry = entries[idx];
+    // Symbols are still loading and the highlight is (or will be) on one: wait for them.
+    const wait = !search.fresh && (!entry || entry.symbol);
+    const dir = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : null;
+    if (dir !== null) {
+      if (calc) box.move(dir);
+      else if (wait) pending.defer(dir);
+      else move(dir);
+    } else if (e.key === 'Enter') {
+      if (calc) box.submit();
+      else if (wait) pending.defer('enter');
       else entry?.run();
-    } else return;
+    } else if (calc) return;
+    else if (e.key === 'PageDown') goTo(Math.min(n - 1, idx + 8));
+    else if (e.key === 'PageUp') goTo(Math.max(0, idx - 8));
+    else return;
     e.preventDefault();
+  };
+
+  // While a symbol is filled in, the text and the highlight stay together.
+  const hover = (i: number) => {
+    if (!box.filled) setActive(i);
   };
 
   return (
@@ -318,8 +371,9 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
       <div className="dlg-search">
         <Search size={18} strokeWidth={1.8} className="dlg-search-icon" />
         <input
+          ref={input}
           className="dlg-search-input"
-          value={query}
+          {...box.inputProps}
           placeholder="Type a command, symbol, company or indicator…"
           aria-label="Search commands"
           role="combobox"
@@ -330,7 +384,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
           autoComplete="off"
           autoFocus
           onChange={(e) => {
-            setQuery(e.target.value);
+            box.inputProps.onChange(e);
             setActive(0);
           }}
           onKeyDown={onKeyDown}
@@ -346,7 +400,22 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
         </button>
       </div>
       <div ref={list} id="dlg-palette-list" className="dlg-list dlg-palette-list" role="listbox">
-        {entries.length === 0 ? (
+        {calc ? (
+          <CalculationBody
+            box={box}
+            suggestions={box.rows.map((r, i) => (
+              <SymbolRow
+                key={`${r.symbol}-${i}`}
+                result={r}
+                query={box.term}
+                active={i === box.idx}
+                onHover={() => box.hover(i)}
+                onSelect={() => box.pick(i)}
+              />
+            ))}
+            onOpen={openCalculation}
+          />
+        ) : entries.length === 0 ? (
           <div className="dlg-empty">
             {search.loading ? 'Searching…' : <>Nothing matches &ldquo;{q}&rdquo;</>}
           </div>
@@ -359,7 +428,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
                   result={e.result}
                   query={q}
                   active={i === idx}
-                  onHover={() => setActive(i)}
+                  onHover={() => hover(i)}
                   onSelect={e.run}
                 />
               );
@@ -371,7 +440,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
                 aria-selected={i === idx}
                 data-active={i === idx || undefined}
                 className={`dlg-cmdrow${i === idx ? ' active' : ''}`}
-                onPointerMove={() => setActive(i)}
+                onPointerMove={() => hover(i)}
                 onClick={e.run}
               >
                 <span className="dlg-cmdicon">
@@ -387,7 +456,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void; arg?:
       </div>
       <PaletteFooter
         onExample={(text) => {
-          setQuery(text);
+          box.setText(text);
           setActive(0);
         }}
       />

@@ -136,6 +136,9 @@ test('compare: an invalid expression shows an inline error and cannot be added',
   await ready(page);
   const input = await openCompare(page);
   await input.fill('AAPL/');
+  await expect(page.getByText('Type a symbol or number')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await input.fill('AAPL//2');
   const error = page.getByRole('alert');
   await expect(error).toContainText('Expected a symbol, number or');
   await expect(error).toContainText('^');

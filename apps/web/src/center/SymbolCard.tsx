@@ -246,7 +246,7 @@ function Card({ session, symbol, expr }: { session: ChartSession; symbol: string
           </div>
         </>
       )}
-      <BarRow session={session} d={d} />
+      <BarRow session={session} decimals={expr ? null : d} />
     </div>
   );
 }
@@ -254,9 +254,10 @@ function Card({ session, symbol, expr }: { session: ChartSession; symbol: string
 /**
  * The bar under the crosshair (the last bar otherwise): open, high, low, close and the
  * change from the previous close. Replaces the engine's legend line under the card and
- * follows the same status line settings (Settings > Legend).
+ * follows the same status line settings (Settings > Legend). `decimals` null (calculations
+ * have no quote to take them from) uses the chart's own.
  */
-function BarRow({ session, d }: { session: ChartSession; d: number }) {
+function BarRow({ session, decimals }: { session: ChartSession; decimals: number | null }) {
   const { chart } = session;
   const lg = useStore(session.view, (s) => s.statusLine);
   const interval = useStore(session.view, (s) => s.interval);
@@ -267,6 +268,7 @@ function BarRow({ session, d }: { session: ChartSession; d: number }) {
   const bar = idx >= 0 ? chart.store.bar(idx) : null;
   const prev = idx > 0 ? chart.store.bar(idx - 1) : null;
   if (!bar || (!lg.ohlc && !lg.barChange)) return null;
+  const d = decimals ?? chart.symbolDecimals;
   const dir = bar.close >= bar.open ? 'up' : 'down';
   const change = prev ? bar.close - prev.close : null;
   return (

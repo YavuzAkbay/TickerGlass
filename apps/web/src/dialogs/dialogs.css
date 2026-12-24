@@ -939,6 +939,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.dlg-expr-pin {
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.dlg-expr-hint {
+  padding: 14px 20px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
 .dlg-expr-error {
   display: flex;
   flex-direction: column;

@@ -1,9 +1,8 @@
 import { Check, Clock, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { SymbolSearchResult } from '@tickerglass/engine';
 import { MAX_CHART_SYMBOL, TOO_LONG_FOR_CHART } from '../commands/core';
 import { commands } from '../commands/registry';
-import { ExpressionErrorBox, ExpressionRow, classifyQuery } from '../compare/ExpressionRow';
+import { CalculationBody } from './CalculationBody';
 import { useAppStore } from '../store/app';
 import { useUiStore } from '../store/ui';
 import { flagRows, isFlagRef, resolveActive } from '../watchlist/model';
@@ -12,15 +11,8 @@ import { useWatchlistStore, validSymbol } from '../watchlist/store';
 import type { FlagColor } from '../watchlist/types';
 import { Modal } from '../ui/Modal';
 import { toast } from '../ui/Toast';
-import {
-  SymbolRow,
-  SymbolTabs,
-  enterChoice,
-  matchesTab,
-  useDeferredEnter,
-  useSymbolSearch,
-  type SymbolTab,
-} from './symbolSearch';
+import { SymbolRow, SymbolTabs, matchesTab, type SymbolTab } from './symbolSearch';
+import { useExpressionInput } from './useExpressionInput';
 import './dialogs.css';
 
 function initialText(arg: unknown): string {
@@ -52,7 +44,7 @@ function useActiveSymbols(): Set<string> {
   return new Set((lists[ref]?.items ?? []).flatMap((i) => (i.type === 'symbol' ? [i.symbol] : [])));
 }
 
-/** Symbol search: debounced results, type tabs, recents, keyboard. */
+/** Symbol search: debounced results, type tabs, recents, keyboard, calculations (`TRY=X/AAPL`). */
 export default function SymbolSearchDialog({
   onClose,
   arg,
@@ -60,27 +52,23 @@ export default function SymbolSearchDialog({
   onClose: () => void;
   arg?: unknown;
 }) {
-  const [query, setQuery] = useState(() => initialText(arg));
   const [tab, setTab] = useState<SymbolTab>('all');
-  const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const recent = useAppStore((s) => s.recentSymbols);
   const addMode = isAddMode(arg);
-  const q = query.trim();
-  const kind = addMode ? ({ kind: 'plain' } as const) : classifyQuery(q);
-  // Operator queries are expressions, not names to look up.
-  const search = useSymbolSearch(kind.kind === 'plain' ? query : '');
   const inList = useActiveSymbols();
 
-  const rows: SymbolSearchResult[] =
-    q === ''
-      ? recent.map((s) => ({ symbol: s, name: '', exchange: null, type: null }))
-      : kind.kind === 'plain'
-        ? search.items.filter((r) => matchesTab(r, tab))
-        : [];
-  const expr = kind.kind === 'expression' ? kind.canonical : null;
-  const idx = Math.max(0, Math.min(active, rows.length - 1));
+  const box = useExpressionInput<void>({
+    input,
+    initial: initialText(arg),
+    expressions: !addMode,
+    recent,
+    filter: (r) => matchesTab(r, tab),
+    openUnknown: true,
+    onOpen: (symbol) => select(symbol),
+  });
+  const { query: q, calc, search, rows, idx, term } = box;
 
   useEffect(() => {
     const el = input.current;
@@ -106,9 +94,7 @@ export default function SymbolSearchDialog({
         return;
       }
       commands.execute('watchlist.addSymbol', t);
-      setQuery('');
-      setActive(0);
-      input.current?.focus();
+      box.clear();
       return;
     }
     commands.execute('chart.setSymbol', t);
@@ -117,47 +103,33 @@ export default function SymbolSearchDialog({
     onClose();
   };
 
-  const { defer: deferEnter } = useDeferredEnter<void>(search.fresh, query, () =>
-    select(
-      enterChoice(
-        rows.map((r) => r.symbol),
-        q,
-      ),
-    ),
-  );
-
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === 'ArrowDown') setActive(rows.length ? (idx + 1) % rows.length : 0);
-    else if (e.key === 'ArrowUp')
-      setActive(rows.length ? (idx - 1 + rows.length) % rows.length : 0);
-    else if (e.key === 'Enter') {
-      if (kind.kind === 'error') {
-        e.preventDefault();
-        return;
-      }
-      if (expr) {
-        select(expr);
-        e.preventDefault();
-        return;
-      }
-      if (search.fresh || q === '') select(rows[idx]?.symbol ?? q);
-      else deferEnter();
-    } else return;
+    if (e.key === 'ArrowDown') box.move(1);
+    else if (e.key === 'ArrowUp') box.move(-1);
+    else if (e.key === 'Enter') box.submit();
+    else return;
     e.preventDefault();
   };
 
+  const suggestions = rows.map((r, i) => (
+    <SymbolRow
+      key={`${r.symbol}-${i}`}
+      result={r}
+      query={term}
+      active={i === idx}
+      onHover={() => box.hover(i)}
+      onSelect={() => box.pick(i)}
+      {...(addMode && inList.has(r.symbol.toUpperCase())
+        ? { action: <Check size={16} className="dlg-row-added" aria-label="In list" /> }
+        : {})}
+    />
+  ));
+
   let body: ReactNode;
-  if (kind.kind === 'error') {
-    body = <ExpressionErrorBox query={q} error={kind.error} />;
-  } else if (expr) {
+  if (calc) {
     body = (
-      <ExpressionRow
-        canonical={expr}
-        active
-        onHover={() => undefined}
-        onSelect={() => select(expr)}
-      />
+      <CalculationBody box={box} suggestions={suggestions} onOpen={(symbol) => select(symbol)} />
     );
   } else if (q === '' && rows.length === 0) {
     body = (
@@ -194,19 +166,7 @@ export default function SymbolSearchDialog({
   } else if (rows.length === 0) {
     body = <div className="dlg-empty">Searching…</div>;
   } else {
-    body = rows.map((r, i) => (
-      <SymbolRow
-        key={`${r.symbol}-${i}`}
-        result={r}
-        query={q}
-        active={i === idx}
-        onHover={() => setActive(i)}
-        onSelect={() => select(r.symbol)}
-        {...(addMode && inList.has(r.symbol.toUpperCase())
-          ? { action: <Check size={16} className="dlg-row-added" aria-label="In list" /> }
-          : {})}
-      />
-    ));
+    body = suggestions;
   }
 
   return (
@@ -223,8 +183,10 @@ export default function SymbolSearchDialog({
           ref={input}
           className="dlg-search-input symbol-input"
           autoCapitalize="characters"
-          value={query}
-          placeholder="Symbol, ISIN, or company"
+          {...box.inputProps}
+          placeholder={
+            addMode ? 'Symbol, ISIN, or company' : 'Symbol, company, or calculation like AAPL/MSFT'
+          }
           aria-label="Search symbols"
           role="combobox"
           aria-expanded
@@ -232,38 +194,30 @@ export default function SymbolSearchDialog({
           aria-autocomplete="list"
           spellCheck={false}
           autoComplete="off"
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
           onKeyDown={onKeyDown}
         />
         {search.loading ? <span className="dlg-spinner" aria-label="Loading" /> : null}
-        {query ? (
+        {box.text ? (
           <button
             type="button"
             className="io-icon-btn dlg-clear"
             aria-label="Clear"
-            onClick={() => {
-              setQuery('');
-              setActive(0);
-              input.current?.focus();
-            }}
+            onClick={box.clear}
           >
             <X size={16} />
           </button>
         ) : null}
       </div>
-      {q !== '' && kind.kind === 'plain' ? (
+      {q !== '' && (!calc || term !== '') ? (
         <SymbolTabs
           tab={tab}
           onChange={(t) => {
             setTab(t);
-            setActive(0);
+            box.resetActive();
             input.current?.focus();
           }}
         />
-      ) : rows.length > 0 ? (
+      ) : q === '' && rows.length > 0 ? (
         <div className="dlg-section-title">
           <Clock size={13} /> Recent
         </div>
@@ -280,8 +234,16 @@ export default function SymbolSearchDialog({
       <div className="dlg-hints">
         <span>
           <kbd>↑</kbd>
-          <kbd>↓</kbd> navigate
+          <kbd>↓</kbd> {addMode ? 'navigate' : 'fill in'}
         </span>
+        {addMode ? null : (
+          <span>
+            <kbd>+</kbd>
+            <kbd>-</kbd>
+            <kbd>*</kbd>
+            <kbd>/</kbd> calculate
+          </span>
+        )}
         <span>
           <kbd>Enter</kbd> select
         </span>

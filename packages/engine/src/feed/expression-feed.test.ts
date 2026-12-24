@@ -470,16 +470,20 @@ describe('ExpressionFeed resolveSymbol', () => {
       currency: null, // not linear
       timezone: 'America/New_York',
       session: '0930-1600',
-      priceHint: 4,
-      minTick: 1e-4,
+      priceHint: 6,
+      minTick: 1e-6,
     });
   });
 
   it('keeps currency for linear expressions in one currency', async () => {
     const r = await feed.resolveSymbol('(AAPL+MSFT)/2');
     expect(r.currency).toBe('USD');
-    expect(r.priceHint).toBe(3);
-    expect(r.minTick).toBeCloseTo(0.001, 15);
+    expect(r.priceHint).toBe(4);
+    expect(r.minTick).toBeCloseTo(0.0001, 15);
+  });
+
+  it("keeps the legs' decimals for sums", async () => {
+    expect((await feed.resolveSymbol('AAPL+MSFT')).priceHint).toBe(3);
   });
 
   it('drops currency and session across exchanges; timezone is the primary leg', async () => {

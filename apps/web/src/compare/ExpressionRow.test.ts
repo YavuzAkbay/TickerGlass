@@ -12,10 +12,19 @@ describe('classifyQuery', () => {
     expect(classifyQuery('aapl/msft')).toEqual({ kind: 'expression', canonical: 'AAPL/MSFT' });
   });
 
-  it('broken expressions are errors', () => {
-    expect(classifyQuery('AAPL/').kind).toBe('error');
-    expect(classifyQuery('(AAPL').kind).toBe('error');
-    expect(classifyQuery('AAPL + ').kind).toBe('error');
+  it('unfinished expressions are incomplete, broken ones are errors', () => {
+    expect(classifyQuery('AAPL/').kind).toBe('incomplete');
+    expect(classifyQuery('(AAPL').kind).toBe('incomplete');
+    expect(classifyQuery('(AAPL+').kind).toBe('incomplete');
+    expect(classifyQuery('AAPL -').kind).toBe('incomplete');
+    expect(classifyQuery('AAPL//2').kind).toBe('error');
+    expect(classifyQuery('AAPL)').kind).toBe('error');
+    expect(classifyQuery('2*3').kind).toBe('error');
+  });
+
+  it('a company name inside a calculation is not a plain search', () => {
+    expect(classifyQuery('TRY=X/apple inc').kind).toBe('error');
+    expect(classifyQuery('AAPL - coca cola', true).kind).toBe('error');
   });
 
   it('company-name-like queries that fail to parse fall back to a normal search', () => {
