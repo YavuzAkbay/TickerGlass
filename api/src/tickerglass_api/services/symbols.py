@@ -26,7 +26,7 @@ from .local import LocalStore
 from .official.service import OfficialService
 from .sessions import StoredInfo
 from .stats import CacheStats
-from .symbol_query import candidates
+from .symbol_query import candidates, stands_in_for_spot
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,8 @@ SYMBOL_TTL = timedelta(hours=24)
 SEARCH_MAX_ENTRIES = 1024
 # Rows fetched to confirm a guessed symbol, even when the caller wants fewer.
 GUESS_MIN_ROWS = 5
+# Added to the name of a future listed for a spot query (`xauusd`): the prices differ.
+NOT_SPOT = " (USD futures, not spot)"
 # Symbols whose metadata fetch is remembered (only "unknown" outcomes are kept long).
 INFO_MAX_ENTRIES = 1024
 
@@ -217,7 +219,8 @@ class SymbolService:
     def _widen(self, text: str, rows: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
         """`rows` with the symbol `text` loosely means moved or added to the front: the first
         of `candidates` found in `rows` or by searching for it. A row whose ticker is exactly
-        `text` stays ahead of it. A failing confirmation leaves `rows` as they are."""
+        `text` stays ahead of it. A future listed for a spot price says so in its name. A
+        failing confirmation leaves `rows` as they are."""
         for guess in candidates(text):
             hit = _row_of(rows, guess)
             if hit is None:
@@ -229,7 +232,11 @@ class SymbolService:
             if hit is not None:
                 exact = _row_of(rows, text.upper())
                 first = [hit] if exact is None else [exact, hit]
-                return [*first, *(r for r in rows if r not in first)][:limit]
+                rest = [r for r in rows if r not in first]
+                if stands_in_for_spot(text):
+                    # A copy: the row itself is cached for every query.
+                    first[-1] = {**hit, "name": f"{hit.get('name') or guess}{NOT_SPOT}"}
+                return [*first, *rest][:limit]
         return rows
 
 

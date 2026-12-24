@@ -231,7 +231,7 @@ class YahooProvider:
             "type": (meta.get("instrumentType") or "").lower() or None,
             "currency": meta.get("currency"),
             "timezone": meta.get("exchangeTimezoneName"),
-            "session": _session_string(regular),
+            "session": _futures_session(meta) or _session_string(regular),
             "priceHint": price_hint,
             "minTick": 10**-price_hint,
             "hasIntraday": True,
@@ -623,6 +623,18 @@ def _snap_live_bar(df: pd.DataFrame) -> pd.DataFrame:
     df.loc[i, "close"] = last["close"]
     df.loc[i, "adj_close"] = last["adj_close"]
     return df.iloc[:-1].reset_index(drop=True)
+
+
+#: Trading day of US futures by the time zone Yahoo gives: 18:00 to 17:00 New York time.
+_FUTURES_SESSIONS = {"America/New_York": "1800-1700", "America/Chicago": "1700-1600"}
+
+
+def _futures_session(meta: dict[str, Any]) -> str | None:
+    """Overnight session of a US future, else None. Yahoo reports calendar days for them (and
+    stock hours on a half day), which would start the trading day at midnight."""
+    if str(meta.get("instrumentType") or "").upper() != "FUTURE":
+        return None
+    return _FUTURES_SESSIONS.get(str(meta.get("exchangeTimezoneName")))
 
 
 def _session_string(regular: dict[str, Any]) -> str | None:

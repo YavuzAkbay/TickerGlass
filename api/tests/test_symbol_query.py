@@ -6,8 +6,8 @@ from sqlalchemy import Engine
 
 from tickerglass_api.db import make_engine, run_migrations
 from tickerglass_api.providers.base import UpstreamUnavailable
-from tickerglass_api.services.symbol_query import candidates
-from tickerglass_api.services.symbols import SymbolService
+from tickerglass_api.services.symbol_query import candidates, stands_in_for_spot
+from tickerglass_api.services.symbols import NOT_SPOT, SymbolService
 
 
 @pytest.mark.parametrize(
@@ -26,6 +26,23 @@ from tickerglass_api.services.symbols import SymbolService
         ("S&P 500", ["^GSPC"]),
         ("brk.b", ["BRK-B"]),
         ("xauusd", ["GC=F"]),
+        ("XAU/USD", ["GC=F"]),
+        ("XAUUSD=X", ["GC=F"]),
+        ("xaueur", ["GC=F"]),
+        ("spot gold", ["GC=F"]),
+        ("gold spot", ["GC=F"]),
+        ("gold futures", ["GC=F"]),
+        ("Goldpreis", ["GC=F"]),
+        ("GC1!", ["GC=F"]),
+        ("Silber", ["SI=F"]),
+        ("Öl", ["CL=F"]),
+        ("rohöl", ["CL=F"]),
+        ("crude oil", ["CL=F"]),
+        ("copper", ["HG=F"]),
+        ("GC=F", []),
+        ("xau", []),
+        ("goldman", []),
+        ("gold etf", []),
         ("BTC-USD", []),
         ("AAPL", []),
         ("apple", []),
@@ -36,6 +53,15 @@ from tickerglass_api.services.symbols import SymbolService
 )
 def test_candidates(query: str, expected: list[str]) -> None:
     assert candidates(query) == expected
+
+
+@pytest.mark.parametrize(
+    ("query", "spot"),
+    [("xauusd", True), ("spot gold", True), ("gold cfd", True), ("gold", False),
+     ("gold futures", False), ("eurusd", False)],
+)  # fmt: skip
+def test_stands_in_for_spot(query: str, spot: bool) -> None:
+    assert stands_in_for_spot(query) is spot
 
 
 class TableProvider:
@@ -94,3 +120,13 @@ def test_search_survives_a_failing_confirmation(engine: Engine) -> None:
     provider = TableProvider({"btcusd": ["ABC"]})
     provider.failing = {"BTC-USD"}
     assert found(engine, provider, "btcusd") == ["ABC"]
+
+
+def test_search_says_a_future_is_not_the_spot_price(engine: Engine) -> None:
+    provider = TableProvider({"GC=F": ["GC=F", "MGC=F"], "gold spot": ["X.SG"]})
+    svc = SymbolService(engine, provider)  # type: ignore[arg-type]
+    rows = svc.search("gold spot", 10)
+    assert [r["symbol"] for r in rows] == ["GC=F", "X.SG"]
+    assert rows[0]["name"] == f"GC=F{NOT_SPOT}"
+    # The cached row keeps its own name.
+    assert "name" not in svc.search("gold futures", 10)[0]

@@ -11,6 +11,7 @@ import { removeIndicator, toggleIndicatorVisible } from './actions';
 import type { StatusLineSettings } from '../store/chartView';
 import type { ChartHost } from './controller';
 import { isEmptyVolume } from '../statistics/volume';
+import { isVwap, lacksExtendedVolume } from './extendedVolume';
 import { inputsTitle, sourceInputKey, type IndicatorState } from './model';
 import { indicatorMenuItems, openIndicatorSettings, sourceMenuItems } from './menu';
 import { useEffectiveInstancesOf } from './store';
@@ -61,6 +62,9 @@ export function IndicatorLegends({ session }: { session: ChartSession }) {
   useStore(session.indicatorRuntime, (s) => s.tick);
   const crossIndex = useStore(session.info, (s) => s.crosshair?.index ?? null);
   const index = crossIndex ?? chart.store.length - 1;
+  const symbolInfo = useStore(session.info, (s) => s.symbolInfo);
+  const noExtendedVolume =
+    instances.some((i) => isVwap(i.type)) && lacksExtendedVolume(chart.store, symbolInfo);
   const byPane = new Map<string, IndicatorState[]>();
   for (const inst of instances) {
     const pane = panes[inst.id];
@@ -84,6 +88,7 @@ export function IndicatorLegends({ session }: { session: ChartSession }) {
                   index={index}
                   status={status[inst.id]}
                   statusLine={statusLine}
+                  noExtendedVolume={noExtendedVolume && isVwap(inst.type)}
                 />
               ))}
             </LegendGroup>
@@ -103,6 +108,7 @@ function LegendRow({
   index,
   status,
   statusLine,
+  noExtendedVolume,
 }: {
   chart: LegendChart;
   inst: IndicatorState;
@@ -110,6 +116,8 @@ function LegendRow({
   index: number;
   status: InstanceStatus | undefined;
   statusLine: StatusLineSettings;
+  /** The data has no pre/post-market volume, so a VWAP is blank or flat there. */
+  noExtendedVolume: boolean;
 }) {
   const [moreBtn, setMoreBtn] = useState<HTMLButtonElement | null>(null);
   const [srcBtn, setSrcBtn] = useState<HTMLButtonElement | null>(null);
@@ -233,6 +241,14 @@ function LegendRow({
         </button>
       </span>
       {inst.visible ? tail : null}
+      {inst.visible && noExtendedVolume && status?.state === 'ok' ? (
+        <span
+          className="ind-legend-muted"
+          title="The data source sends no volume outside regular hours, so VWAP is blank before the open and flat after the close."
+        >
+          No pre/post-market volume
+        </span>
+      ) : null}
       <DropdownMenu
         anchor={moreBtn}
         open={menu === 'more'}
