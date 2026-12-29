@@ -318,3 +318,16 @@ test('typed conditions become cards over the live filters; honest about subscrib
   await card.getByRole('button', { name: /Remove/ }).click();
   await expect(card).toHaveCount(0);
 });
+
+test('Escape closes the screen while it is still loading', async ({ page }) => {
+  await mockMarket(page, { quotes: QUOTES });
+  // The status request never answers, so the screen stays in its loading state.
+  await page.route('**/api/screener/status*', () => undefined);
+  await page.goto('/?feed=synthetic');
+  await page.waitForFunction(() => window.chart?.getState() != null);
+
+  await page.keyboard.press('Alt+Shift+s');
+  await expect(page.locator('.scr-loading')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('scr-root')).toHaveCount(0);
+});

@@ -73,6 +73,19 @@ const symbolOf = (s: { symbol: string }): string => s.symbol;
 export function ScreenerPage() {
   const t = useT();
   const { status, loaded, refresh } = useScreenerStatus();
+  // The two engines handle Escape themselves; until one is up, it closes the screen.
+  useEffect(() => {
+    if (loaded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (useUiStore.getState().dialog) return;
+      const target = e.target as Element | null;
+      if (target?.closest?.('[data-own-escape], .io-popover, [data-modal-open]')) return;
+      useUiStore.getState().closeScreen();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [loaded]);
   if (!loaded)
     return (
       <div className="scr-root" role="region" aria-label={t('scr.title')} data-testid="scr-root">
