@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChartLine, Copy, FolderPlus, X } from 'lucide-react';
+import { Copy, FolderPlus, X } from 'lucide-react';
 import { useState } from 'react';
 import { commands } from '../../commands/registry';
 import { useLiveQuote } from '../../quotes/hooks';
@@ -16,11 +16,13 @@ import { useWatchlistStore } from '../../watchlist/store';
 import { Sparkline } from '../../sidebar/watchlist/Sparkline';
 import { openContextMenu } from '../../ui/ContextMenu';
 import { IconButton } from '../../ui/IconButton';
+import { Segmented } from '../../ui/Segmented';
 import { useBackLayer } from '../../ui/useBackLayer';
 import { useIsMobile } from '../../ui/useMediaQuery';
 import { useSwipeDown } from '../../ui/useSwipeDown';
 import { toast } from '../../ui/Toast';
 import { SymbolInfo } from '../../symbolInfo/SymbolInfo';
+import { SymbolJumps } from '../../symbolInfo/SymbolJumps';
 import { UNIVERSE_AS_OF, type Universe } from '../universe/types';
 import { ScrRangeBar } from './ResultRow';
 
@@ -53,14 +55,8 @@ export function ScreenerDetail({ symbol, universe, onOpen, onClose }: Props) {
   useBackLayer(!!symbol && !!entry && !!onClose, close);
   const swipe = useSwipeDown(close);
 
-  if (!symbol || !entry)
-    return (
-      <div key="none" className="scr-detail scr-detail-none">
-        <ChartLine size={30} strokeWidth={1.2} aria-hidden="true" />
-        <div className="scr-empty-title">{t('scr.detailNoneTitle')}</div>
-        <div className="scr-empty-text">{t('scr.detailNoneText')}</div>
-      </div>
-    );
+  // Nothing selected: the results keep the room.
+  if (!symbol || !entry) return null;
 
   const capLabel =
     universe.capKind === 'mcap' ? t('scr.mcap') : universe.capKind === 'aum' ? t('scr.aum') : null;
@@ -92,7 +88,7 @@ export function ScreenerDetail({ symbol, universe, onOpen, onClose }: Props) {
   };
 
   return (
-    <div key="open" className="scr-detail" data-testid="scr-detail">
+    <div className="scr-detail" data-testid="scr-detail">
       <header className="scr-detail-head" {...(phone ? swipe : {})}>
         <div className="scr-detail-id">
           <span className="scr-detail-symbol rs-num">{symbol}</span>
@@ -170,28 +166,21 @@ export function ScreenerDetail({ symbol, universe, onOpen, onClose }: Props) {
       </dl>
 
       <div className="scr-detail-trend">
-        <div className="scr-detail-trend-head" role="group" aria-label={t('scr.period')}>
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              aria-pressed={period === p.key}
-              onClick={() => setPeriod(p.key)}
-            >
-              {p.key}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label={t('scr.period')}
+          value={period}
+          onChange={setPeriod}
+          options={PERIODS.map((p) => ({ value: p.key, label: p.key }))}
+        />
         <div className="scr-detail-trend-body">
           <Sparkline symbol={symbol} width={296} height={72} limit={limit} last={q?.last} />
         </div>
       </div>
 
+      <div className="scr-detail-jumps">
+        <SymbolJumps symbol={symbol} onChart={onOpen} />
+      </div>
       <div className="scr-detail-actions">
-        <button type="button" className="io-btn io-btn-primary" onClick={() => onOpen(symbol)}>
-          <ArrowUpRight size={14} />
-          {t('scr.openChart')}
-        </button>
         <button
           type="button"
           className="io-btn"

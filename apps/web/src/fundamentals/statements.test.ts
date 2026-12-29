@@ -5,6 +5,7 @@ import {
   fmtPerShare,
   periodCounts,
   periodLabel,
+  statementGrid,
   statementOf,
   statementTable,
   yoyChanges,
@@ -157,5 +158,37 @@ describe('statementOf / periodCounts', () => {
   it('counts the deepest statement of each basis', () => {
     expect(periodCounts(res)).toEqual({ annual: 3, quarterly: 1 });
     expect(periodCounts({ info: {}, financials: {} })).toEqual({ annual: 0, quarterly: 0 });
+  });
+});
+
+describe('statementGrid', () => {
+  const res: Fundamentals = {
+    info: {},
+    financials: {
+      income,
+      // A few days off the income ends: the same periods.
+      balance: { periods: ['2024-12-28', '2023-12-30'], rows: { 'Total Debt': [9, 8] } },
+      cashflow: { periods: ['2024-12-31'], rows: { 'Operating Cash Flow': [5] } },
+    },
+  };
+
+  it('aligns the three statements on shared columns, oldest first', () => {
+    const g = statementGrid(res, 'annual', false)!;
+    expect(g.periods).toEqual([D('2022-12-31'), D('2023-12-31'), D('2024-12-31')]);
+    expect(g.groups.map((x) => x.kind)).toEqual(['income', 'cashflow', 'balance']);
+    expect(g.groups[0]!.rows[0]!.values).toEqual([80, 100, 150]);
+    expect(g.groups[1]!.rows[0]!.values).toEqual([null, null, 5]);
+    expect(g.groups[2]!.rows[0]!.values).toEqual([null, 8, 9]);
+  });
+
+  it('gives every row its year-on-year change, also from periods not shown', () => {
+    const g = statementGrid(res, 'annual', false, 2)!;
+    expect(g.periods).toHaveLength(2);
+    expect(g.groups[0]!.rows[0]!.yoy).toEqual([25, 50]);
+    expect(g.groups[2]!.rows[0]!.yoy[1]).toBeCloseTo(12.5);
+  });
+
+  it('is null without any period', () => {
+    expect(statementGrid(res, 'quarterly', false)).toBeNull();
   });
 });

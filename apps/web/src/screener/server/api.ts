@@ -7,6 +7,8 @@
 import { ApiError, parseOkJson, requestJson, type RequestOptions } from '../../api/client';
 import type { Universe as ClassUniverse } from '../universe/types';
 import type {
+  DistributionRequest,
+  DistributionResponse,
   FieldsResponse,
   ListInfo,
   Preset,
@@ -159,6 +161,10 @@ function canonical(v: unknown): unknown {
 export function scan(req: ScanRequest, opts: Opts = {}): Promise<ScanResponse> {
   return etagJson<ScanResponse>(scanCache, scanKey(req), 'POST', '/screener/scan', req, opts);
 }
+
+/** Histograms and per-rule counts of the recipe (read-only; an older API has no such route). */
+export const distribution = (req: DistributionRequest, opts: Opts = {}) =>
+  requestJson<DistributionResponse>('POST', '/screener/distribution', req, opts);
 
 /** `detail` of a 422 scan error, when the server sent the contract's shape. */
 export function scanErrorDetail(err: unknown): ScanErrorDetail | null {

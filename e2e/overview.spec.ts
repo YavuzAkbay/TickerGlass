@@ -177,7 +177,9 @@ test('picking another universe reloads breadth and movers; empty breadth explain
   await expect(page.getByTestId('ov-universe-stocks')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('sectors: sorted bars, period toggle, live 1D overlay, open in chart', async ({ page }) => {
+test('sectors: sorted bars, period toggle, live 1D overlay, pick, open in chart', async ({
+  page,
+}) => {
   await boot(page);
   await open(page);
 
@@ -204,36 +206,78 @@ test('sectors: sorted bars, period toggle, live 1D overlay, open in chart', asyn
   await expect(page.getByTestId('ov-sector-val-XLE')).toHaveText('−2.00%');
 
   await page.getByTestId('ov-sector-XLF').click();
+  await expect(page.getByTestId('ov-sector-XLF')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('ov-sector-open').click();
   await expect(page.getByTestId('ov-root')).toHaveCount(0);
   await expect.poll(() => chartSymbol(page)).toBe('XLF');
 });
 
-test('movers: four lists with live prices, rows open the chart, More opens the Hotlists panel', async ({
+test('picking a sector narrows the heatmap and movers, not breadth; the chip clears it', async ({
+  page,
+}) => {
+  const { market } = await boot(page);
+  await open(page);
+  await expect(page.getByTestId('ov-sector-chip')).toHaveCount(0);
+
+  await page.getByTestId('ov-sector-XLK').click();
+  await expect(page.getByTestId('ov-sector-chip')).toHaveText('Technology');
+  await expect(page.getByTestId('ov-breadth-scope')).toContainText('whole universe');
+  const sector = { field: 'sector', op: 'in', value: ['Technology', 'Information Technology'] };
+  const filtered = () =>
+    market.screener.scanRequests
+      .filter((r) => JSON.stringify(r.filter).includes('"sector"'))
+      .map((r) => ({ sort: r.sort, rules: r.filter!.rules }));
+  await expect.poll(filtered).toEqual(
+    expect.arrayContaining([
+      { sort: { field: 'mcap', dir: 'desc' }, rules: [sector] },
+      {
+        sort: { field: 'chg1d', dir: 'desc' },
+        rules: [{ field: 'chg1d', op: '>', value: 0 }, sector],
+      },
+      {
+        sort: { field: 'chg1d', dir: 'asc' },
+        rules: [{ field: 'chg1d', op: '<', value: 0 }, sector],
+      },
+    ]),
+  );
+
+  // The period drives the movers too.
+  await page.getByTestId('ov-period-1W').click();
+  await expect.poll(() => filtered().map((r) => r.sort.field)).toContain('perf1w');
+
+  await page.getByTestId('ov-sector-chip').click();
+  await expect(page.getByTestId('ov-sector-chip')).toHaveCount(0);
+  await expect(page.getByTestId('ov-breadth-scope')).toHaveCount(0);
+  // Picking the same row again clears it as well.
+  await page.getByTestId('ov-sector-XLK').click();
+  await page.getByTestId('ov-sector-XLK').click();
+  await expect(page.getByTestId('ov-sector-chip')).toHaveCount(0);
+});
+
+test('movers: gainers and losers with live prices, rows open the chart, any hotlist', async ({
   page,
 }) => {
   const { hotlists } = await boot(page);
   await open(page);
 
-  await expect(page.getByTestId('ov-mover-gainers').locator('.hl-row')).toHaveCount(2);
-  await expect(page.getByTestId('ov-mover-losers').locator('.hl-row')).toHaveCount(1);
-  await expect(page.getByTestId('ov-mover-gapUp').locator('.hl-row')).toHaveCount(1);
-  await expect(page.getByTestId('ov-movers-none-gapDown')).toBeVisible();
-  expect(hotlists.requests.filter((r) => r.universe === 'list:sp500').map((r) => r.limit)).toEqual(
-    expect.arrayContaining(['25']),
+  const rows = page.getByTestId('ov-movers').locator('.hl-row');
+  await expect(rows).toHaveCount(3);
+  expect(hotlists.requests.filter((r) => r.universe === 'list:sp500').map((r) => r.kind)).toEqual(
+    expect.arrayContaining(['gainers', 'losers']),
   );
-  // Live quote (110 vs 100) replaces the snapshot's change (3 %).
-  await expect(page.getByTestId('hl-chg-NVDA')).toHaveText('+10.00%');
+  // The price is live; the change is the one the ranking used, not the live +10 %.
+  await expect(page.getByTestId('hl-last-NVDA')).toHaveText('110.00');
+  await expect(page.getByTestId('hl-chg-NVDA')).toHaveText('+3.00%');
 
+  await page.getByTestId('hl-kind').selectOption('gapUp');
+  await expect(rows).toHaveCount(1);
+  await page.getByTestId('hl-kind').selectOption('gapDown');
+  await expect(page.getByTestId('hl-none')).toBeVisible();
+
+  await page.getByTestId('hl-kind').selectOption('losers');
   await page.getByTestId('hl-row-INTC').click();
   await expect(page.getByTestId('ov-root')).toHaveCount(0);
   await expect.poll(() => chartSymbol(page)).toBe('INTC');
-
-  await open(page);
-  await page.getByTestId('ov-more-losers').click();
-  await expect(page.getByTestId('ov-root')).toHaveCount(0);
-  await expect(page.getByTestId('hl-panel')).toBeVisible();
-  await expect(page.getByTestId('hl-kind')).toHaveValue('losers');
-  await expect(page.getByTestId('hl-universe')).toHaveValue('list:sp500');
 });
 
 test('heatmap loads when scrolled into view, grouped by sector, and follows the sector period', async ({
@@ -325,6 +369,7 @@ test('rotation: loads on scroll, plots the sectors against SPY, tail setting and
   await expect(page.getByTestId('rrg-chart')).toBeVisible();
   for (const s of SECTOR_ETFS) await expect(page.getByTestId(`rrg-head-${s}`)).toBeVisible();
   await expect.poll(() => bars.requests.filter((r) => r.startsWith('SPY:'))).toEqual(['SPY:600']);
+  await page.getByTestId('rrg-options').click();
   await expect(page.getByTestId('rrg-bench-SPY')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('rrg-frame-weekly')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('rrg-tail-n')).toHaveText('8');
@@ -351,7 +396,9 @@ test('rotation: loads on scroll, plots the sectors against SPY, tail setting and
   await openRotation(page);
   await expect(page.getByTestId('rrg-head-XLE')).toBeVisible();
   await expect(page.getByTestId('rrg-head-XLK')).toHaveCount(0);
+  await page.getByTestId('rrg-options').click();
   await expect(page.getByTestId('rrg-tail-n')).toHaveText('3');
+  await page.keyboard.press('Escape');
   await page.getByTestId('rrg-toggle-XLK').click();
   await expect(page.getByTestId('rrg-head-XLK')).toBeVisible();
 });
@@ -366,6 +413,7 @@ test('rotation: daily timeframe, custom benchmark and a failing symbol', async (
   await expect(page.getByTestId('rrg-nohistory')).toContainText('XLB');
   await expect(page.getByTestId('rrg-head-XLB')).toHaveCount(0);
 
+  await page.getByTestId('rrg-options').click();
   await page.getByTestId('rrg-frame-daily').click();
   await expect(page.getByTestId('rrg-frame-daily')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('rrg-series-XLK').locator('circle')).toHaveCount(9);
@@ -429,7 +477,9 @@ test('rotation: a legend row opens the symbol; a failing benchmark shows an erro
   await bootRotation(page, { bars: { fail: ['SPY'] } });
   await openRotation(page);
   await expect(page.getByRole('alert')).toContainText('Could not load the benchmark SPY');
+  await page.getByTestId('rrg-options').click();
   await page.getByTestId('rrg-bench-QQQ').click();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('rrg-chart')).toBeVisible();
   await page.getByTestId('rrg-open-XLE').click();
   await expect.poll(() => chartSymbol(page)).toBe('XLE');

@@ -2,15 +2,15 @@ import type { HistoricalFx, Ledger, Valuation } from '@tickerglass/portfolio';
 import type { Portfolio, Transaction } from '../api/portfolio';
 import { useT } from '../i18n';
 import { AllocationTab } from './AllocationTab';
+import { Correlation } from './Correlation';
 import { GainsSection } from './GainsSection';
-import { IncomeSection } from './IncomeSection';
 import { RebalanceSection } from './RebalanceSection';
 import type { FxHistoryState } from './useValuation';
 import { ANALYSIS_SECTIONS, usePortfolio, type AnalysisSection } from './store';
 
 const SECTION_KEY = {
   allocation: 'portfolio.analysis.allocation',
-  income: 'portfolio.analysis.income',
+  correlation: 'portfolio.corr.title',
   rebalance: 'portfolio.analysis.rebalance',
   gains: 'portfolio.analysis.gains',
 } as const satisfies Record<AnalysisSection, string>;
@@ -24,7 +24,7 @@ interface Props {
   fxState: FxHistoryState;
 }
 
-/** Analysis tab: a section picker over Allocation, Income, Rebalance and Gains. */
+/** Analysis tab: a section picker over Allocation, Correlation, Rebalance and Gains. */
 export function AnalysisTab({ portfolio, transactions, ledger, valuation, fx, fxState }: Props) {
   const t = useT();
   const section = usePortfolio((s) => s.analysisSection);
@@ -45,8 +45,8 @@ export function AnalysisTab({ portfolio, transactions, ledger, valuation, fx, fx
         </div>
       </div>
       <div key={section} className="io-enter">
-        {section === 'income' ? (
-          <IncomeSection portfolio={portfolio} ledger={ledger} valuation={valuation} fx={fx} />
+        {section === 'correlation' ? (
+          <Correlation valuation={valuation} />
         ) : section === 'gains' ? (
           <GainsSection
             portfolio={portfolio}

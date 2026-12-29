@@ -29,10 +29,9 @@ export type Surface = 'sidebar' | 'page';
 export type QuoteField =
   'open' | 'fiftyTwoWeekHigh' | 'fiftyTwoWeekLow' | 'marketCap' | 'averageVolume';
 
-/** Position marker of a range cell: `pos` 0..1 (null = no range), tinted by `tone`. */
+/** Position marker of a range cell: `pos` 0..1 (null = no range). */
 export interface RangeBarData {
   pos: number | null;
-  tone: '' | 'up' | 'down';
 }
 
 export interface CellValue {
@@ -290,7 +289,7 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
     short: 'Last',
     align: 'right',
     // Wide enough for a five-digit price with cents.
-    width: wide('minmax(70px, 1fr)', 'minmax(64px, 1fr)'),
+    width: wide('minmax(70px, 1fr)', 'minmax(76px, 1fr)'),
     surfaces: BOTH,
     sortable: true,
     accessor: (q) => num(q?.last),
@@ -455,10 +454,7 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
       const title = rangeTitle(b);
       return {
         text: '',
-        bar: {
-          pos: dayPosition(q),
-          tone: changeClass(q?.changePercent, 2) as RangeBarData['tone'],
-        },
+        bar: { pos: dayPosition(q) },
         ...(title ? { title } : {}),
       };
     },
@@ -482,10 +478,7 @@ export const COLUMN_LIST: readonly ColumnDef[] = [
       const title = b ? `52W ${rangeTitle(b)}` : undefined;
       return {
         text: '',
-        bar: {
-          pos: week52Position(q),
-          tone: changeClass(q?.changePercent, 2) as RangeBarData['tone'],
-        },
+        bar: { pos: week52Position(q) },
         ...(title ? { title } : {}),
       };
     },

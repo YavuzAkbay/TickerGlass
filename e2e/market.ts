@@ -389,6 +389,8 @@ export interface ScreenerMockOptions {
   universeStatus?: number;
   /** Fail every scan with this status. */
   scanStatus?: number;
+  /** An older API without `/screener/distribution` (404). */
+  noDistribution?: boolean;
 }
 
 export interface ScreenerMock {
@@ -398,6 +400,8 @@ export interface ScreenerMock {
   setStatus(patch: Json): void;
   /** Bodies of every `POST /screener/scan`, in order. */
   scanRequests: Json[];
+  /** Bodies of every `POST /screener/distribution`. */
+  distributionRequests: Json[];
   /** Bodies of every `POST /screener/runs`. */
   runRequests: Json[];
   /** Saved screens by id. */
@@ -614,6 +618,7 @@ export function newScreenerMock(opts: ScreenerMockOptions = {}): ScreenerMock {
       mock.status = { ...mock.status, ...patch };
     },
     scanRequests: [],
+    distributionRequests: [],
     runRequests: [],
     screens: new Map(),
     screenRequests: [],
@@ -653,6 +658,25 @@ function matches(row: Json, node: Json): boolean {
     default:
       return true;
   }
+}
+
+/** `/screener/distribution` over the fixture rows: cumulative counts and 26-bin histograms. */
+function distribution(rows: Json[], body: Json): Json {
+  const filter = body.filter as { op: string; rules: Json[] } | null | undefined;
+  const steps = filter && (filter.op === 'and' || filter.rules.length === 1) ? filter.rules : [];
+  let left = rows;
+  const counts = steps.map((r) => (left = left.filter((row) => matches(row, r))).length);
+  const fields: Json = {};
+  for (const id of (body.fields as string[] | undefined) ?? []) {
+    const values = rows.map((r) => num((r.values as Json)[id])).filter((v) => v !== null);
+    if (!values.length) continue;
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const bins = Array<number>(26).fill(0);
+    for (const v of values) bins[Math.min(25, Math.floor(((v - min) / (max - min || 1)) * 26))]!++;
+    fields[id] = { min, max, log: false, bins };
+  }
+  return { universe: rows.length, counts, fields };
 }
 
 async function routeScreener(page: Page, mock: ScreenerMock): Promise<void> {
@@ -695,6 +719,12 @@ async function routeScreener(page: Page, mock: ScreenerMock): Promise<void> {
         if (mock.status.running)
           return route.fulfill({ status: 409, json: { detail: 'a run is already in progress' } });
         return route.fulfill({ status: 202, json: { runId: 2 } });
+      }
+      if (path === base('distribution') && method === 'POST') {
+        mock.distributionRequests.push(body);
+        if (mock.options.noDistribution)
+          return route.fulfill({ status: 404, json: { detail: 'Not Found' } });
+        return route.fulfill({ json: distribution(mock.options.rows ?? SCREENER_ROWS, body) });
       }
       if (path === base('scan') && method === 'POST') {
         mock.scanRequests.push(body);

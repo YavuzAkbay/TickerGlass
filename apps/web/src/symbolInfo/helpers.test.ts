@@ -11,7 +11,6 @@ import {
   nextEarnings,
   periodReturn,
   plainText,
-  rangePercent,
   relativeTime,
   safeHttpUrl,
   textOrDash,
@@ -155,16 +154,6 @@ describe('periodReturn', () => {
     expect(periodReturn(null, 100, 3)).toBe(3);
     expect(periodReturn(110, 0, 3)).toBe(3);
     expect(periodReturn(110, null, null)).toBeNull();
-  });
-});
-
-describe('rangePercent', () => {
-  it('places a value in its range and clamps', () => {
-    expect(rangePercent(15, 10, 20)).toBe(50);
-    expect(rangePercent(5, 10, 20)).toBe(0);
-    expect(rangePercent(25, 10, 20)).toBe(100);
-    expect(rangePercent(15, 20, 20)).toBeNull();
-    expect(rangePercent(null, 10, 20)).toBeNull();
   });
 });
 

@@ -1,0 +1,86 @@
+/* "Today, best to worst". Tokens only; nothing here animates on a tick. */
+.wlx-day {
+  flex: 0 0 auto;
+  padding: 12px var(--gutter) 16px;
+  border-bottom: 1px solid var(--border);
+}
+.wlx-breadth {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.wlx-plot {
+  position: relative;
+}
+.wlx-plot svg {
+  display: block;
+  overflow: visible;
+}
+.wlx-zero {
+  stroke: var(--border-strong);
+  shape-rendering: crispEdges;
+}
+.wlx-col {
+  cursor: pointer;
+  outline: none;
+}
+.wlx-hit {
+  fill: transparent;
+}
+.wlx-bar {
+  fill: var(--muted);
+}
+.wlx-col[data-dir='up'] .wlx-bar {
+  fill: var(--up);
+}
+.wlx-col[data-dir='down'] .wlx-bar {
+  fill: var(--down);
+}
+.wlx-col:hover .wlx-bar {
+  filter: brightness(1.15);
+}
+.wlx-col[aria-pressed='true'] .wlx-bar,
+.wlx-col:focus-visible .wlx-bar {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.wlx-break {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 3;
+}
+.wlx-col text {
+  font-family: var(--font-num);
+  font-size: 11px;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+}
+.wlx-ticker {
+  fill: var(--text);
+}
+.wlx-value {
+  fill: var(--muted);
+}
+.wlx-col[aria-pressed='true'] .wlx-ticker,
+.wlx-col:focus-visible .wlx-ticker {
+  fill: var(--accent-text);
+  font-weight: 700;
+}
+.wlx-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* A phone held sideways has no room for both. */
+@media (max-height: 500px) {
+  .wlx-day {
+    display: none;
+  }
+}

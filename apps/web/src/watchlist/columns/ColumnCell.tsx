@@ -1,9 +1,9 @@
 import type { RefObject } from 'react';
 import { t } from '../../i18n';
+import { Gauge } from '../../ui/Gauge';
 import type { LiveQuote } from '../../quotes/types';
 import type { SnapshotRow } from '../../screener/server/snapshot';
 import type { ColumnId } from '../types';
-import { RangeBar } from './RangeBar';
 import { COLUMN_DEFS, type Surface } from './registry';
 
 interface Props {
@@ -34,8 +34,6 @@ export function ColumnCell({ id, prefix, symbol, q, snap, unavailable, lastRef, 
       }
     : COLUMN_DEFS[id].cell({ q, meta: undefined, snap, surface });
   const isLast = id === 'last';
-  // Change % renders as a pill tinted by its up/down class (only with a direction).
-  const pill = id === 'changePercent' && !!cell.className;
   const cls = cell.className ? ` ${cell.className}` : '';
   if (cell.bar)
     return (
@@ -45,7 +43,7 @@ export function ColumnCell({ id, prefix, symbol, q, snap, unavailable, lastRef, 
         className={`${prefix}-cell wlp-range-cell`}
         title={cell.title}
       >
-        <RangeBar bar={cell.bar} title={cell.title} />
+        <Gauge lo={0} hi={1} value={cell.bar.pos} label={cell.title ?? t('wlx.noRange')} />
       </span>
     );
   return (
@@ -54,7 +52,7 @@ export function ColumnCell({ id, prefix, symbol, q, snap, unavailable, lastRef, 
       ref={isLast ? lastRef : id === 'extPrice' ? extRef : undefined}
       data-testid={`${prefix}-cell-${id}-${symbol}`}
       title={cell.title}
-      className={`${prefix}-cell rs-num${isLast ? ` ${prefix}-last` : ''}${pill ? ` ${prefix}-pill` : ''}${cls}`}
+      className={`${prefix}-cell rs-num${isLast ? ` ${prefix}-last` : ''}${cls}`}
     >
       {cell.text}
     </span>

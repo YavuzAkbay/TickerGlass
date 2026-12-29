@@ -1,33 +1,19 @@
-import { Sigma } from 'lucide-react';
-import {
-  Fragment,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { ChevronDown, Sigma } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, errorMessage, isUnsupported } from '../api/client';
 import { useCapabilities, useProviderName } from '../api/provider';
-import { Skeleton } from '../ui/Skeleton';
 import { useT, type MessageKey } from '../i18n';
-import { fmtPrice } from '../sidebar/format';
 import { useNow } from '../sidebar/hooks';
 import { useChartView } from '../store/chartView';
 import { PanelEmpty } from '../ui/PanelEmpty';
-import {
-  cachedOptions,
-  fetchOptions,
-  type OptionContract,
-  type OptionsResponse,
-  type OptionsSummary,
-} from './api';
+import { FilterMenu } from '../ui/FilterMenu';
+import { Skeleton } from '../ui/Skeleton';
+import { toast } from '../ui/Toast';
+import { cachedOptions, fetchOptions, type OptionsResponse, type OptionsSummary } from './api';
+import { ChainTable, type PickLeg } from './ChainTable';
 import {
   buildRows,
   DASH,
-  expiryOption,
-  fmtCount,
   fmtIv,
   fmtMove,
   fmtPct,
@@ -35,36 +21,34 @@ import {
   fmtRange,
   fmtRatio,
   fmtStrike,
-  nearestStrikeIndex,
-  rowsOfSide,
-  spotDividerIndex,
-  type ChainRow,
 } from './chain';
+import { ExpiryStrip } from './ExpiryStrip';
+import { fmtMoney } from './money';
 import {
+  OPT_COLS,
   OPT_SIDES,
-  OPT_TABS,
   pickedExpiry,
   useOptionsPrefs,
+  type OptCols,
   type OptSide,
-  type OptTab,
 } from './prefs';
 import { SmileChart } from './SmileChart';
 import { Builder } from './strategy/Builder';
-import { legFromCell, quoteOf, type QuoteSide } from './strategy/fromChain';
-import { MAX_LEGS, useStrategies } from './strategy/store';
-import type { Leg } from './strategy/types';
-import { actionToast, toast } from '../ui/Toast';
+import { addPick, legFromCell } from './strategy/fromChain';
+import { netCost } from './strategy/payoff';
+import { MAX_LEGS, selectDraft, useStrategies } from './strategy/store';
+import '../ui/section.css';
 import './options.css';
 
-const TAB_KEYS: Record<OptTab, MessageKey> = {
-  chain: 'opt.tab.chain',
-  smile: 'opt.tab.smile',
-  builder: 'opt.tab.builder',
-};
 const SIDE_KEYS: Record<OptSide, MessageKey> = {
   both: 'opt.side.both',
   calls: 'opt.side.calls',
   puts: 'opt.side.puts',
+};
+const COL_KEYS: Record<OptCols, MessageKey> = {
+  quotes: 'opx.cols.quotes',
+  activity: 'opx.cols.activity',
+  last: 'opx.cols.last',
 };
 
 type Load =
@@ -77,7 +61,7 @@ type Load =
 
 /**
  * The chain of `symbol` for the picked expiry. Shows a warm cached answer at once; while another
- * expiry of the same symbol loads, `shown` keeps the last chain so the expiry list stays usable.
+ * expiry of the same symbol loads, `stale` keeps the last chain so strip and payoff stay usable.
  */
 function useOptions(symbol: string, expiry: string | undefined, enabled: boolean) {
   const [nonce, setNonce] = useState(0);
@@ -118,31 +102,6 @@ function Box({ title, text, testId }: { title: string; text?: string; testId: st
   return <PanelEmpty icon={Sigma} title={title} text={text} testId={testId} />;
 }
 
-function Seg<T extends string>(props: {
-  label: string;
-  items: readonly T[];
-  value: T;
-  text: (item: T) => string;
-  onPick: (item: T) => void;
-  testId: string;
-}) {
-  return (
-    <div className="wl-seg opt-seg" role="group" aria-label={props.label}>
-      {props.items.map((it) => (
-        <button
-          key={it}
-          type="button"
-          aria-pressed={props.value === it}
-          data-testid={`${props.testId}-${it}`}
-          onClick={() => props.onPick(it)}
-        >
-          {props.text(it)}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** ATM IV, expected move with its range, straddle and put/call ratios of the chosen expiry. */
 export function SummaryStrip({ summary }: { summary: OptionsSummary }) {
   const t = useT();
@@ -161,9 +120,9 @@ export function SummaryStrip({ summary }: { summary: OptionsSummary }) {
     ['pcOi', 'opt.sum.pcOi', fmtRatio(summary.putCallOi)],
   ];
   return (
-    <dl className="opt-sum" aria-label={t('opt.sum.label')} data-testid="opt-summary">
+    <dl className="sx-stats" aria-label={t('opt.sum.label')} data-testid="opt-summary">
       {cells.map(([id, label, value]) => (
-        <div key={id} className="opt-sum-cell" data-testid={`opt-sum-${id}`}>
+        <div key={id} data-testid={`opt-sum-${id}`}>
           <dt>{t(label)}</dt>
           <dd>{value}</dd>
         </div>
@@ -172,230 +131,154 @@ export function SummaryStrip({ summary }: { summary: OptionsSummary }) {
   );
 }
 
-const SIDE_COLS = [
-  ['bid', 'opt.col.bid'],
-  ['ask', 'opt.col.ask'],
-  ['last', 'opt.col.last'],
-  ['iv', 'opt.col.iv'],
-  ['vol', 'opt.col.vol'],
-  ['oi', 'opt.col.oi'],
-] as const satisfies readonly (readonly [string, MessageKey])[];
-
-/** A bid / ask cell that adds a leg: the contract, which quote and the side it sits on. */
-export type PickLeg = (kind: 'call' | 'put', c: OptionContract, quote: QuoteSide) => void;
-
-function cellValues(c: OptionContract | null): string[] {
-  return [
-    fmtQuote(c?.bid),
-    fmtQuote(c?.ask),
-    fmtQuote(c?.last),
-    fmtIv(c?.iv),
-    fmtCount(c?.volume),
-    fmtCount(c?.openInterest),
-  ];
-}
-
-function SideCells({
-  c,
-  side,
-  onPick,
-}: {
-  c: OptionContract | null;
-  side: 'call' | 'put';
-  onPick?: PickLeg | undefined;
-}) {
+/** Chain, smile and summary of one expiry. */
+function ChainColumn({ symbol, data }: { symbol: string; data: OptionsResponse }) {
   const t = useT();
+  const { side, cols, smile, showMove } = useOptionsPrefs();
+  const set = useOptionsPrefs.getState().set;
+  const rows = useMemo(() => buildRows(data.calls, data.puts), [data]);
+  const legs = useStrategies(selectDraft(symbol))?.legs;
+  const marked = useMemo(
+    () =>
+      new Set(
+        (legs ?? []).flatMap((l) =>
+          l.expiry === data.expiry && l.strike !== undefined ? [l.strike] : [],
+        ),
+      ),
+    [legs, data.expiry],
+  );
+  // Screen readers hear what a click in the chain did; the payoff shows it to everyone else.
+  const [said, setSaid] = useState('');
+  const expiry = data.expiry;
+  const onPick = useCallback<PickLeg>(
+    (kind, c, quote) => {
+      const leg = legFromCell(kind, c, quote, expiry);
+      if (!leg) return;
+      const made = addPick(symbol, leg);
+      if (!made) {
+        toast(t('opt.sb.legCap', { max: MAX_LEGS }), 'error');
+        return;
+      }
+      setSaid(
+        t('opx.pick.added', {
+          leg: `${t(quote === 'bid' ? 'opt.sb.sell' : 'opt.sb.buy')} ${Math.abs(made.qty)} ${t(kind === 'call' ? 'opt.leg.call' : 'opt.leg.put')} ${fmtStrike(made.strike ?? 0)}`,
+        }),
+      );
+    },
+    [symbol, expiry, t],
+  );
   return (
     <>
-      {cellValues(c).map((v, i) => {
-        const id = SIDE_COLS[i]![0];
-        const quote = id === 'bid' || id === 'ask' ? id : null;
-        const pickable = onPick && c && quote !== null && quoteOf(c, quote) !== null;
-        const cls = `rs-num opt-${side}${c?.itm ? ' itm' : ''}${pickable ? ' opt-pick' : ''}`;
-        return (
-          <td key={id} className={cls} data-testid={`opt-${side}-${id}`}>
-            {pickable && quote ? (
-              <button
-                type="button"
-                className="opt-pick-btn"
-                aria-label={t(quote === 'bid' ? 'opt.pick.sell' : 'opt.pick.buy', {
-                  side: t(side === 'call' ? 'opt.leg.call' : 'opt.leg.put'),
-                  strike: String(c.strike ?? ''),
-                  price: v,
-                })}
-                onClick={() => onPick(side, c, quote)}
-              >
-                {v}
-              </button>
-            ) : (
-              v
-            )}
-          </td>
-        );
-      })}
+      <div className="opt-bar">
+        <FilterMenu
+          label={t('opx.view')}
+          testId="opt-view"
+          active={side !== 'both' || cols !== 'quotes'}
+          groups={[
+            {
+              id: 'side',
+              label: t('opt.side'),
+              options: OPT_SIDES.map((v) => ({ value: v, label: t(SIDE_KEYS[v]) })),
+              selected: [side],
+              onChange: ([v]) => set({ side: v as OptSide }),
+            },
+            {
+              id: 'cols',
+              label: t('opx.cols'),
+              options: OPT_COLS.map((v) => ({ value: v, label: t(COL_KEYS[v]) })),
+              selected: [cols],
+              onChange: ([v]) => set({ cols: v as OptCols }),
+            },
+          ]}
+        />
+        <span className="sx-hint">{t(COL_KEYS[cols])}</span>
+      </div>
+      {rows.length === 0 ? (
+        <Box testId="opt-empty" title={t('opt.emptyTitle')} text={t('opt.empty')} />
+      ) : (
+        <>
+          <ChainTable
+            rows={rows}
+            spot={data.spot}
+            currency={data.currency}
+            side={side}
+            cols={cols}
+            marked={marked}
+            move={data.summary}
+            scrollKey={`${symbol}|${data.expiry ?? ''}`}
+            onPick={onPick}
+          />
+          <p className="opt-note">{t('opx.hint')}</p>
+        </>
+      )}
+      <span className="opt-said" aria-live="polite">
+        {said}
+      </span>
+      <div className="opt-under">
+        <details
+          className="opt-fold"
+          open={smile}
+          onToggle={(e) => {
+            if (e.currentTarget.open !== smile) set({ smile: e.currentTarget.open });
+          }}
+        >
+          <summary data-testid="opt-smile-toggle">
+            <ChevronDown size={14} aria-hidden="true" />
+            {t('opx.smile')}
+          </summary>
+          {smile ? <SmileChart calls={data.calls} puts={data.puts} spot={data.spot} /> : null}
+        </details>
+        <SummaryStrip summary={data.summary} />
+        <button
+          type="button"
+          className="sx-chip"
+          aria-pressed={showMove}
+          data-testid="opt-show-move"
+          onClick={() => set({ showMove: !showMove })}
+        >
+          {t('opt.showMove')}
+        </button>
+        <p className="opt-note">{t('opt.note')}</p>
+      </div>
     </>
   );
 }
 
-/** Calls left, strike in the middle, puts right; a divider where the spot falls. */
-export function ChainTable({
-  rows,
-  spot,
-  currency,
-  side = 'both',
-  onPick,
-}: {
-  rows: readonly ChainRow[];
-  spot: number | null;
-  currency?: string | null | undefined;
-  side?: OptSide;
-  /** Makes the bid and ask cells buttons that add a leg to the strategy builder. */
-  onPick?: PickLeg;
-}) {
-  const t = useT();
-  const shown = rowsOfSide(rows, side);
-  const near = nearestStrikeIndex(
-    shown.map((r) => r.strike),
-    spot,
-  );
-  const divider = spotDividerIndex(shown, spot);
-  const showCalls = side !== 'puts';
-  const showPuts = side !== 'calls';
-  const span = 1 + (showCalls ? SIDE_COLS.length : 0) + (showPuts ? SIDE_COLS.length : 0);
-  const spotRow = (
-    <tr key="spot" className="opt-spot" data-testid="opt-spot">
-      <td colSpan={span}>
-        <span>{t('opt.spot', { price: fmtPrice(spot, 2) })}</span>
-      </td>
-    </tr>
-  );
-  // A chain wider than the panel opens on the strike column (calls left, puts right of it).
-  const scroll = useRef<HTMLDivElement>(null);
-  const strikeHead = useRef<HTMLTableCellElement>(null);
-  useLayoutEffect(() => {
-    const box = scroll.current;
-    // The header cell, not a body one: those are sticky, so their offset moves with the scroll.
-    const head = strikeHead.current;
-    if (!box || !head || box.scrollWidth <= box.clientWidth) return;
-    box.scrollLeft = head.offsetLeft - (box.clientWidth - head.offsetWidth) / 2;
-  }, [rows, side]);
-  return (
-    <div className="opt-scroll" ref={scroll}>
-      <table className="opt-table" data-testid="opt-chain">
-        {currency ? <caption className="opt-cap">{t('opt.currency', { currency })}</caption> : null}
-        <thead>
-          <tr className="opt-group">
-            {showCalls ? (
-              <th scope="colgroup" colSpan={SIDE_COLS.length} className="opt-call-head">
-                {t('opt.calls')}
-              </th>
-            ) : null}
-            <th scope="col" aria-label={t('opt.col.strike')} />
-            {showPuts ? (
-              <th scope="colgroup" colSpan={SIDE_COLS.length} className="opt-put-head">
-                {t('opt.puts')}
-              </th>
-            ) : null}
-          </tr>
-          <tr>
-            {showCalls
-              ? SIDE_COLS.map(([id, key]) => (
-                  <th key={`c${id}`} scope="col" className="rs-num">
-                    {t(key)}
-                  </th>
-                ))
-              : null}
-            <th ref={strikeHead} scope="col" className="rs-num opt-strike-head">
-              {t('opt.col.strike')}
-            </th>
-            {showPuts
-              ? SIDE_COLS.map(([id, key]) => (
-                  <th key={`p${id}`} scope="col" className="rs-num">
-                    {t(key)}
-                  </th>
-                ))
-              : null}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((r, i) => (
-            <Fragment key={r.strike}>
-              {i === divider ? spotRow : null}
-              <tr
-                className={`opt-row${i === near ? ' atm' : ''}`}
-                data-testid={`opt-row-${fmtStrike(r.strike)}`}
-                aria-current={i === near ? 'true' : undefined}
-              >
-                {showCalls ? <SideCells c={r.call} side="call" onPick={onPick} /> : null}
-                <th scope="row" className="rs-num opt-strike">
-                  {fmtStrike(r.strike)}
-                </th>
-                {showPuts ? <SideCells c={r.put} side="put" onPick={onPick} /> : null}
-              </tr>
-            </Fragment>
-          ))}
-          {divider === shown.length ? spotRow : null}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Add the clicked quote to the symbol's strategy and offer to open the builder. */
-export function addLegFromChain(
-  symbol: string,
-  data: OptionsResponse,
-  kind: 'call' | 'put',
-  c: OptionContract,
-  quote: QuoteSide,
-  notify: (message: string, open: () => void, label: string) => void,
-  texts: { added: string; open: string; full: string },
-): Leg | null {
-  const leg = legFromCell(kind, c, quote, data.expiry);
-  if (!leg) return null;
-  const made = useStrategies.getState().addLeg(symbol, leg);
-  if (!made) {
-    toast(texts.full, 'error');
-    return null;
-  }
-  notify(texts.added, () => useOptionsPrefs.getState().set({ tab: 'builder' }), texts.open);
-  return made;
-}
-
-function ChainView({
-  data,
-  tab,
-  side,
+/** Docked: the payoff is below the chain, so this says what a click added and jumps to it. */
+function LegsBar({
   symbol,
+  currency,
+  onShow,
 }: {
-  data: OptionsResponse;
-  tab: OptTab;
-  side: OptSide;
   symbol: string;
+  currency: string | null;
+  onShow: () => void;
 }) {
   const t = useT();
-  const rows = useMemo(() => buildRows(data.calls, data.puts), [data]);
-  const onPick: PickLeg = (kind, c, quote) => {
-    const label = `${t(quote === 'bid' ? 'opt.sb.sell' : 'opt.sb.buy')} 1 ${t(kind === 'call' ? 'opt.leg.call' : 'opt.leg.put')} ${c.strike ?? ''}`;
-    addLegFromChain(
-      symbol,
-      data,
-      kind,
-      c,
-      quote,
-      (message, open, action) => actionToast(message, [{ label: action, run: open }], 'info', 5000),
-      {
-        added: t('opt.pick.added', { leg: label }),
-        open: t('opt.pick.open'),
-        full: t('opt.sb.legCap', { max: MAX_LEGS }),
-      },
-    );
-  };
-  if (rows.length === 0)
-    return <Box testId="opt-empty" title={t('opt.emptyTitle')} text={t('opt.empty')} />;
-  if (tab === 'smile') return <SmileChart calls={data.calls} puts={data.puts} spot={data.spot} />;
+  const draft = useStrategies(selectDraft(symbol));
+  if (!draft || draft.legs.length === 0) return null;
+  const cost = netCost(draft);
+  const net =
+    Math.abs(cost) < 0.005
+      ? t('opx.bar.even')
+      : t(cost > 0 ? 'opx.bar.pay' : 'opx.bar.receive', {
+          amount: fmtMoney(Math.abs(cost), currency),
+        });
+  const count = draft.legs.length;
   return (
-    <ChainTable rows={rows} spot={data.spot} currency={data.currency} side={side} onPick={onPick} />
+    <button
+      type="button"
+      className="opt-legbar sx-narrow"
+      data-testid="opt-legbar"
+      onClick={onShow}
+    >
+      <span>
+        {count === 1
+          ? t('opx.bar.one', { cost: net })
+          : t('opx.bar.many', { count: String(count), cost: net })}
+      </span>
+      <b>{t('opx.bar.show')}</b>
+    </button>
   );
 }
 
@@ -404,13 +287,26 @@ export function OptionsPanel() {
   const provider = useProviderName();
   const caps = useCapabilities();
   const symbol = useChartView((s) => s.symbol);
-  const { tab, side, showMove, pick } = useOptionsPrefs();
+  const pick = useOptionsPrefs((s) => s.pick);
   const expiry = pickedExpiry(pick, symbol);
   const now = useNow(3_600_000);
   const { load, stale, retry } = useOptions(symbol, expiry, caps.options);
+  const root = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLElement>(null);
 
   const data = load.kind === 'ready' ? load.data : null;
-  const header = data ?? (load.kind === 'loading' ? stale : null);
+  // The last chain of the symbol keeps the strip and the payoff up while another expiry loads.
+  const shown = data ?? stale;
+
+  const error =
+    load.kind === 'error' ? (
+      <div className="rs-error opt-error" role="alert">
+        <span>{t('opt.error', { error: load.error })}</span>
+        <button type="button" className="io-btn rs-error-btn" onClick={retry}>
+          {t('nav.retry')}
+        </button>
+      </div>
+    ) : null;
 
   let body: ReactNode;
   if (!caps.options || load.kind === 'unsupported')
@@ -422,74 +318,44 @@ export function OptionsPanel() {
       />
     );
   else if (load.kind === 'none') body = <Box testId="opt-none" title={t('opt.none', { symbol })} />;
-  else if (load.kind === 'error')
+  else if (!shown) body = error ?? <Skeleton />;
+  else
     body = (
-      <div className="rs-error opt-error" role="alert">
-        <span>{t('opt.error', { error: load.error })}</span>
-        <button type="button" className="io-btn rs-error-btn" onClick={retry}>
-          {t('nav.retry')}
-        </button>
-      </div>
+      <>
+        <ExpiryStrip
+          symbol={symbol}
+          expiries={shown.expiries}
+          selected={data?.expiry ?? expiry ?? shown.expiry}
+          now={now}
+          current={data && { expiry: data.expiry, pct: data.summary.expectedMovePct }}
+          onPick={(d) => useOptionsPrefs.getState().setExpiry(symbol, d)}
+        />
+        <div className="sx-cols opt-cols">
+          <div className="opt-main">
+            {data ? <ChainColumn symbol={symbol} data={data} /> : (error ?? <Skeleton />)}
+          </div>
+          <LegsBar
+            symbol={symbol}
+            currency={shown.currency}
+            onShow={() => {
+              const box = root.current;
+              const to = side.current;
+              if (!box || !to) return;
+              const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              box.scrollTo({ top: to.offsetTop, behavior: calm ? 'auto' : 'smooth' });
+              to.focus({ preventScroll: true });
+            }}
+          />
+          <aside className="sx-side opt-side" ref={side} tabIndex={-1}>
+            <Builder symbol={symbol} data={shown} busy={!data} />
+          </aside>
+        </div>
+      </>
     );
-  else if (!data) body = <Skeleton />;
-  else if (tab === 'builder') body = <Builder symbol={symbol} data={data} />;
-  else body = <ChainView data={data} tab={tab} side={side} symbol={symbol} />;
 
-  const usable = caps.options && (load.kind === 'ready' || load.kind === 'loading');
   return (
-    <div className="opt-panel" data-testid="opt-panel">
-      {usable ? (
-        <>
-          <div className="opt-tools">
-            <select
-              className="io-input opt-select"
-              aria-label={t('opt.expiry')}
-              data-testid="opt-expiry"
-              value={header?.expiry ?? ''}
-              disabled={!header || header.expiries.length === 0}
-              onChange={(e) => useOptionsPrefs.getState().setExpiry(symbol, e.target.value || null)}
-            >
-              {header?.expiries.map((d) => (
-                <option key={d} value={d}>
-                  {expiryOption(d, now)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="opt-chip"
-              aria-pressed={showMove}
-              data-testid="opt-show-move"
-              onClick={() => useOptionsPrefs.getState().set({ showMove: !showMove })}
-            >
-              {t('opt.showMove')}
-            </button>
-          </div>
-          {header ? <SummaryStrip summary={header.summary} /> : null}
-          <div className="opt-tools">
-            <Seg
-              label={t('opt.tabs')}
-              items={OPT_TABS}
-              value={tab}
-              text={(k) => t(TAB_KEYS[k])}
-              onPick={(k) => useOptionsPrefs.getState().set({ tab: k })}
-              testId="opt-tab"
-            />
-            {tab === 'chain' ? (
-              <Seg
-                label={t('opt.side')}
-                items={OPT_SIDES}
-                value={side}
-                text={(k) => t(SIDE_KEYS[k])}
-                onPick={(k) => useOptionsPrefs.getState().set({ side: k })}
-                testId="opt-side"
-              />
-            ) : null}
-          </div>
-        </>
-      ) : null}
-      <div className="opt-body">{body}</div>
-      <p className="opt-note">{t('opt.note')}</p>
+    <div className="sx opt-panel" data-testid="opt-panel" ref={root}>
+      {body}
     </div>
   );
 }

@@ -78,7 +78,11 @@ export function useClassification(symbols: readonly string[], needs: Needs = {})
       res.forEach((r, i) => {
         const s = todo[i];
         if (s && r.status === 'fulfilled')
-          add[s] = { type: r.value.type, assetClass: assetClassKey(r.value.type) };
+          add[s] = {
+            name: str(r.value.name),
+            type: r.value.type,
+            assetClass: assetClassKey(r.value.type),
+          };
       });
       setMeta((p) => ({ ...p, ...add }));
     });
@@ -116,6 +120,7 @@ export function useClassification(symbols: readonly string[], needs: Needs = {})
       const m = meta[symbol];
       const f = fund[symbol];
       return {
+        name: str(snap?.['name']) ?? m?.name ?? null,
         sector: str(snap?.['sector']) ?? f?.sector ?? null,
         industry: str(snap?.['industry']) ?? f?.industry ?? null,
         assetClass: m?.assetClass ?? CLS_KEY[str(snap?.['cls']) ?? ''] ?? null,

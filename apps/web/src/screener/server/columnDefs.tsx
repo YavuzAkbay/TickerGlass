@@ -7,7 +7,7 @@ import {
   type FormulaColumnId,
   type ScriptColumnId,
 } from './columns';
-import type { ScanRow } from './types';
+import type { FieldType, ScanRow } from './types';
 
 /** What a server-table cell sees: the page row's snapshot values next to the live quote. */
 export interface ServerCellCtx extends ScrCellCtx {
@@ -253,4 +253,26 @@ export function scriptColumnDef(id: ScriptColumnId, label: string): ServerColumn
     const v = num(row, id);
     return { text: v === null ? '—' : formulaText(v) };
   });
+}
+
+/** A column for a filtered field the table has no column of its own for. */
+export function fieldColumnDef(id: string, type: FieldType, label: string): ServerColumnDef {
+  const text = type === 'string' || type === 'enum' || type === 'bool';
+  return col(
+    id,
+    label,
+    label,
+    'minmax(70px, 0.9fr)',
+    ({ row }) => {
+      const v = row?.values[id];
+      if (typeof v === 'string') return { text: v, className: 'scr-static' };
+      if (typeof v === 'boolean') return { text: v ? '✓' : '' };
+      const n = num(row, id);
+      if (n === null) return { text: '' };
+      if (type === 'percent') return signedPct(n);
+      if (type === 'money') return { text: fmtCap(n) };
+      return { text: type === 'date' ? dayText(n) : formulaText(n) };
+    },
+    text ? 'left' : 'right',
+  );
 }

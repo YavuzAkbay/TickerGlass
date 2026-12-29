@@ -3,7 +3,7 @@ import { mockMarket } from './market';
 
 const RAIL_ORDER = [
   'watchlist',
-  'hotlists',
+
   'alerts',
   'digest',
   'calendar',
@@ -97,17 +97,20 @@ test('Escape and a click close it until the pointer leaves and returns', async (
 test('keyboard focus opens it; Escape closes it and keeps the focus', async ({ page }) => {
   const watchlist = page.locator('#nav-tab-watchlist');
   await page.getByRole('button', { name: 'Desks' }).focus();
+  // Market leads the rail; the panel tabs follow.
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('nav-open-overview')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(watchlist).toBeFocused();
   await expect(fly(page)).toHaveAttribute('data-expanded', expanded);
 
   await page.keyboard.press('ArrowDown');
-  await expect(page.locator('#nav-tab-hotlists')).toBeFocused();
+  await expect(page.locator('#nav-tab-alerts')).toBeFocused();
   await expect(fly(page)).toHaveAttribute('data-expanded', expanded);
 
   await page.keyboard.press('Escape');
   await expect(fly(page)).not.toHaveAttribute('data-expanded', expanded);
-  await expect(page.locator('#nav-tab-hotlists')).toBeFocused();
+  await expect(page.locator('#nav-tab-alerts')).toBeFocused();
 });
 
 test('reduced motion opens it without a transition', async ({ page }) => {

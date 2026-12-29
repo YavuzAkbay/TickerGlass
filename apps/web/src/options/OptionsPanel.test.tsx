@@ -20,7 +20,8 @@ vi.mock('./api', async (orig) => {
   return { ...actual, cachedOptions: () => warm.hit as OptionsResponse | undefined };
 });
 
-import { ChainTable, OptionsPanel, SummaryStrip } from './OptionsPanel';
+import { ChainTable } from './ChainTable';
+import { OptionsPanel, SummaryStrip } from './OptionsPanel';
 import { useOptionsPrefs } from './prefs';
 import { SmileChart } from './SmileChart';
 
@@ -79,7 +80,13 @@ const res: OptionsResponse = {
   },
 };
 
-const DEFAULTS = { tab: 'chain', side: 'both', showMove: false, pick: null } as const;
+const DEFAULTS = {
+  cols: 'quotes',
+  smile: false,
+  side: 'both',
+  showMove: false,
+  pick: null,
+} as const;
 
 /** Server rendering reads zustand's initial state, so a change must reach it as well. */
 function setPrefs(patch: Partial<ReturnType<typeof useOptionsPrefs.getState>>) {
@@ -94,11 +101,9 @@ beforeEach(() => {
 });
 
 describe('OptionsPanel', () => {
-  it('shows a loading state with the Chain and IV smile tabs', () => {
+  it('shows a loading state', () => {
     const html = renderToStaticMarkup(<OptionsPanel />);
     expect(html).toContain('data-testid="opt-panel"');
-    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="opt-tab-chain"/);
-    expect(html).toContain('>IV smile<');
     expect(html).toContain('aria-busy="true"');
   });
 
@@ -111,11 +116,14 @@ describe('OptionsPanel', () => {
     expect(html).not.toContain('opt-expiry');
   });
 
-  it('renders a warm chain: expiry select, summary and the chain table', () => {
+  it('renders a warm chain: expiry strip, summary, chain and payoff side', () => {
     warm.hit = res;
     const html = renderToStaticMarkup(<OptionsPanel />);
-    expect(html).toContain('Dec 19, 2026 · ');
-    expect(html).toContain('Jan 15, 2027 · ');
+    expect(html).toContain('data-testid="opt-expiry-2026-12-19"');
+    expect(html).toContain('data-testid="opt-expiry-2027-01-15"');
+    // Only the loaded chain's expiry carries its expected move.
+    expect(html.match(/>±4\.2%</g)).toHaveLength(1);
+    expect(html).toContain('data-testid="opt-builder"');
     expect(html).toContain('data-testid="opt-chain"');
     expect(html).toContain('data-testid="opt-sum-atmIv"');
     expect(html).toContain('>25.3%<');
@@ -125,17 +133,16 @@ describe('OptionsPanel', () => {
     expect(html).toContain('>0.82<');
     expect(html).toContain('>1.10<');
     expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="opt-show-move"/);
-    expect(html).not.toContain('aria-busy');
+    expect(html).not.toContain('aria-busy="true"');
   });
 
-  it('shows the switch on and the IV smile tab from the prefs', () => {
+  it('shows the switch on and the IV smile block open from the prefs', () => {
     warm.hit = res;
-    setPrefs({ tab: 'smile', showMove: true });
+    setPrefs({ smile: true, showMove: true });
     const html = renderToStaticMarkup(<OptionsPanel />);
     expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="opt-show-move"/);
     expect(html).toContain('data-testid="opt-smile"');
-    expect(html).not.toContain('data-testid="opt-chain"');
-    expect(html).not.toContain('opt-side-both');
+    expect(html).toContain('data-testid="opt-chain"');
   });
 
   it('says so when the expiry lists no contracts', () => {
@@ -170,18 +177,44 @@ describe('ChainTable', () => {
   it('lays out calls, strike and puts with the strikes ascending', () => {
     expect(html).toContain('>Prices in USD<');
     expect(html.indexOf('opt-row-90')).toBeLessThan(html.indexOf('opt-row-100'));
-    expect(html.indexOf('>Calls<')).toBeLessThan(html.indexOf('>Puts<'));
-    expect(html).toContain('>11.25<');
-    expect(html).toContain('>1,200<');
+    expect(html.indexOf('>Call bid<')).toBeLessThan(html.indexOf('>Put bid<'));
+    expect(html).toContain('>5,000<');
   });
 
-  it('shows missing numbers as an em dash', () => {
-    expect(html).toContain('data-testid="opt-call-last">—<');
+  it('offers volume and open interest, or IV and last, as other column sets', () => {
+    const activity = renderToStaticMarkup(<ChainTable rows={rows} spot={102} cols="activity" />);
+    expect(activity).toContain('>1,200<');
+    expect(activity).not.toContain('opt-call-bid');
+    const last = renderToStaticMarkup(<ChainTable rows={rows} spot={102} cols="last" />);
+    expect(last).toContain('>11.25<');
+    expect(last).toContain('>30.0%<');
+  });
+
+  it('shows missing numbers as an em dash that cannot be clicked', () => {
+    expect(html).toContain('data-testid="opt-call-oi">—<');
+    const blank = renderToStaticMarkup(
+      <ChainTable rows={buildRows([contract(100)], [])} spot={100} onPick={() => undefined} />,
+    );
+    expect(blank).toContain('data-testid="opt-call-bid">—<');
+    expect(blank).not.toContain('<button');
+  });
+
+  it('marks the strikes of the strategy and tints the expected move', () => {
+    const marked = renderToStaticMarkup(
+      <ChainTable
+        rows={rows}
+        spot={102}
+        marked={new Set([110])}
+        move={{ lower: 95, upper: 108 }}
+      />,
+    );
+    expect(marked.match(/data-testid="opt-mark"/g)).toHaveLength(1);
+    expect(marked).toMatch(/class="opt-row atm in-move"/);
   });
 
   it('shades in-the-money cells', () => {
-    expect(html).toContain('class="rs-num opt-call itm"');
-    expect(html).toContain('class="rs-num opt-put itm"');
+    expect(html).toContain('class="opt-call itm"');
+    expect(html).toContain('class="opt-put itm"');
   });
 
   it('marks the strike nearest the spot and puts the spot divider after it', () => {
@@ -205,7 +238,7 @@ describe('ChainTable', () => {
     const only = renderToStaticMarkup(<ChainTable rows={rows} spot={102} side="calls" />);
     expect(only).toContain('opt-call-bid');
     expect(only).not.toContain('opt-put-bid');
-    expect(only).not.toContain('>Puts<');
+    expect(only).not.toContain('>Put bid<');
   });
 });
 
@@ -248,15 +281,10 @@ describe('ChainTable leg picking', () => {
     const html = renderToStaticMarkup(
       <ChainTable rows={rows} spot={102} onPick={() => undefined} />,
     );
-    expect(html).toMatch(/class="opt-pick-btn" aria-label="Sell 1 call 90 at 11.10"/);
-    expect(html).toContain('aria-label="Buy 1 put 100 at 5.00"');
-    // 6 contracts x (bid + ask); Last / IV / Vol / OI stay plain.
+    expect(html).toMatch(/class="opt-pick-btn" aria-label="Sell the 90 call at 11.10"/);
+    expect(html).toContain('aria-label="Buy the 100 put at 5.00"');
+    // 6 contracts x (bid + ask); open interest stays plain.
     expect((html.match(/class="opt-pick-btn"/g) ?? []).length).toBe(12);
     expect(html).not.toContain('role="button"');
-  });
-
-  it('shows the Strategy tab', () => {
-    warm.hit = res;
-    expect(renderToStaticMarkup(<OptionsPanel />)).toContain('data-testid="opt-tab-builder"');
   });
 });

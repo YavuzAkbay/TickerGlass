@@ -41,15 +41,13 @@ export const addDividend = (p: PositionRef) =>
 export const showTransactions = (symbol: string) =>
   usePortfolio.getState().set({ tab: 'activity', activitySymbol: symbol });
 
-/** A journal entry for the symbol, linked to its latest buy, opened in the Journal tab. */
-export async function newJournalEntry(symbol: string): Promise<void> {
-  const { activeId, transactions } = usePortfolio.getState();
+/** A new journal entry, opened in the Journal tab. */
+async function addEntry(symbol: string | null, transactionId: string | null): Promise<void> {
+  const { activeId } = usePortfolio.getState();
   if (!activeId) return;
-  let lastBuy: Transaction | undefined;
-  for (const t of transactions) if (t.kind === 'buy' && t.symbol === symbol) lastBuy = t;
   try {
     const e = await addJournalEntry(activeId, {
-      transactionId: lastBuy?.id ?? null,
+      transactionId,
       symbol,
       noteId: null,
       setup: null,
@@ -62,6 +60,20 @@ export async function newJournalEntry(symbol: string): Promise<void> {
     toast(`Could not add the entry: ${errorMessage(err)}`, 'error');
   }
 }
+
+/** For the symbol, linked to its latest buy. */
+export function newJournalEntry(symbol: string): Promise<void> {
+  let lastBuy: Transaction | undefined;
+  for (const t of usePortfolio.getState().transactions)
+    if (t.kind === 'buy' && t.symbol === symbol) lastBuy = t;
+  return addEntry(symbol, lastBuy?.id ?? null);
+}
+
+/** Linked to this trade. */
+export const journalForTrade = (t: Transaction): Promise<void> => addEntry(t.symbol, t.id);
+
+export const openJournalEntry = (id: string) =>
+  usePortfolio.getState().set({ tab: 'journal', journalOpen: id });
 
 export function positionMenu(p: PositionRef, x: number, y: number): void {
   const items: MenuItem[] = [

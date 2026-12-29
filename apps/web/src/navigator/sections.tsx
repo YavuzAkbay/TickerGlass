@@ -5,7 +5,6 @@ import {
   CalendarDays,
   FlaskConical,
   Landmark,
-  Flame,
   History,
   ListTree,
   Newspaper,
@@ -27,7 +26,6 @@ import { PortfolioPanel } from '../portfolio/PortfolioPanel';
 import { ReplayTrading } from '../replay/ReplayTrading';
 import { Alerts } from '../sidebar/panels/Alerts';
 import { DataWindow } from '../sidebar/panels/DataWindow';
-import { Hotlists } from '../sidebar/panels/Hotlists';
 import { Notes } from '../sidebar/panels/Notes';
 import { ObjectTree } from '../sidebar/panels/ObjectTree';
 import { Watchlist } from '../sidebar/panels/Watchlist';
@@ -50,7 +48,7 @@ export interface SectionDef {
 }
 
 const LIST_WIDTH = 280;
-/** Watchlist and hotlists: symbol, price and two more columns side by side. */
+/** Watchlist: symbol, price and two more columns side by side. */
 const QUOTE_LIST_WIDTH = 320;
 const TOOL_WIDTH = 340;
 const TABLE_WIDTH = 420;
@@ -65,15 +63,6 @@ export const SECTIONS: SectionDef[] = [
     title: 'nav.watchlist',
     icon: Rows3,
     render: () => <Watchlist />,
-  },
-  {
-    id: 'hotlists',
-    group: 'markets',
-    description: 'nav.desc.hotlists',
-    defaultWidth: QUOTE_LIST_WIDTH,
-    title: 'nav.hotlists',
-    icon: Flame,
-    render: () => <Hotlists />,
   },
   {
     id: 'alerts',
@@ -169,7 +158,7 @@ export const SECTIONS: SectionDef[] = [
     id: 'portfolio',
     group: 'tools',
     description: 'nav.desc.portfolio',
-    defaultWidth: TOOL_WIDTH,
+    defaultWidth: TABLE_WIDTH,
     title: 'nav.portfolio',
     icon: Briefcase,
     render: () => <PortfolioPanel />,

@@ -2,13 +2,15 @@
 import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useT } from '../../i18n';
 import { fmtPrice, fmtSigned } from '../../sidebar/format';
+import { useWidth } from '../../ui/useWidth';
 import { fmtStrike } from '../chain';
+import { fmtMoney } from '../money';
 import { curve, strategyPnl } from './payoff';
 import type { CurvePoint, PricingEnv, Strategy } from './types';
 
-const W = 340;
-const H = 210;
-const PAD = { l: 44, r: 10, t: 10, b: 22 };
+/** Drawn at the measured width; this stands in before it is known. */
+const FALLBACK_W = 360;
+const PAD = { l: 52, r: 8, t: 18, b: 22 };
 const TICKS = 4;
 
 function niceStep(span: number, count: number): number {
@@ -39,6 +41,9 @@ export interface PayoffChartProps {
   /** Days from now of the slider curve, for its label. */
   sliderDays?: number;
   breakevens: readonly number[];
+  /** Price range of the expected move. */
+  band?: readonly [number, number] | null;
+  currency?: string | null;
 }
 
 /** Hover or arrow keys read the P&L of every curve at one price (the readout is also live text). */
@@ -50,8 +55,13 @@ export function PayoffChart({
   sliderSec,
   sliderDays = 0,
   breakevens,
+  band = null,
+  currency,
 }: PayoffChartProps) {
   const t = useT();
+  const [sizeRef, width] = useWidth();
+  const W = width || FALLBACK_W;
+  const H = W < 420 ? 230 : 300;
   const clipId = useId();
   const [at, setAt] = useState<number | null>(null);
   const [lo, hi] = range;
@@ -59,15 +69,12 @@ export function PayoffChart({
     () => curve(strategy, env, expirySec, [lo, hi]),
     [strategy, env, expirySec, lo, hi],
   );
-  const todayPts = useMemo<CurvePoint[]>(
-    () => curve(strategy, env, env.now, [lo, hi]),
-    [strategy, env, lo, hi],
-  );
-  const sliderPts = useMemo<CurvePoint[]>(
-    () => (sliderSec !== null ? curve(strategy, env, sliderSec, [lo, hi]) : []),
+  // The dashed curve: the value on the chosen date (today until the slider moves).
+  const datePts = useMemo<CurvePoint[]>(
+    () => curve(strategy, env, sliderSec ?? env.now, [lo, hi]),
     [strategy, env, sliderSec, lo, hi],
   );
-  const ys = [...expiryPts, ...todayPts, ...sliderPts].map((p) => p.y).filter(Number.isFinite);
+  const ys = [...expiryPts, ...datePts].map((p) => p.y).filter(Number.isFinite);
   const yMin = Math.min(0, ...ys);
   const yMax = Math.max(0, ...ys);
   const padY = (yMax - yMin || 1) * 0.08;
@@ -134,6 +141,7 @@ export function PayoffChart({
     <div
       className="opt-pay"
       data-testid="opt-payoff"
+      ref={sizeRef}
       role="group"
       tabIndex={0}
       aria-label={t('opt.sb.chart.label')}
@@ -144,6 +152,7 @@ export function PayoffChart({
         className="opt-pay-svg"
         viewBox={`0 0 ${W} ${H}`}
         width="100%"
+        height={H}
         role="img"
         aria-label={t('opt.sb.chart.label')}
         onPointerMove={fromPointer}
@@ -157,19 +166,35 @@ export function PayoffChart({
             <rect x={0} y={zeroY} width={W} height={Math.max(0, H - zeroY)} />
           </clipPath>
         </defs>
+        {band && band[1] > lo && band[0] < hi ? (
+          <g data-testid="opt-pay-band">
+            <rect
+              x={x(Math.max(lo, band[0]))}
+              y={PAD.t - 12}
+              width={x(Math.min(hi, band[1])) - x(Math.max(lo, band[0]))}
+              height={H - PAD.b - PAD.t + 12}
+              className="opt-pay-band"
+            />
+            <text x={x(Math.max(lo, band[0])) + 5} y={PAD.t} className="opt-axis">
+              {t('opx.band')}
+            </text>
+          </g>
+        ) : null}
         {yTicks.map((v) => (
           <g key={`y${v}`}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} className="opt-grid" />
-            <text x={PAD.l - 5} y={y(v) + 3} textAnchor="end" className="opt-axis">
-              {fmtPrice(v, 0)}
+            <text x={PAD.l - 6} y={y(v) + 4} textAnchor="end" className="opt-axis">
+              {fmtMoney(v, currency)}
             </text>
           </g>
         ))}
-        {xTicks.map((v) => (
-          <text key={`x${v}`} x={x(v)} y={H - 6} textAnchor="middle" className="opt-axis">
-            {fmtStrike(v)}
-          </text>
-        ))}
+        {xTicks
+          .filter((v) => spotX === null || Math.abs(x(v) - spotX) > 44)
+          .map((v) => (
+            <text key={`x${v}`} x={x(v)} y={H - 6} textAnchor="middle" className="opt-axis">
+              {fmtStrike(v)}
+            </text>
+          ))}
         {area ? (
           <g data-testid="opt-pay-tint">
             <path d={area} clipPath={`url(#${clipId}-up)`} className="opt-pay-profit" />
@@ -186,53 +211,29 @@ export function PayoffChart({
         />
         {spotX !== null ? (
           <g data-testid="opt-pay-spot">
-            <line
-              x1={spotX}
-              x2={spotX}
-              y1={PAD.t}
-              y2={H - PAD.b}
-              className="opt-spot-line"
-              strokeDasharray="3 3"
-            />
-            <text x={spotX + 3} y={PAD.t + 8} className="opt-axis">
-              {t('opt.sb.chart.spot')}
+            <line x1={spotX} x2={spotX} y1={PAD.t + 6} y2={H - PAD.b} className="opt-spot-line" />
+            <text x={spotX} y={H - 6} textAnchor="middle" className="opt-axis opt-axis-spot">
+              {fmtPrice(env.spot, 2)}
             </text>
           </g>
         ) : null}
-        {sliderPts.length ? (
-          <path
-            d={path(sliderPts)}
-            fill="none"
-            className="opt-pay-c-slider"
-            strokeWidth={1.4}
-            strokeDasharray="1 3"
-            strokeLinejoin="round"
-            data-testid="opt-pay-slider"
-          />
-        ) : null}
+        <g data-testid="opt-pay-expiry">
+          <path d={path(expiryPts)} clipPath={`url(#${clipId}-up)`} className="opt-pay-line up" />
+          <path d={path(expiryPts)} clipPath={`url(#${clipId}-dn)`} className="opt-pay-line down" />
+        </g>
         <path
-          d={path(todayPts)}
-          fill="none"
-          className="opt-pay-c-today"
-          strokeWidth={1.4}
-          strokeDasharray="4 3"
-          strokeLinejoin="round"
-          data-testid="opt-pay-today"
-        />
-        <path
-          d={path(expiryPts)}
-          fill="none"
-          className="opt-pay-c-expiry"
-          strokeWidth={1.8}
-          strokeLinejoin="round"
-          data-testid="opt-pay-expiry"
+          d={path(datePts)}
+          className="opt-pay-line opt-pay-date"
+          data-testid={sliderSec === null ? 'opt-pay-today' : 'opt-pay-slider'}
         />
         {breakevens
           .filter((b) => b >= lo && b <= hi)
           .map((b) => (
             <g key={`be${b}`} data-testid="opt-pay-be">
-              <line x1={x(b)} x2={x(b)} y1={zeroY - 4} y2={zeroY + 4} className="opt-pay-be" />
-              <title>{fmtPrice(b, 2)}</title>
+              <circle cx={x(b)} cy={zeroY} r={4} className="opt-pay-be" />
+              <text x={x(b)} y={zeroY - 9} textAnchor="middle" className="opt-axis opt-axis-spot">
+                {fmtPrice(b, 2)}
+              </text>
             </g>
           ))}
         {at !== null ? (
@@ -249,13 +250,7 @@ export function PayoffChart({
             {readout.map((r) => {
               const v = strategyPnl(strategy, at, r.sec, env);
               return Number.isFinite(v) ? (
-                <circle
-                  key={r.id}
-                  cx={x(at)}
-                  cy={y(v)}
-                  r={2.8}
-                  className={`opt-pay-dot opt-pay-c-${r.id}`}
-                />
+                <circle key={r.id} cx={x(at)} cy={y(v)} r={2.8} className="opt-pay-dot" />
               ) : null;
             })}
           </g>
@@ -268,7 +263,7 @@ export function PayoffChart({
         {readout.map((r) => {
           const v = strategyPnl(strategy, price, r.sec, env);
           return (
-            <span key={r.id} className={`opt-pay-c-${r.id}`} data-testid={`opt-pay-val-${r.id}`}>
+            <span key={r.id} data-testid={`opt-pay-val-${r.id}`}>
               {r.label}: {fmtSigned(v, 2)}
             </span>
           );

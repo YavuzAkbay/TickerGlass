@@ -1,24 +1,26 @@
-import { ArrowLeft } from 'lucide-react';
-import { useEffect } from 'react';
+import { ArrowLeft, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useT } from '../i18n';
+import { ScreenSizeButton } from '../navigator/SizeButton';
 import { useScreenerStatus } from '../screener/server/hooks';
 import { screenerMode } from '../screener/server/mode';
 import { useUiStore } from '../store/ui';
 import { IconButton } from '../ui/IconButton';
-import '../sidebar/watchlist/watchlist.css';
+import { Segmented } from '../ui/Segmented';
+import '../ui/section.css';
 import { BreadthSection } from './BreadthSection';
 import { HeatmapSection } from './HeatmapSection';
 import { IndexTiles } from './IndexTiles';
 import { MoversSection } from './MoversSection';
-import { OVERVIEW_UNIVERSE_IDS, OVERVIEW_UNIVERSES } from './model';
+import { OVERVIEW_UNIVERSE_IDS, OVERVIEW_UNIVERSES, SECTORS } from './model';
 import { useOverviewPrefs } from './prefs';
 import { RotationSection } from './RotationSection';
-import { SectorsSection } from './SectorsSection';
+import { PeriodToggle, SectorsSection } from './SectorsSection';
 import './overview.css';
 
 /**
- * Full-window market overview (ui store `screen === 'overview'`): index tiles, breadth gauges,
- * sector performance, top movers and a heatmap of one universe. docs/overview.md.
+ * The Market screen (ui store `screen === 'overview'`): index strip, heatmap with movers, breadth
+ * and rotation below it, and the sector list that narrows them. docs/overview.md.
  */
 export function OverviewPage() {
   const t = useT();
@@ -29,6 +31,8 @@ export function OverviewPage() {
   const { status } = useScreenerStatus();
   const server = screenerMode(status) === 'server';
   const asOf = status?.asOf ?? null;
+  const [picked, setPicked] = useState<string | null>(null);
+  const sector = SECTORS.find((s) => s.symbol === picked) ?? null;
 
   // Escape goes back to the charts (unless a dialog, popover or menu owns the key).
   useEffect(() => {
@@ -44,7 +48,7 @@ export function OverviewPage() {
   }, []);
 
   return (
-    <div className="ov-root" role="region" aria-label={t('ov.title')} data-testid="ov-root">
+    <div className="ov-root" role="region" aria-label={t('mkt.title')} data-testid="ov-root">
       <header className="ov-header">
         <IconButton
           icon={ArrowLeft}
@@ -54,35 +58,67 @@ export function OverviewPage() {
           data-testid="ov-back"
           onClick={() => useUiStore.getState().closeScreen()}
         />
-        <h1 className="ov-title">{t('ov.title')}</h1>
-        {server && asOf ? (
-          <span className="ov-asof" data-testid="ov-asof" title={t('hl.liveNote')}>
-            {t('hl.asOf', { date: asOf })}
-          </span>
+        <h1 className="ov-title">{t('mkt.title')}</h1>
+        {sector ? (
+          <button
+            type="button"
+            className="sx-chip ov-chip"
+            aria-pressed="true"
+            aria-label={t('mkt.removeSector', { sector: t(sector.name) })}
+            data-testid="ov-sector-chip"
+            onClick={() => setPicked(null)}
+          >
+            {t(sector.name)}
+            <X size={12} aria-hidden="true" />
+          </button>
         ) : null}
         <span className="ov-spacer" />
-        <div className="wl-seg ov-seg ov-universe" role="group" aria-label={t('ov.universe')}>
-          {OVERVIEW_UNIVERSE_IDS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={universeId === id}
-              data-testid={`ov-universe-${id}`}
-              onClick={() => useOverviewPrefs.getState().setUniverse(id)}
-            >
-              {t(OVERVIEW_UNIVERSES[id].label)}
-            </button>
-          ))}
+        <div className="ov-scope">
+          {server && asOf ? (
+            <span className="sx-hint ov-asof" data-testid="ov-asof" title={t('hl.liveNote')}>
+              {t('hl.asOf', { date: asOf })}
+            </span>
+          ) : null}
+          <Segmented
+            options={OVERVIEW_UNIVERSE_IDS.map((id) => ({
+              value: id,
+              label: t(OVERVIEW_UNIVERSES[id].label),
+            }))}
+            value={universeId}
+            onChange={(id) => useOverviewPrefs.getState().setUniverse(id)}
+            label={t('ov.universe')}
+            testId="ov-universe"
+          />
         </div>
+        <PeriodToggle value={period} onChange={setPeriod} />
+        <ScreenSizeButton />
       </header>
       <div className="ov-scroll">
-        <div className="ov-body">
-          <IndexTiles />
-          <BreadthSection universe={universe} />
-          <SectorsSection period={period} onPeriod={setPeriod} server={server} />
-          <RotationSection />
-          <MoversSection universe={universe} server={server} asOf={asOf} />
-          <HeatmapSection universe={universe} server={server} asOf={asOf} period={period} />
+        <IndexTiles />
+        <div className="sx-cols ov-cols">
+          <div className="ov-main">
+            <HeatmapSection
+              universe={universe}
+              server={server}
+              asOf={asOf}
+              period={period}
+              sector={sector}
+            />
+            <div className="ov-three">
+              <MoversSection
+                universe={universe}
+                server={server}
+                asOf={asOf}
+                sector={sector}
+                period={period}
+              />
+              <BreadthSection universe={universe} sector={sector ? t(sector.name) : null} />
+              <RotationSection highlight={picked} />
+            </div>
+          </div>
+          <aside className="sx-side">
+            <SectorsSection period={period} server={server} picked={picked} onPick={setPicked} />
+          </aside>
         </div>
       </div>
     </div>

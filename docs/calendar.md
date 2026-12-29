@@ -1,7 +1,29 @@
 # Calendar
 
-The Calendar section of the navigator lists upcoming **earnings** and **ex-dividend** dates for your
-watchlists or a whole screener class (stocks, ETFs, crypto, commodities), grouped by day.
+The Calendar section of the navigator is a month calendar with every kind of event together:
+US **economic releases**, **earnings** and **ex-dividend** dates, for your watchlists, all stocks
+or ETFs.
+
+- **Month**: Monday-first, with arrows to the months that fall within the 90 days both endpoints
+  allow, and **Today** when you have moved away. A day has one dot when something happens on it: red
+  for a high-importance release. The current month starts at this week, and late in the month it runs
+  on into the next one. Days without data (before yesterday, past the 90 days) are dimmed.
+- **Keyboard**: the grid is one tab stop. Arrow keys move by day and week, Home and End to the ends
+  of the week, Page Up and Page Down by month; Enter or Space chooses the day.
+- **Agenda**: the chosen day (today at first), then the next days that have events, seven days in
+  all. Releases show their time and name; high importance is red. Companies show Earnings or
+  Dividend with its yield, your symbols (held in the selected portfolio or on a watchlist) first,
+  then the largest; a day with more than five offers **Show all**.
+- **Wide**: when the panel fills the window the month is large, each day names up to three events,
+  and the agenda sits beside it.
+- **Honest blanks**: the company endpoint returns at most 500 dates, so the agenda says up to which
+  day they are listed, and a later day says they are not listed yet. A failed source keeps its
+  error and Retry; the other one still shows.
+- **Filter** (panel header; on phones in the month row): what to show (at least one stays on), which
+  companies (**My watchlists**, **All stocks** or **ETFs**) and **Only high importance**. Holdings on
+  no watchlist are not part of My watchlists.
+- **About these dates**, below the agenda, names the sources and time zone.
+- A company opens on the chart; the building icon on its row opens its Fundamentals.
 
 ## Where the dates come from
 

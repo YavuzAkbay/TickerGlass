@@ -190,14 +190,14 @@ describe('cells', () => {
       fiftyTwoWeekHigh: 150,
     });
     expect(cell('dayRange', quote)).toMatchObject({
-      bar: { pos: 0.5, tone: 'up' },
+      bar: { pos: 0.5 },
       title: '100.00 – 120.00',
     });
     expect(cell('week52Range', quote)).toMatchObject({
-      bar: { pos: 0.6, tone: 'up' },
+      bar: { pos: 0.6 },
       title: '52W 50.00 – 150.00',
     });
-    expect(cell('week52Range', q({ last: 1 })).bar).toEqual({ pos: null, tone: '' });
+    expect(cell('week52Range', q({ last: 1 })).bar).toEqual({ pos: null });
   });
 
   it('uses the browser locale for numbers', () => {

@@ -24,8 +24,9 @@ import { toast } from '../ui/Toast';
 import { emptyForm, formFromTransaction, type TxFormState } from './txForm';
 import type { TermSplit, TxKind } from '@tickerglass/portfolio';
 
-export type PortfolioTab = 'holdings' | 'activity' | 'performance' | 'analysis' | 'journal';
-export const ANALYSIS_SECTIONS = ['allocation', 'income', 'rebalance', 'gains'] as const;
+export type PortfolioTab =
+  'holdings' | 'income' | 'activity' | 'performance' | 'analysis' | 'journal';
+export const ANALYSIS_SECTIONS = ['allocation', 'correlation', 'rebalance', 'gains'] as const;
 export type AnalysisSection = (typeof ANALYSIS_SECTIONS)[number];
 export const TERM_SPLITS = ['1y', 'none'] as const;
 
@@ -37,21 +38,26 @@ export type IncomeView = (typeof INCOME_VIEWS)[number];
 export const REBALANCE_MODES = ['full', 'cash'] as const;
 export type RebalanceMode = (typeof REBALANCE_MODES)[number];
 
-/** The tab id read back from storage: the old `allocation` tab became Analysis; unknown is Holdings. */
-export function restoreTab(v: unknown): PortfolioTab {
+/**
+ * The tab id read back from storage: the old `allocation` tab became Analysis, Income left
+ * Analysis for its own tab, and anything unknown is Holdings.
+ */
+export function restoreTab(v: unknown, analysisSection?: unknown): PortfolioTab {
+  if (v === 'analysis' && analysisSection === 'income') return 'income';
   if (v === 'allocation') return 'analysis';
   return PORTFOLIO_TABS.includes(v as PortfolioTab) ? (v as PortfolioTab) : 'holdings';
 }
 
 export const PORTFOLIO_TABS: readonly PortfolioTab[] = [
   'holdings',
+  'income',
   'activity',
   'performance',
   'analysis',
   'journal',
 ];
 
-/** "Log trade for current symbol": consumed by the Activity tab once a portfolio is open. */
+/** "Log trade for current symbol": consumed by the panel once a portfolio is open. */
 export interface PendingTrade {
   symbol: string;
   symbolCurrency: string | null;
@@ -82,7 +88,9 @@ interface PortfolioState {
   privacy: boolean;
   /** Trade markers and the average-cost line on the chart. */
   chartOverlay: boolean;
-  /** Analysis tab: the open section, and the Income section's month/year bars. */
+  /** Holdings shows each position's trade back to the saved targets. */
+  showTrades: boolean;
+  /** Analysis tab: the open section. Income tab: month or year bars. */
   analysisSection: AnalysisSection;
   incomeView: IncomeView;
   /** Rebalance section: new-cash-only mode and fractional shares (the targets are server-side). */
@@ -100,10 +108,9 @@ interface PortfolioState {
   allocIncludeCash: boolean;
   holdingLimitPct: number;
   sectorLimitPct: number;
-  /** Performance tab: annual risk-free rate (percent) for Sharpe/Sortino, correlation section. */
+  /** Annual risk-free rate (percent) for Sharpe/Sortino, and the correlation lookback. */
   riskFreePct: number;
   corrLookback: CorrLookback;
-  corrOpen: boolean;
   /** Symbol filter of the Activity tab (set by "Show transactions" on a position). */
   activitySymbol: string;
   /** Journal entry open in the editor. */
@@ -210,7 +217,6 @@ export type CorrLookback = (typeof CORR_LOOKBACKS)[number];
 export const RISK_DEFAULTS = {
   riskFreePct: 0,
   corrLookback: '1Y' as CorrLookback,
-  corrOpen: false,
 };
 
 /** Risk prefs read back from storage; anything invalid falls back to its default. */
@@ -228,7 +234,6 @@ export function restoreRisk(
     corrLookback: CORR_LOOKBACKS.includes(p.corrLookback as CorrLookback)
       ? (p.corrLookback as CorrLookback)
       : RISK_DEFAULTS.corrLookback,
-    corrOpen: p.corrOpen === true,
   };
 }
 
@@ -244,6 +249,7 @@ export const usePortfolio = create<PortfolioState>()(
       holdingsSort: 'value',
       privacy: false,
       chartOverlay: true,
+      showTrades: false,
       ...ANALYSIS_DEFAULTS,
       ...ALLOCATION_DEFAULTS,
       ...RISK_DEFAULTS,
@@ -284,7 +290,6 @@ export const usePortfolio = create<PortfolioState>()(
         sectorLimitPct: s.sectorLimitPct,
         riskFreePct: s.riskFreePct,
         corrLookback: s.corrLookback,
-        corrOpen: s.corrOpen,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<
@@ -310,13 +315,12 @@ export const usePortfolio = create<PortfolioState>()(
             | 'sectorLimitPct'
             | 'riskFreePct'
             | 'corrLookback'
-            | 'corrOpen'
           >
         >;
         return {
           ...current,
           activeId: typeof p.activeId === 'string' ? p.activeId : null,
-          tab: restoreTab(p.tab),
+          tab: restoreTab(p.tab, p.analysisSection),
           range: (['1M', '3M', 'YTD', '1Y', 'All'] as const).includes(p.range as RangeId)
             ? (p.range as RangeId)
             : 'All',
@@ -636,6 +640,7 @@ export function resetPortfolioStore(): void {
     holdingsSort: 'value',
     privacy: false,
     chartOverlay: true,
+    showTrades: false,
     ...ALLOCATION_DEFAULTS,
     ...RISK_DEFAULTS,
     rebalanceDrafts: {},

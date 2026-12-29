@@ -8,4 +8,4 @@ export type { IndicatorResolver, SignalBuild } from './signals';
 export { commissionOf, runBacktest } from './engine';
 export { computeStats } from './stats';
 export type { StatsInput } from './stats';
-export { emptyRule, newStrategy, parseStrategy, parseStrategies } from './parse';
+export { MAX_CONDITIONS, emptyRule, newStrategy, parseStrategy, parseStrategies } from './parse';

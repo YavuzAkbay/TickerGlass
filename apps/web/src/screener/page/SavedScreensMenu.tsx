@@ -1,13 +1,4 @@
-import {
-  Bell,
-  BellOff,
-  BookmarkPlus,
-  ChevronDown,
-  Pencil,
-  Save,
-  Share2,
-  Trash2,
-} from 'lucide-react';
+import { Bell, BellOff, BookmarkPlus, Pencil, Save, Share2, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAlerts } from '../../alerts/store';
 import type { AlertChannels } from '../../api/alerts';
@@ -194,25 +185,27 @@ export function SavedScreensMenu({ draft, columns, activeId, presets, onLoad, on
       <button
         type="button"
         ref={setBtn}
-        className={`scr-drop${active ? ' on' : ''}`}
+        className={`io-btn scr-save${active ? ' on' : ''}`}
+        aria-label={active ? active.name : t('scx.save')}
         aria-haspopup="dialog"
         aria-expanded={open}
+        title={t('scr.scr.screens')}
         data-testid="scr-screens-btn"
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="scr-screens-name">{active ? active.name : t('scr.scr.screens')}</span>
+        <Bell size={14} aria-hidden="true" />
+        <span className="scr-screens-name">{active ? active.name : t('scx.save')}</span>
         {dirty ? (
           <span className="scr-screens-dirty" title={t('scr.scr.modified')}>
             *
           </span>
         ) : null}
-        <ChevronDown size={12} aria-hidden="true" />
       </button>
       <Popover
         anchor={btn}
         open={open}
         onClose={() => setOpen(false)}
-        placement="bottom-start"
+        placement="bottom-end"
         className="scr-screens-pop"
         sheet
         ignore={[btn]}

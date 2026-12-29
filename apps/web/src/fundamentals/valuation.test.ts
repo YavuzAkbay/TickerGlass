@@ -8,6 +8,7 @@ import {
   currentMultiples,
   fmtMetric,
   spreadOf,
+  verdictOf,
   valuationByPeriod,
 } from './valuation';
 
@@ -50,6 +51,17 @@ const bars = closesToColumns([
 ]);
 
 describe('valuationByPeriod', () => {
+  it('falls back to the balance sheet share count when per-share lines are missing', () => {
+    const f = structuredClone(annual);
+    const fin = f.financials!;
+    delete fin.income!.rows['Diluted EPS'];
+    delete fin.income!.rows['Diluted Average Shares'];
+    fin.balance!.rows['Ordinary Shares Number'] = [10, 10];
+    const y24 = valuationByPeriod(linesOf(fundamentalsOf(f)!, 'Annual')!, bars, 5)[1]!;
+    expect(y24.values.pe).toBe(20);
+    expect(y24.values.ps).toBe(2);
+  });
+
   it('prices each fiscal year at its end and derives the five multiples', () => {
     const rows = valuationByPeriod(lines, bars, 5);
     expect(rows.map((r) => r.t)).toEqual([D('2023-12-31'), D('2024-12-31')]);
@@ -127,5 +139,21 @@ describe('barsNeeded / fmtMetric', () => {
     expect(fmtMetric('pe', 143.2)).toBe('143x');
     expect(fmtMetric('fcfYield', 3.21)).toBe('3.2%');
     expect(fmtMetric('pb', null)).toBe('—');
+  });
+});
+
+describe('verdictOf', () => {
+  const spread = { min: 10, median: 20, max: 30, n: 3 };
+
+  it('compares with the median, a yield the other way round', () => {
+    expect(verdictOf('pe', 25, spread)).toBe('dearer');
+    expect(verdictOf('pe', 15, spread)).toBe('cheaper');
+    expect(verdictOf('fcfYield', 25, spread)).toBe('cheaper');
+  });
+
+  it('says nothing without three periods or a value', () => {
+    expect(verdictOf('pe', 25, { ...spread, n: 2 })).toBeNull();
+    expect(verdictOf('pe', null, spread)).toBeNull();
+    expect(verdictOf('pe', 20, spread)).toBeNull();
   });
 });

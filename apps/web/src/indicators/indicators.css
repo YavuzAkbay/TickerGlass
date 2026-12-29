@@ -15,7 +15,7 @@
   height: 22px;
   padding: 0 8px 0 6px;
   border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface) 60%, transparent);
   color: var(--text);
   white-space: nowrap;
@@ -48,7 +48,7 @@
 }
 .ind-legend-open:focus-visible {
   outline: var(--focus-ring);
-  border-radius: 3px;
+  border-radius: var(--radius-tag);
 }
 .ind-legend-name {
   font-weight: 500;
@@ -78,7 +78,7 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-tag);
   background: transparent;
   color: var(--text);
   cursor: pointer;

@@ -162,13 +162,3 @@ export function periodReturn(
   if (isNum(live) && isNum(baseClose) && baseClose > 0) return (live / baseClose - 1) * 100;
   return isNum(serverPercent) ? serverPercent : null;
 }
-
-/** Position of `value` within [low, high] as 0..100, null when it cannot be placed. */
-export function rangePercent(
-  value: number | null | undefined,
-  low: number | null | undefined,
-  high: number | null | undefined,
-): number | null {
-  if (!isNum(value) || !isNum(low) || !isNum(high) || high <= low) return null;
-  return Math.max(0, Math.min(100, ((value - low) / (high - low)) * 100));
-}

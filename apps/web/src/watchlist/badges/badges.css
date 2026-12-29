@@ -15,7 +15,7 @@
   gap: 2px;
   padding: 1px 3px;
   border: 0;
-  border-radius: var(--radius-control, 4px);
+  border-radius: var(--radius-tag);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -44,9 +44,6 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 4px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
   color: var(--muted);
 }
 .rb-fdot {
@@ -57,14 +54,7 @@
 }
 .rb-stale,
 .rb-missing {
-  border-color: var(--down);
   color: var(--down);
-}
-.rb-delayed,
-.rb-pre,
-.rb-post {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .rb-closed .rb-fdot {
   background: transparent;

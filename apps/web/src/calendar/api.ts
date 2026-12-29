@@ -1,15 +1,14 @@
-/** `GET /api/calendar`: earnings and ex-dividend dates across a scope (watchlists or a screener class). */
+/** `GET /api/calendar`: earnings and ex-dividend dates across a scope (watchlists or a screener class;
+ * only the classes that have such dates are offered). */
 import { CALENDAR_TTL_MS, createRequestCache } from './requestCache';
 
 export { CALENDAR_TTL_MS };
 
-export const CALENDAR_SCOPES = ['watchlists', 'stocks', 'etfs', 'crypto', 'commodities'] as const;
+export const CALENDAR_SCOPES = ['watchlists', 'stocks', 'etfs'] as const;
 export type CalendarScope = (typeof CALENDAR_SCOPES)[number];
 
 export const CALENDAR_KINDS = ['earnings', 'dividend'] as const;
 export type CalendarKind = (typeof CALENDAR_KINDS)[number];
-
-export const CALENDAR_RANGES = [7, 14, 30, 90] as const;
 
 export interface CalendarParams {
   scope: CalendarScope;

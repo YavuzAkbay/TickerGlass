@@ -4,8 +4,9 @@ import { useCapabilities } from '../api/provider';
 import { useT } from '../i18n';
 import type { LiveQuote } from '../quotes/types';
 import { fmtCompact, fmtPrice, isNum } from '../sidebar/format';
+import { Gauge } from '../ui/Gauge';
 import { fundamentalsCache, symbolKey, type SymbolInfoStats } from './api';
-import { finiteOrNull as num, rangePercent, textOrDash as text } from './helpers';
+import { finiteOrNull as num, textOrDash as text } from './helpers';
 import { useCachedFetch } from './hooks';
 import { ErrorLine, Skeleton } from './parts';
 import { useSectionOpen } from './prefs';
@@ -17,13 +18,15 @@ interface Props {
   quote: LiveQuote | undefined;
   /** False when the pane shows the market cap itself. */
   showMarketCap?: boolean;
+  /** False when the pane draws the 52-week range itself. */
+  showRange?: boolean;
 }
 
 /**
  * Key stats from the live quote (free), and behind "More stats" the `/fundamentals` ones
  * (P/E, beta, yield, sector): those are only asked for once that is opened.
  */
-export function KeyStats({ symbol, quote, showMarketCap = true }: Props) {
+export function KeyStats({ symbol, quote, showMarketCap = true, showRange = true }: Props) {
   const t = useT();
   return (
     <Section id="keyStats" title={t('si.keyStats')} testId="si-keystats">
@@ -31,6 +34,7 @@ export function KeyStats({ symbol, quote, showMarketCap = true }: Props) {
         symbol={symbol ? symbolKey(symbol) : null}
         quote={quote}
         showMarketCap={showMarketCap}
+        showRange={showRange}
       />
     </Section>
   );
@@ -49,10 +53,12 @@ function KeyStatsBody({
   symbol,
   quote,
   showMarketCap,
+  showRange,
 }: {
   symbol: string | null;
   quote: LiveQuote | undefined;
   showMarketCap: boolean;
+  showRange: boolean;
 }) {
   const t = useT();
   const caps = useCapabilities();
@@ -68,7 +74,6 @@ function KeyStatsBody({
   const avgVolume = num(quote?.averageVolume) ?? num(info?.averageVolume);
   const low = num(quote?.fiftyTwoWeekLow) ?? num(info?.fiftyTwoWeekLow);
   const high = num(quote?.fiftyTwoWeekHigh) ?? num(info?.fiftyTwoWeekHigh);
-  const pos = rangePercent(quote?.last, low, high);
   const MoreChevron = moreOpen ? ChevronDown : ChevronRight;
 
   return (
@@ -78,17 +83,22 @@ function KeyStatsBody({
         {showMarketCap ? <Row label={t('si.marketCap')}>{fmtCompact(marketCap)}</Row> : null}
         <Row label={t('si.avgVolume')}>{fmtCompact(avgVolume)}</Row>
       </dl>
-      <div className="si-range" data-testid="si-range52">
-        <div className="si-range-head">
-          <span>{t('si.range52')}</span>
-          <span className="rs-num">
-            {fmtPrice(low)} – {fmtPrice(high)}
-          </span>
+      {showRange ? (
+        <div className="si-range" data-testid="si-range52">
+          <div className="si-range-head">
+            <span>{t('si.range52')}</span>
+            <span className="rs-num">
+              {fmtPrice(low)} – {fmtPrice(high)}
+            </span>
+          </div>
+          <Gauge
+            lo={low ?? 0}
+            hi={high ?? 1}
+            value={low !== null && high !== null && high > low ? num(quote?.last) : null}
+            label={`${t('si.range52')} ${fmtPrice(low)} – ${fmtPrice(high)}`}
+          />
         </div>
-        <div className="si-range-track" aria-hidden="true">
-          {pos !== null ? <span className="si-range-dot" style={{ left: `${pos}%` }} /> : null}
-        </div>
-      </div>
+      ) : null}
 
       {showMore ? (
         <>

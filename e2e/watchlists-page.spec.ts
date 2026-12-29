@@ -78,6 +78,12 @@ test('first appearance staggers the page rows (--i) and drops the marker afterwa
   await expect(row(page, 'MSFT')).not.toHaveAttribute('data-stg', '', { timeout: 2000 });
 });
 
+/** Columns, presets and density sit in the page's ⋯ menu. */
+async function openColumns(page: Page) {
+  await page.getByTestId('wlp-more').click();
+  await page.getByRole('menuitem', { name: 'Columns' }).click();
+}
+
 const row = (page: Page, symbol: string) => page.getByTestId(`wlp-row-${symbol}`);
 const pageRows = (page: Page) => page.locator('.wlp-body .wlp-sym-text');
 const grid = (page: Page) => page.getByRole('grid', { name: 'Watchlist symbols' });
@@ -94,16 +100,16 @@ test('opens from the sidebar, shows quotes and breadth, Enter opens the chart', 
   await page.waitForFunction(() => window.chart?.getState() != null);
   await openScreen(page);
 
-  // Full takeover: the shell's top bar is hidden, the page header is there.
-  await expect(page.getByRole('toolbar', { name: 'Chart toolbar' })).toBeHidden();
+  // The top bar stays above the screen, the page header is there.
+  await expect(page.getByRole('toolbar', { name: 'Chart toolbar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Watchlists' })).toBeVisible();
   await expect(tabByName(page, 'Tech')).toBeVisible();
 
-  // Breadth strip from the mocked quotes: 2 up, 1 down, top mover TSLA +3 %.
+  // The chart's header line from the mocked quotes: 2 up, 1 down.
   await expect(page.getByTestId('wlp-overview')).toContainText('3 symbols');
   await expect(page.getByTestId('wlp-overview')).toContainText('2 up');
   await expect(page.getByTestId('wlp-overview')).toContainText('1 down');
-  await expect(page.getByTestId('wlp-overview')).toContainText('TSLA');
+  await expect(page.getByTestId('wlp-overview')).toContainText('Average +0.67%');
 
   // Table shows the (synthetic) resolved names once they arrive.
   await expect(page.getByTestId('wlp-cell-name-AAPL')).toContainText('Synthetic', {
@@ -226,22 +232,22 @@ test('Alt+Arrow reorders a column header (kept focused, synced); a preset swaps 
 
   await expect
     .poll(() => headOrder(page))
-    .toEqual(['name', 'last', 'change', 'changePercent', 'volume', 'dayRange', 'trend']);
+    .toEqual(['name', 'last', 'changePercent', 'trend', 'relVolume', 'week52Range']);
   await page.getByTestId('wlp-col-last').focus();
   await page.keyboard.press('Alt+ArrowRight');
   await expect
     .poll(() => headOrder(page))
-    .toEqual(['name', 'change', 'last', 'changePercent', 'volume', 'dayRange', 'trend']);
+    .toEqual(['name', 'changePercent', 'last', 'trend', 'relVolume', 'week52Range']);
   await expect(page.getByTestId('wlp-col-last')).toBeFocused();
   await expect
     .poll(
       () =>
         (server.settings.get('watchlist.page.prefs') as { columns: string[] } | undefined)?.columns,
     )
-    .toEqual(['name', 'change', 'last', 'changePercent', 'volume', 'dayRange', 'trend']);
+    .toEqual(['name', 'changePercent', 'last', 'trend', 'relVolume', 'week52Range']);
 
   // Presets live in the columns menu.
-  await page.getByTestId('wlp-columns-btn').click();
+  await openColumns(page);
   await page.getByRole('menuitem', { name: 'Presets' }).click();
   await page.getByRole('menuitem', { name: 'Minimal' }).click();
   await expect.poll(() => headOrder(page)).toEqual(['name', 'last', 'changePercent']);
@@ -293,7 +299,7 @@ test('snapshot columns: values, sort covers rows without a snapshot, no fetch wh
   expect(snap.requests).toEqual([]);
 
   // Technical preset adds the columns and fetches the whole list once.
-  await page.getByTestId('wlp-columns-btn').click();
+  await openColumns(page);
   await page.getByRole('menuitem', { name: 'Presets' }).click();
   await page.getByRole('menuitem', { name: /^Technical/ }).click();
   await expect(page.getByTestId('wlp-cell-perf1m-AAPL')).toHaveText('+4.50%');
@@ -329,4 +335,107 @@ test('snapshot columns show "—" with a tooltip when the server screener is not
   await expect(cell).toHaveText('—');
   await expect(cell).toHaveAttribute('title', 'Server screener not available');
   expect(snap.requests).toHaveLength(1); // one failed call, no retry storm
+});
+
+test('day chart: best to worst, click and Enter select the row, ⋯ hides it for good', async ({
+  page,
+  server,
+}) => {
+  await mockMarket(page, { quotes: QUOTES });
+  await seed(page, server);
+  await page.goto('/?feed=synthetic');
+  await page.waitForFunction(() => window.chart?.getState() != null);
+  await openScreen(page);
+
+  const chart = page.locator('.wlp-content').getByTestId('wlx-daychart');
+  await expect(chart.getByRole('button')).toHaveCount(3);
+  await expect
+    .poll(() =>
+      chart.getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('data-symbol'))),
+    )
+    .toEqual(['TSLA', 'AAPL', 'MSFT']);
+  await chart.getByRole('button', { name: /^MSFT/ }).click();
+  await expect(row(page, 'MSFT')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('wlp-detail')).toContainText('MSFT');
+  await chart.getByRole('button', { name: /^AAPL/ }).hover();
+  await expect(chart.getByRole('tooltip')).toContainText('101');
+
+  // One tab stop; arrows move from best (left) to worst (right).
+  await chart.locator('[data-symbol="MSFT"]').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(chart.locator('[data-symbol="AAPL"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'AAPL')).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByTestId('wlp-more').click();
+  await page.getByRole('menuitem', { name: 'Show chart' }).click();
+  await expect(page.getByTestId('wlx-daychart')).toHaveCount(0);
+  await page.reload();
+  await page.waitForFunction(() => window.chart?.getState() != null);
+  await page.keyboard.press('Alt+Shift+w');
+  await expect(row(page, 'AAPL')).toBeVisible();
+  await expect(page.getByTestId('wlx-daychart')).toHaveCount(0);
+});
+
+test('detail pane jumps: Fundamentals sets the symbol, closes the screen and opens it', async ({
+  page,
+  server,
+}) => {
+  await mockMarket(page, { quotes: QUOTES });
+  await seed(page, server);
+  // The section it lands on asks for peers, which the sandbox does not cover.
+  await page.route('**/api/peers/**', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.goto('/?feed=synthetic');
+  await page.waitForFunction(() => window.chart?.getState() != null);
+  await openScreen(page);
+
+  await row(page, 'TSLA').click();
+  await page.getByTestId('si-jump-fundamentals').click();
+  await expect(page.getByTestId('wlp-root')).toHaveCount(0);
+  await expect.poll(() => chartSymbol(page)).toBe('TSLA');
+  await expect(page.getByRole('tabpanel', { name: 'Fundamentals', exact: true })).toBeVisible();
+});
+
+test('the page has one row above the content; narrow, tabs and filter fold', async ({
+  page,
+  server,
+}) => {
+  await mockMarket(page, { quotes: QUOTES });
+  await seed(page, server);
+  await page.goto('/?feed=synthetic');
+  await page.waitForFunction(() => window.chart?.getState() != null);
+  await openScreen(page);
+
+  await expect(page.getByTestId('wlp-filter')).toBeVisible();
+  await expect(page.getByTestId('wlp-find')).toBeHidden();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect(page.getByTestId('wlp-filter')).toBeHidden();
+  await page.getByTestId('wlp-find').click();
+  await expect(page.getByTestId('wlp-filter')).toBeFocused();
+  await page.getByTestId('wlp-filter').fill('tsl');
+  await expect(pageRows(page)).toHaveText(['TSLA']);
+  await page.getByTestId('wlp-filter').fill('');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tabByName(page, 'Tech')).toBeHidden();
+  await expect(page.getByTestId('wlp-switcher')).toHaveText('Tech');
+});
+
+test('the sidebar header is the list switcher, with the table right under it', async ({
+  page,
+  server,
+}) => {
+  await mockMarket(page, { quotes: QUOTES });
+  await seed(page, server);
+  await page.goto('/?feed=synthetic');
+  await page.waitForFunction(() => window.chart?.getState() != null);
+  await openPanel(page);
+
+  const head = page.locator('.nav-head');
+  await expect(head.getByTestId('wl-switcher')).toHaveText('Tech');
+  const gap = await page.evaluate(
+    () =>
+      document.querySelector('.wl-head')!.getBoundingClientRect().top -
+      document.querySelector('.nav-head')!.getBoundingClientRect().bottom,
+  );
+  expect(gap).toBeLessThanOrEqual(1);
 });

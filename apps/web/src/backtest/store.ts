@@ -12,6 +12,7 @@ import {
 } from '@tickerglass/backtest';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { BacktestProblem } from './run';
 
 export type StrategyPatch = Partial<Omit<Strategy, 'id' | 'schemaVersion'>>;
 
@@ -115,6 +116,12 @@ export const activeStrategy = (
 
 // ------------------------------------------------------------- last run
 
+/** Why an indicator of the rules has no values. */
+export interface RunProblem {
+  title: string;
+  message: string;
+}
+
 export interface BacktestRun {
   strategyId: string;
   symbol: string;
@@ -122,8 +129,13 @@ export interface BacktestRun {
   /** Wall clock, ms. */
   ranAt: number;
   result: BacktestResult;
-  /** Indicator operands not found on the chart (their conditions never held). */
+  /** Bar times (unix seconds) and closes the run used, for the date axis and the holding line. */
+  time: number[];
+  close: number[];
+  /** Indicator operands without values (their conditions never held). */
   missing: IndicatorOperand[];
+  /** The reasons known for them. */
+  problems: RunProblem[];
   /** Price decimals of the symbol. */
   decimals: number;
   timezone: string;
@@ -132,11 +144,14 @@ export interface BacktestRun {
 interface RunStore {
   run: BacktestRun | null;
   error: string | null;
-  set: (patch: Partial<Pick<RunStore, 'run' | 'error'>>) => void;
+  /** What kind of problem `error` is, to offer the matching fix. */
+  problem: BacktestProblem | null;
+  set: (patch: Partial<Pick<RunStore, 'run' | 'error' | 'problem'>>) => void;
 }
 
 export const useBacktestRun = create<RunStore>()((set) => ({
   run: null,
   error: null,
+  problem: null,
   set: (patch) => set(patch),
 }));

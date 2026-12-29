@@ -27,7 +27,7 @@ export const clampWidth = (px: number): number =>
 /** Default column sets (the first-run prefs of each surface). */
 export const DEFAULT_COLUMNS: Record<Surface, ColumnId[]> = {
   sidebar: ['last', 'changePercent', 'trend'],
-  page: ['name', 'last', 'change', 'changePercent', 'volume', 'dayRange', 'trend'],
+  page: ['name', 'last', 'changePercent', 'trend', 'relVolume', 'week52Range'],
 };
 
 export interface BuiltinPreset {

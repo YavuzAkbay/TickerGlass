@@ -170,3 +170,16 @@ export function fmtMetric(metric: Metric, v: number | null | undefined): string 
   if (metric === 'fcfYield') return `${v.toFixed(1)}%`;
   return `${v.toFixed(Math.abs(v) >= 100 ? 0 : 1)}x`;
 }
+
+/**
+ * How today's multiple sits against the median of its own past; null with fewer than three
+ * periods, or at the median. A yield reads the other way round: more of it is cheaper.
+ */
+export function verdictOf(
+  metric: Metric,
+  current: number | null | undefined,
+  spread: Spread | null,
+): 'dearer' | 'cheaper' | null {
+  if (!isNum(current) || !spread || spread.n < 3 || current === spread.median) return null;
+  return current > spread.median === (metric !== 'fcfYield') ? 'dearer' : 'cheaper';
+}

@@ -32,6 +32,7 @@ import {
   countRules,
   type EditFormula,
   type EditGroup,
+  type EditNode,
   type EditRule,
   type RuleIssue,
 } from './rules';
@@ -101,6 +102,55 @@ export function RuleBuilder({ draft, onChange, fields, issues, onManageScripts }
         ) : null}
       </div>
     </section>
+  );
+}
+
+/** The full editor of one node (rule, formula or group), for a condition card. */
+export function NodeEditor({
+  node,
+  root,
+  fields,
+  issues,
+  onChange,
+  onManageScripts,
+}: {
+  node: EditNode;
+  root: EditGroup;
+  fields: readonly FieldDef[];
+  issues: readonly RuleIssue[];
+  onChange: (next: EditGroup) => void;
+  onManageScripts?: (() => void) | undefined;
+}) {
+  const index = fieldIndex(fields);
+  const issue = issues.find((i) => i.key === node.key);
+  if (isGroup<EditGroup>(node))
+    return (
+      <GroupView
+        group={node}
+        root={root}
+        index={index}
+        fields={fields}
+        issues={issues}
+        onChange={onChange}
+        onAdd={(groupKey) => {
+          const def = defaultField(fields);
+          if (def) onChange(addNode(root, groupKey, newRule(def)));
+        }}
+        onManageScripts={onManageScripts}
+      />
+    );
+  if (isFormula<EditFormula>(node))
+    return <FormulaRow rule={node} root={root} fields={fields} issue={issue} onChange={onChange} />;
+  return (
+    <RuleRow
+      rule={node}
+      root={root}
+      index={index}
+      fields={fields}
+      issue={issue}
+      onChange={onChange}
+      onManageScripts={onManageScripts}
+    />
   );
 }
 

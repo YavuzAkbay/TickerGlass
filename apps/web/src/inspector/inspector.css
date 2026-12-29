@@ -103,17 +103,17 @@
   flex: none;
   gap: 2px;
   margin: 0 16px;
-  padding: 3px;
+  padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--input-bg);
 }
 .insp-settings .dlg-tab {
   flex: 1 0 auto;
-  height: 26px;
+  height: calc(var(--control-h) - 6px);
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-inner);
   color: var(--muted);
   font-size: var(--font-size-sm);
   font-weight: 550;

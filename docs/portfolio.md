@@ -51,7 +51,7 @@ and its live price.
   Chips fill in the **Last** price, the **Max** quantity of a sell, and **Now** / **Yesterday** for
   the date. A total line shows the cost, proceeds or net income. **Add & new** (Shift+Enter) saves
   and keeps the form open with the same type, symbol, currency and date.
-- **Quick-trade line** (Holdings and Activity): type one line and press Enter. The preview under it
+- **Quick-trade line** (on top of Holdings and Activity; at full width, the side column): type one line and press Enter. The preview under it
   shows what will be saved; Tab opens the full form with the line filled in instead. The saved row
   can be undone from the toast.
 
@@ -113,16 +113,37 @@ and query id) instead of a CSV file. It is an extra: CSV import keeps working wi
 
 ## 4. Holdings
 
-Total value with today's change, then unrealized and realized P&L, total return, dividends, the
-invested amount and cash. One row per position: value and day change, quantity at average cost,
-unrealized P&L, and a hairline showing its weight. Sort by value, day change, P&L or name (the
-choice is remembered); a filter box appears above ten positions. Click a row to open the symbol on
-the chart. Fully sold symbols are listed under **Closed positions** with their realized P&L.
+Above the holdings, and only on this tab: total value, today's change and the unrealized gain, then
+total return, realized P&L, dividends, the invested amount and cash. The value curve follows, over
+1M / 3M / YTD / 1Y / All. Its dashed line is the same money put into the
+benchmark: it starts at the same value and receives the same deposits and withdrawals (the same
+buys and sells when no cash is recorded).
+
+The tabs are **Holdings**, **Income**, **Activity**, **Performance**, **Analysis** and **Journal**.
+When the panel is too narrow for all six, the tab row scrolls sideways.
+
+Docked beside the chart, each position is two lines: value and day change, quantity at average cost,
+unrealized P&L, and a hairline showing its weight. Expanded to full width, Holdings is a table with
+shares, average, last, value, gain, weight and today, plus the cash. Sort by value, day change, P&L
+or name (the choice is remembered); a filter box appears above ten positions. Click a row to open
+the symbol on the chart. Fully sold symbols are listed under **Closed positions** with their
+realized P&L.
+
+With rebalance targets per holding, the weight is measured against the whole portfolio (cash
+included) and drawn on a gauge around the target. **Show trades to target** adds what to buy or sell
+to get back, using the Rebalance mode and fractional setting; press a trade to open it in the
+transaction form. Without targets the weight is the share of the holdings, and **Set targets** opens
+Rebalance. With sector targets the gauges appear under **By sector** instead.
+
+Beside the table (below the positions when docked): **What moved it today**, in money per holding,
+and the split **By sector**. At full width the quick-trade line sits on top of that column.
 
 The eye button blurs every amount (percentages stay visible), e.g. for screen sharing.
 
 Activity is grouped by month with the month's net cash flow. Filter by symbol and by type (Buys,
-Sells, Income, Cash, Other); imports and their **Undo** sit in a collapsed **Imports** section.
+Sells, Income, Cash, Other); imports and their **Undo** sit in a collapsed **Imports** section. A
+journal entry linked to a trade shows under it with the start of its note; a buy or sell without one
+offers **Add note** (also in the row's menu).
 
 ### On the chart
 
@@ -133,82 +154,7 @@ held quantity and its gain since the average cost.
 
 The day change uses the previous close for all shares, including shares bought today.
 
-## 5. Performance
-
-A time-weighted return (TWR) of the portfolio against the benchmark over 1M / 3M / YTD / 1Y / All,
-from daily closes, with max drawdown.
-
-- With deposits and withdrawals recorded, value = holdings + cash, and deposits and withdrawals are
-  the external flows.
-- Without them, value = holdings (+ income received), and buys and sells are the flows.
-- Deposits and buys count as invested from the start of their day. Withdrawals and sells count at
-  the end of it.
-- If the recorded cash goes clearly negative (deposits are missing from the history), the tab falls
-  back to the holdings-only method and says so.
-
-Record every split. Charts use split-adjusted closes, so a missing split shows up as a jump.
-
-### Risk metrics
-
-Under the stats, a **Risk** group is computed on the selected range from the daily returns of the
-TWR series (ratios of consecutive growth factors, so deposits and withdrawals do not count).
-
-- **Volatility**: sample standard deviation of the daily returns, annualised by the square root of
-  the periods per year. Periods per year is read from the series itself (returns divided by the
-  years spanned), so a stock-only portfolio scales by about 252 and one with crypto by about 365.
-- **Beta**: covariance of the portfolio and benchmark daily returns divided by the benchmark's
-  variance, on days both have a value. Shown only with a benchmark.
-- **Sharpe**: (mean return minus the per-period risk-free rate) divided by the standard
-  deviation, times the square root of the periods per year.
-- **Sortino**: the same numerator over the downside deviation, the root mean square of the
-  returns below the risk-free rate (all periods in the denominator).
-- **Risk-free rate**: annual percent, default 0, editable under the figures and remembered in this
-  browser; spread evenly over the periods.
-- Fewer than 20 returns in the range, or no variation, shows "—". Short ranges (1M) therefore
-  often show no risk figures. Max drawdown stays in the stats above.
-
-### Correlation
-
-The collapsible **Correlation of holdings** section (closed by default, loaded only when opened)
-shows a matrix of the Pearson correlation of daily returns between your open holdings, coloured
-red (-1) through grey (0) to green (+1). Pick a 3M, 6M or 1Y lookback; the average pairwise
-correlation is shown beside it.
-
-- Only the 10 largest holdings by current value are included (a note says when there are more).
-- Each pair uses the days both symbols have a return, and needs at least 20 of them; otherwise the
-  cell is "–". A symbol with no price history is listed in a note.
-- Correlation uses price returns in each symbol's own currency, so it ignores exchange-rate moves.
-
-## 6. Analysis
-
-The Analysis tab holds analysis sections behind a picker at its top: **Allocation**, **Income**, **Rebalance** and **Gains**.
-The choice (and the Income bars' month/year toggle, the Rebalance mode, the Gains settings) is remembered in this browser. An older saved
-"Allocation" tab opens Analysis.
-
-### Allocation
-
-The Allocation section shows how the portfolio is spread, as a donut and a legend with a weight bar
-per slice. Group by holding, sector, industry, country, currency or asset class; "Include cash"
-adds the cash balances (one slice, or per currency when grouping by currency). Only the eight
-largest slices get their own colour, the rest fold into "Other".
-
-- Values are the live base-currency market values. Positions with no price or exchange rate are
-  left out and counted in a note under the list.
-- Sector and industry come from the screener snapshot, falling back to the fundamentals data for
-  symbols it does not cover; asset class comes from the symbol's provider type. Anything unknown
-  is "Unclassified" until it loads.
-- Country is the _listing_ country, read from the symbol suffix (`.L` United Kingdom, `.DE`
-  Germany, no suffix United States, `-USD` Crypto). It is where the symbol trades, not where the
-  company is based.
-- A red banner lists every holding above the holding limit (default 20 %) and every sector above
-  the sector limit (default 40 %), as a share of the whole portfolio including cash, whatever the
-  "Include cash" toggle says (short positions and overdrawn cash are left out; 0 turns a limit
-  off). Both limits
-  are editable at the bottom of the tab and, like the grouping and the cash toggle, are remembered
-  in this browser.
-- Hide amounts blurs the money figures; weights stay visible.
-
-### Income
+### Income tab
 
 Dividends received and an estimate of the next 12 months. Every figure is before withholding tax
 (gross) unless it says net; the withholding total and a net estimate are shown on their own.
@@ -235,6 +181,85 @@ Dividends received and an estimate of the next 12 months. Every figure is before
 - **By holding**: received in the last 12 months, next 12 months, yield on cost (next 12 months
   over the cost basis) and current yield (over the market value). Hide amounts keeps the yields.
   Holdings with no dividend in the last year are listed below.
+
+## 5. Performance
+
+The Performance tab shows returns in percent, from the same daily history as the value curve.
+
+A time-weighted return (TWR) of the portfolio against the benchmark over 1M / 3M / YTD / 1Y / All,
+from daily closes. The return leads, with the benchmark's and the difference beside it; the chart
+starts both lines at 0%.
+
+- With deposits and withdrawals recorded, value = holdings + cash, and deposits and withdrawals are
+  the external flows.
+- Without them, value = holdings (+ income received), and buys and sells are the flows.
+- Deposits and buys count as invested from the start of their day. Withdrawals and sells count at
+  the end of it.
+- If the recorded cash goes clearly negative (deposits are missing from the history), the tab falls
+  back to the holdings-only method and says so.
+
+Record every split. Charts use split-adjusted closes, so a missing split shows up as a jump.
+
+### Risk metrics
+
+Under the chart, a **Risk** list (biggest fall and the figures below, each with a line saying what it
+means) is computed on the selected range from the daily returns of the
+TWR series (ratios of consecutive growth factors, so deposits and withdrawals do not count).
+
+- **Volatility**: sample standard deviation of the daily returns, annualised by the square root of
+  the periods per year. Periods per year is read from the series itself (returns divided by the
+  years spanned), so a stock-only portfolio scales by about 252 and one with crypto by about 365.
+- **Beta**: covariance of the portfolio and benchmark daily returns divided by the benchmark's
+  variance, on days both have a value. Shown only with a benchmark.
+- **Sharpe**: (mean return minus the per-period risk-free rate) divided by the standard
+  deviation, times the square root of the periods per year.
+- **Sortino**: the same numerator over the downside deviation, the root mean square of the
+  returns below the risk-free rate (all periods in the denominator).
+- **Risk-free rate**: annual percent, default 0, editable under the figures and remembered in this
+  browser; spread evenly over the periods.
+- Fewer than 20 returns in the range, or no variation, shows "—". Short ranges (1M) therefore
+  often show no risk figures. Max drawdown stays in the stats above.
+
+## 6. Analysis
+
+The Analysis tab holds analysis sections behind a picker at its top: **Allocation**, **Correlation**, **Rebalance** and **Gains**.
+The choice (and the Income tab's month/year toggle, the Rebalance mode, the Gains settings) is remembered in this browser. An older saved
+"Allocation" tab opens Analysis.
+
+### Allocation
+
+The Allocation section shows how the portfolio is spread, as a donut and a legend with a weight bar
+per slice. Group by holding, sector, industry, country, currency or asset class; "Include cash"
+adds the cash balances (one slice, or per currency when grouping by currency). Only the eight
+largest slices get their own colour, the rest fold into "Other".
+
+- Values are the live base-currency market values. Positions with no price or exchange rate are
+  left out and counted in a note under the list.
+- Sector and industry come from the screener snapshot, falling back to the fundamentals data for
+  symbols it does not cover; asset class comes from the symbol's provider type. Anything unknown
+  is "Unclassified" until it loads.
+- Country is the _listing_ country, read from the symbol suffix (`.L` United Kingdom, `.DE`
+  Germany, no suffix United States, `-USD` Crypto). It is where the symbol trades, not where the
+  company is based.
+- A red banner lists every holding above the holding limit (default 20 %) and every sector above
+  the sector limit (default 40 %), as a share of the whole portfolio including cash, whatever the
+  "Include cash" toggle says (short positions and overdrawn cash are left out; 0 turns a limit
+  off). Both limits
+  are editable at the bottom of the tab and, like the grouping and the cash toggle, are remembered
+  in this browser.
+- Hide amounts blurs the money figures; weights stay visible.
+
+### Correlation
+
+The **Correlation of holdings** section of Analysis (loaded only when opened)
+shows a matrix of the Pearson correlation of daily returns between your open holdings, coloured
+red (-1) through grey (0) to green (+1). Pick a 3M, 6M or 1Y lookback; the average pairwise
+correlation is shown beside it.
+
+- Only the 10 largest holdings by current value are included (a note says when there are more).
+- Each pair uses the days both symbols have a return, and needs at least 20 of them; otherwise the
+  cell is "–". A symbol with no price history is listed in a note.
+- Correlation uses price returns in each symbol's own currency, so it ignores exchange-rate moves.
 
 ### Rebalance
 

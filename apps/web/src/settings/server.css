@@ -1,25 +1,25 @@
 /* ======== Settings > Server ======== */
 
-/* ---- section picker: pill track, the raised pill slides to the chosen section ---- */
+/* ---- section picker: track, the raised block slides to the chosen section ---- */
 .srv-tabs {
   position: relative;
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   margin: 8px 0 16px;
-  padding: 3px;
+  padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--input-bg);
 }
 .srv-tabs::before {
   content: '';
   position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / var(--n));
-  border-radius: 999px;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--n));
+  border-radius: var(--radius-inner);
   background: var(--raised);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.18),
@@ -29,11 +29,11 @@
 }
 .srv-tabs button {
   position: relative;
-  height: 28px;
+  height: calc(var(--control-h) - 6px);
   overflow: hidden;
   padding: 0 4px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-inner);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -65,7 +65,7 @@
 }
 .srv-card {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--raised) 45%, transparent);
 }
 .srv-card > :not(:first-child, .io-reveal, .srv-joined) {
@@ -114,7 +114,7 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--accent-soft);
   color: var(--accent-text);
 }
@@ -147,7 +147,7 @@
   margin-bottom: 14px;
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--star) 40%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--star) 10%, transparent);
 }
 .srv-banner-in p {
@@ -329,7 +329,7 @@
   width: 100%;
   height: 34px;
   border: 0;
-  border-radius: 0 0 10px 10px;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
   background: none;
   color: var(--muted);
   font: inherit;

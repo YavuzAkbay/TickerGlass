@@ -5,7 +5,6 @@ import { setFormatLocale } from '../sidebar/format';
 import {
   HOTLIST_KINDS,
   KIND_META,
-  defaultUniverse,
   formatMetric,
   hotlistPath,
   isHotlistKind,
@@ -87,17 +86,12 @@ describe('universes', () => {
     expect(o[0]).toMatchObject({ key: null, name: 'S&P 500' });
     expect(o[3]).toMatchObject({ key: 'hl.uni.stocks' });
   });
-  it('defaults to the S&P 500 when it exists, else stocks', () => {
-    expect(defaultUniverse(universeOptions([NDX, SP]))).toBe('list:sp500');
-    expect(defaultUniverse(universeOptions([NDX]))).toBe('stocks');
-    expect(defaultUniverse(universeOptions([]))).toBe('stocks');
-  });
-  it('keeps a saved choice only while it is offered', () => {
+  it('keeps a saved choice only while it is offered, else follows the page', () => {
     const o = universeOptions([SP, NDX]);
-    expect(resolveUniverse('list:ndx100', o)).toBe('list:ndx100');
-    expect(resolveUniverse('crypto', o)).toBe('crypto');
-    expect(resolveUniverse('list:gone', o)).toBe('list:sp500');
-    expect(resolveUniverse(null, o)).toBe('list:sp500');
+    expect(resolveUniverse('list:ndx100', o, 'stocks')).toBe('list:ndx100');
+    expect(resolveUniverse('crypto', o, 'stocks')).toBe('crypto');
+    expect(resolveUniverse('list:gone', o, 'stocks')).toBe('stocks');
+    expect(resolveUniverse(null, o, 'list:sp500')).toBe('list:sp500');
   });
 });
 
@@ -139,9 +133,9 @@ describe('parseHotlistPrefs', () => {
       universe: 'etfs',
     });
     expect(parseHotlistPrefs({ kind: 'bogus', universe: 3 })).toEqual({
-      kind: 'gainers',
+      kind: 'leaders',
       universe: null,
     });
-    expect(parseHotlistPrefs(null)).toEqual({ kind: 'gainers', universe: null });
+    expect(parseHotlistPrefs(null)).toEqual({ kind: 'leaders', universe: null });
   });
 });

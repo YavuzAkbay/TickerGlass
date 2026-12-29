@@ -1,5 +1,6 @@
 import { useIsMobile } from '../../ui/useMediaQuery';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ListPlus, NotebookPen, Plus, Search } from 'lucide-react';
 import { commands } from '../../commands/registry';
 import { useT } from '../../i18n';
@@ -10,15 +11,14 @@ import { toast } from '../../ui/Toast';
 import { flagRows, isFlagRef, resolveActive, type SymbolMeta } from '../model';
 import { useWatchlistPrefs } from '../prefs';
 import { useWatchlistStore } from '../store';
-import { type FlagColor, type ListRef, type WatchlistItem } from '../types';
+import { type FlagColor, type WatchlistItem } from '../types';
 import { WatchlistHeatmap } from '../../heatmap/WatchlistHeatmap';
 import { peekSnapshots } from '../../screener/server/snapshot';
 import { csvFilename, exportOrder, watchlistCsv } from './pageCsv';
 import { filterItems } from './filter';
-import { ListTabs } from './ListTabs';
-import { OverviewStrip } from './OverviewStrip';
+import { DayChart } from '../daychart/DayChart';
 import { PageDetail } from './PageDetail';
-import { PageHeader } from './PageHeader';
+import { PageBack, PageHeader } from './PageHeader';
 import { PageTable } from './PageTable';
 import { useWatchlistPagePrefs } from './pagePrefs';
 import { peekSymbolMeta, useSymbolMetaVersion, wantSymbolMetas } from './symbolMeta';
@@ -52,6 +52,14 @@ export function WatchlistsPage() {
   // Filter matches symbols and resolved names; sections survive when they (or
   // their title) match. Re-runs when names resolve (metaVersion).
   const [filter, setFilter] = useState('');
+  const [finding, setFinding] = useState(false);
+  const filterRef = useRef<HTMLInputElement>(null);
+  const openFind = useCallback(() => {
+    // Narrow, the field only exists once it is open.
+    flushSync(() => setFinding(true));
+    filterRef.current?.focus();
+    filterRef.current?.select();
+  }, []);
   const metaVersion = useSymbolMetaVersion();
   const filteredItems = useMemo(
     () => filterItems(items, filter, (sym) => peekSymbolMeta(sym)?.name),
@@ -102,6 +110,7 @@ export function WatchlistsPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset on list change
     setFilter('');
+    setFinding(false);
     setFocus(null);
     setSelection(new Set());
     anchorRef.current = null;
@@ -138,6 +147,15 @@ export function WatchlistsPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  /** A column of the chart picks its row, like a plain click. */
+  const pick = useCallback(
+    (symbol: string) => {
+      setFocus(symbol);
+      onSelectionChange([symbol], symbol);
+    },
+    [onSelectionChange],
+  );
+
   const exportCsv = useCallback(async () => {
     const ordered = exportOrder(displayOrderRef.current, filteredSymbols);
     if (!ordered.length) {
@@ -164,7 +182,7 @@ export function WatchlistsPage() {
       toast(t('wlp.exportDone').replace('{n}', String(ordered.length)), 'success');
   }, [filteredSymbols, active, isFlag, lists, t]);
 
-  if (!active) return <NoLists onPick={(id) => useWatchlistPrefs.getState().setActive(id)} />;
+  if (!active) return <NoLists />;
 
   const listEmpty = items.every((i) => i.type !== 'symbol');
 
@@ -178,37 +196,46 @@ export function WatchlistsPage() {
         onToggleDetail={() => setDetailOpen(!detailOpen)}
         view={view}
         onViewChange={setView}
+        filter={{
+          value: filter,
+          onChange: setFilter,
+          open: finding,
+          onOpen: openFind,
+          onClose: () => setFinding(false),
+        }}
+        inputRef={filterRef}
       />
-      <ListTabs active={active} onPick={(ref) => useWatchlistPrefs.getState().setActive(ref)} />
-      <OverviewStrip symbols={filteredSymbols} />
       <div className={`wlp-main${detailOpen ? '' : ' no-detail'}`}>
-        {view === 'heatmap' ? (
-          <WatchlistHeatmap
-            listRef={active}
-            items={filteredItems}
-            filter={filter}
-            onFilterChange={setFilter}
-            focus={focus}
-            onFocus={setFocus}
-            onOpen={openInChart}
-            listEmpty={listEmpty}
-          />
-        ) : (
-          <PageTable
-            listRef={active}
-            items={filteredItems}
-            filter={filter}
-            onFilterChange={setFilter}
-            active={focus}
-            onActive={setFocus}
-            selection={selection}
-            onSelectionChange={onSelectionChange}
-            onOpen={openInChart}
-            listEmpty={listEmpty}
-            listSymbols={listSymbols}
-            orderRef={displayOrderRef}
-          />
-        )}
+        <div className="wlp-content">
+          <DayChart symbols={filteredSymbols} selected={focus} onSelect={pick} />
+          {view === 'heatmap' ? (
+            <WatchlistHeatmap
+              listRef={active}
+              items={filteredItems}
+              filter={filter}
+              focus={focus}
+              onFocus={setFocus}
+              onOpen={openInChart}
+              listEmpty={listEmpty}
+            />
+          ) : (
+            <PageTable
+              listRef={active}
+              items={filteredItems}
+              filter={filter}
+              onFilterChange={setFilter}
+              onFind={openFind}
+              active={focus}
+              onActive={setFocus}
+              selection={selection}
+              onSelectionChange={onSelectionChange}
+              onOpen={openInChart}
+              listEmpty={listEmpty}
+              listSymbols={listSymbols}
+              orderRef={displayOrderRef}
+            />
+          )}
+        </div>
         {detailOpen || phone ? (
           <PageDetail
             symbol={focus}
@@ -223,19 +250,13 @@ export function WatchlistsPage() {
 }
 
 /** First-run state: no watchlists exist yet. */
-function NoLists({ onPick }: { onPick: (id: ListRef) => void }) {
+function NoLists() {
   const t = useT();
-  void onPick; // creating a list activates it via the command itself
   return (
     <div className="wlp-root" role="region" aria-label={t('wlp.title')}>
-      <PageHeader
-        minimal
-        onBack={() => useUiStore.getState().closeScreen()}
-        active={null}
-        onExportCsv={() => undefined}
-        detailOpen={false}
-        onToggleDetail={() => undefined}
-      />
+      <header className="wlp-header">
+        <PageBack onBack={() => useUiStore.getState().closeScreen()} />
+      </header>
       <div className="wlp-nolists">
         <ListPlus size={40} strokeWidth={1.1} aria-hidden="true" />
         <div className="wlp-empty-title">{t('wlp.noListsTitle')}</div>

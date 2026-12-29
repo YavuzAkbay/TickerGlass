@@ -95,6 +95,8 @@ test.beforeEach(async ({ page }) => {
       NVDA: quote('NVDA', 150, 148),
     },
   });
+  // The panel reads sectors and names; the sandbox guard rejects an unmocked snapshot request.
+  await mockSnapshots(page);
 });
 
 test('holdings show positions with actions; quick line adds and undoes a trade', async ({
@@ -148,7 +150,9 @@ test('holdings show positions with actions; quick line adds and undoes a trade',
   // Closed positions, sort by name.
   await page.getByRole('button', { name: /Closed positions/ }).click();
   await expect(page.getByRole('list', { name: 'Closed positions' })).toContainText('NVDA');
-  await page.getByRole('radio', { name: 'A–Z' }).click();
+  await page.getByTestId('pf-sort').click();
+  await page.getByTestId('pf-sort-name').click();
+  await page.keyboard.press('Escape');
   await expect(positions.locator('.pf-pos-sym').first()).toContainText('AAPL');
 
   // Activity: month groups and the type chips.
@@ -293,7 +297,7 @@ test('allocation tab: warnings, grouping and the cash toggle', async ({ page }) 
   await page.locator('.pf-panel').screenshot({ path: '/tmp/alloc-after.png' });
 });
 
-test('analysis tab: income section shows received dividends and the forecast', async ({ page }) => {
+test('income tab shows received dividends and the forecast', async ({ page }) => {
   const DAY = 86_400_000;
   const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
   const sec = (days: number) => Math.floor((Date.now() - days * DAY) / 1000);
@@ -338,14 +342,9 @@ test('analysis tab: income section shows received dividends and the forecast', a
       }),
     ),
   ]);
-  // The Allocation section (the default) asks for sectors before the Income section is picked.
-  await mockSnapshots(page, {
-    rows: { AAPL: { sector: 'Technology' }, MSFT: { sector: 'Technology' } },
-  });
   await openPanel(page);
   await page.setViewportSize({ width: 1400, height: 1000 });
-  await page.getByRole('tab', { name: 'Analysis' }).click();
-  await page.getByRole('button', { name: 'Income' }).click();
+  await page.getByRole('tab', { name: 'Income' }).click();
 
   const panel = page.locator('.pf-panel');
   const stat = (label: string) => panel.locator('.pf-stat', { hasText: label });
@@ -467,7 +466,7 @@ test('a stored allocation tab opens Analysis', async ({ page }) => {
   );
 });
 
-test('performance tab: risk stats and the correlation matrix', async ({ page }) => {
+test('performance risk stats, and the correlation matrix under Analysis', async ({ page }) => {
   await mockPortfolio(page, [
     tx({ symbol: 'AAPL', quantity: 40, price: 150 }),
     tx({ symbol: 'MSFT', quantity: 10, price: 380, time: '2025-02-02T15:00:00Z' }),
@@ -477,16 +476,17 @@ test('performance tab: risk stats and the correlation matrix', async ({ page }) 
   await page.getByRole('tab', { name: 'Performance' }).click();
 
   // Risk figures are computed from the synthetic daily bars.
-  await expect(page.getByText('Volatility (annualised)')).toBeVisible();
+  await expect(page.getByTestId('pf-perf-head')).toContainText('Your return');
+  await expect(page.getByText(/^Volatility/)).toBeVisible();
+  // The totals belong to Holdings only.
+  await expect(page.getByTestId('pf-head')).toHaveCount(0);
   await expect(page.getByText('Sharpe ratio')).toBeVisible();
   await expect(page.getByText('Beta vs SPY')).toBeVisible();
   await expect(page.getByRole('spinbutton', { name: 'Risk-free rate' })).toHaveValue('0');
 
-  // Closed by default; opening loads the matrix of both holdings.
-  const toggle = page.getByRole('button', { name: 'Correlation of holdings' });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  // The matrix of both holdings loads when its Analysis section opens.
+  await page.getByRole('tab', { name: 'Analysis' }).click();
+  await page.getByRole('button', { name: 'Correlation of holdings' }).click();
   const matrix = page.getByRole('table', { name: 'Correlation matrix of daily returns' });
   await expect(matrix).toBeVisible();
   await expect(matrix.locator('tbody tr')).toHaveCount(2);
@@ -520,7 +520,7 @@ test('correlation matrix with ten holdings fits the panel', async ({ page }) => 
   await page.getByRole('tab', { name: 'Portfolio' }).click();
   await expect(page.locator('.pf-panel')).toBeVisible();
   await page.setViewportSize({ width: 1400, height: 1400 });
-  await page.getByRole('tab', { name: 'Performance' }).click();
+  await page.getByRole('tab', { name: 'Analysis' }).click();
   await page.getByRole('button', { name: 'Correlation of holdings' }).click();
   const matrix = page.getByRole('table', { name: 'Correlation matrix of daily returns' });
   await expect(matrix.locator('tbody tr')).toHaveCount(10);
@@ -590,7 +590,7 @@ test('rebalance: set targets, see the trade list, draft a trade into the compose
   await expect(panel.getByTestId('rebalance-untargeted')).toBeHidden();
 
   // The draft survives switching sections.
-  await page.getByRole('button', { name: 'Income' }).click();
+  await page.getByRole('button', { name: 'Gains' }).click();
   await page.getByRole('button', { name: 'Rebalance' }).click();
   await expect(panel.getByRole('spinbutton', { name: 'Target weight of AAPL' })).toHaveValue('50');
   await expect(panel.getByTestId('rebalance-unsaved')).toBeVisible();
@@ -631,4 +631,111 @@ test('rebalance: set targets, see the trade list, draft a trade into the compose
   await expect(dlg.getByRole('textbox', { name: 'Shares' })).toHaveValue('16');
   await expect(dlg.getByRole('textbox', { name: 'Price per share' })).toHaveValue('200');
   await dlg.getByRole('button', { name: 'Cancel' }).click();
+});
+
+test('the top block, value curve and tabs fit the docked panel', async ({ page }) => {
+  await mockPortfolio(page, [tx({ symbol: 'AAPL', quantity: 40, price: 150 })]);
+  await openPanel(page);
+  const head = page.getByTestId('pf-head');
+  await expect(head).toContainText('$8,000.00');
+  await expect(head).toContainText('Total return');
+  await expect(page.getByTestId('pf-curve').getByRole('img')).toBeVisible();
+  const cut = await page
+    .getByRole('tab', { name: /Holdings|Income|Activity|Performance|Analysis|Journal/ })
+    .evaluateAll((tabs) => tabs.filter((el) => el.scrollWidth > el.clientWidth).length);
+  expect(cut).toBe(0);
+  const list = page.getByRole('tablist', { name: 'Portfolio view' });
+  expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  const last = (await page.getByRole('tab', { name: 'Journal' }).boundingBox())!;
+  const panel = (await page.locator('.pf-panel').boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(panel.x + panel.width);
+  await expect(page.getByTestId('pf-movers')).toContainText('+$160.00');
+  await expect(page.getByTestId('pf-sectors')).toContainText('Technology');
+
+  // Hidden amounts: none left in the movers' accessible name.
+  await page.getByRole('button', { name: 'Hide amounts' }).click();
+  await expect(page.getByRole('button', { name: 'AAPL, open on chart' })).toBeVisible();
+});
+
+test('the workspace table weighs holdings against targets and drafts the trade', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockPortfolio(page, [
+    tx({
+      kind: 'cashIn',
+      symbol: null,
+      amount: 20000,
+      quantity: null,
+      price: null,
+      time: '2025-01-01T10:00:00Z',
+    }),
+    tx({ symbol: 'AAPL', quantity: 40, price: 150 }),
+    tx({ symbol: 'MSFT', quantity: 10, price: 380 }),
+  ]);
+  await openPanel(page);
+  await page.getByTestId('section-size').click();
+
+  const table = page.getByRole('table', { name: 'Positions' });
+  await expect(table.getByRole('columnheader', { name: 'Shares' })).toBeVisible();
+  await expect(table.locator('tbody tr', { hasText: 'AAPL' })).toContainText('65.6%');
+
+  // Without targets the control leads to Rebalance.
+  await page.getByRole('button', { name: 'Set targets' }).click();
+  await page.getByRole('button', { name: 'Use current weights' }).click();
+  await page.getByRole('spinbutton', { name: 'Target weight of AAPL' }).fill('50');
+  await page.getByRole('spinbutton', { name: 'Target weight of MSFT' }).fill('50');
+  await page.getByRole('button', { name: 'Save targets' }).click();
+  await page.getByRole('tab', { name: 'Holdings' }).click();
+
+  await expect(
+    table.getByRole('img', { name: '35.7% of the portfolio, target 50.0%' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Show trades to target' }).click();
+  await table.getByRole('button', { name: 'Buy 16 AAPL' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Add transaction' });
+  await expect(dlg.getByRole('textbox', { name: 'Shares' })).toHaveValue('16');
+});
+
+test('a journal note shows under its trade', async ({ page }) => {
+  const rows = [tx({ symbol: 'AAPL', quantity: 40, price: 150 })];
+  await mockPortfolio(page, rows);
+  await page.route(/\/api\/portfolios\/p1\/journal$/, (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'j1',
+          portfolioId: 'p1',
+          transactionId: 't1',
+          symbol: 'AAPL',
+          noteId: 'n1',
+          setup: 'Pullback',
+          tags: [],
+          stop: null,
+          rMultiple: null,
+          hasScreenshot: false,
+          status: null,
+          side: null,
+          entry: null,
+          target: null,
+          quantity: null,
+          revision: 1,
+          createdAt: '2025-01-02T15:00:00Z',
+          updatedAt: '2025-01-02T15:00:00Z',
+        },
+      ],
+    }),
+  );
+  await page.route(/\/api\/notes\/n1$/, (route) =>
+    route.fulfill({
+      json: { id: 'n1', text: 'Bought the 50-day average.', symbol: 'AAPL', revision: 1 },
+    }),
+  );
+  await openPanel(page);
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const note = page.getByRole('button', { name: 'Open journal note for AAPL' });
+  await expect(note).toContainText('Bought the 50-day average.');
+  await note.click();
+  await expect(page.getByRole('tab', { name: 'Journal' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('textbox', { name: 'Initial stop' })).toBeVisible();
 });

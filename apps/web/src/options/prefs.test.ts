@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { OPT_TABS, parseOptionsPrefs } from './prefs';
+import { parseOptionsPrefs } from './prefs';
 
 describe('options prefs', () => {
-  it('has the builder tab and still accepts the old stored tabs', () => {
-    expect(OPT_TABS).toEqual(['chain', 'smile', 'builder']);
-    expect(parseOptionsPrefs({ tab: 'chain' })).toEqual({ tab: 'chain' });
-    expect(parseOptionsPrefs({ tab: 'smile', side: 'puts' })).toEqual({
-      tab: 'smile',
+  it('keeps the stored columns, smile block and side', () => {
+    expect(parseOptionsPrefs({ cols: 'activity', smile: true, side: 'puts' })).toEqual({
+      cols: 'activity',
+      smile: true,
       side: 'puts',
     });
-    expect(parseOptionsPrefs({ tab: 'builder' })).toEqual({ tab: 'builder' });
   });
 
-  it('drops unknown tabs', () => {
-    expect(parseOptionsPrefs({ tab: 'greeks', showMove: true })).toEqual({ showMove: true });
+  it('opens the smile block for someone who was on the old smile tab', () => {
+    expect(parseOptionsPrefs({ tab: 'smile' })).toEqual({ smile: true });
+    expect(parseOptionsPrefs({ tab: 'builder' })).toEqual({});
+  });
+
+  it('drops unknown values', () => {
+    expect(parseOptionsPrefs({ cols: 'greeks', showMove: true })).toEqual({ showMove: true });
   });
 });

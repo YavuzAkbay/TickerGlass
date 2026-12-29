@@ -88,6 +88,14 @@ export const fmtDay = (t: number): string =>
     timeZone: 'UTC',
   });
 
+/** Unix seconds as `Jan 2025`. */
+export const fmtMonth = (t: number): string =>
+  new Date(t * 1000).toLocaleDateString(formatLocale(), {
+    year: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+
 /** R multiple: `1.8R`, `−0.5R`. */
 export const fmtR = (r: number | null | undefined): string =>
   isNum(r) ? `${r < 0 ? '−' : ''}${fmtPrice(Math.abs(r), 2)}R` : DASH;

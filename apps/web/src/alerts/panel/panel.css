@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 10px 12px 14px;
+  padding: 10px var(--gutter) 16px;
 }
 .al-banner {
   display: flex;
@@ -31,7 +31,7 @@
   min-width: 16px;
   margin-left: 6px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-tag);
   background: var(--accent);
   color: var(--on-accent);
   font-family: var(--font-num);
@@ -41,7 +41,7 @@
   text-align: center;
 }
 
-/* Search / filter / sort strip: one input card with pill selects. */
+/* Search / filter / sort strip. */
 .al-tools {
   display: flex;
   flex-wrap: wrap;
@@ -49,8 +49,8 @@
   gap: 6px;
 }
 .al-tools .io-input {
-  height: 30px;
-  border-radius: 999px;
+  height: var(--control-h);
+  border-radius: var(--radius-control);
   font-size: 12px;
 }
 .al-tools select.io-input {
@@ -69,15 +69,15 @@
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .al-tools .io-btn {
-  height: 30px;
+  height: var(--control-h);
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   font-size: 12px;
 }
 .al-tools .io-icon-btn {
-  min-width: 30px;
-  height: 30px;
-  border-radius: 999px;
+  min-width: var(--control-h);
+  height: var(--control-h);
+  border-radius: var(--radius-control);
   color: var(--muted);
 }
 .al-tools .io-icon-btn:hover {
@@ -105,14 +105,14 @@
   gap: 6px;
 }
 
-/* Alert row: rounded card, status tile, hover lift. */
+/* Alert row: card, status tile, hover lift. */
 .al-row {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 9px 6px 9px 9px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   cursor: pointer;
   transition:
@@ -158,7 +158,7 @@
   flex: none;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-inner);
   background: var(--raised);
   transition: background var(--dur-1) var(--ease-out);
 }
@@ -250,7 +250,7 @@
   position: relative;
   padding: 9px 11px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 .al-entry.unread {
@@ -309,7 +309,7 @@
   margin-left: 4px;
   padding: 0 7px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-tag);
   background: var(--raised);
   font-size: 10.5px;
   line-height: 17px;

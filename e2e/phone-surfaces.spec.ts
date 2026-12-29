@@ -153,8 +153,13 @@ async function expectAligned(
   expect(body.map((c, i) => [c.pill ? head[i]?.x : c.x, c.right])).toEqual(
     head.map((c) => [c.x, c.right]),
   );
-  // Phone: the symbol column is pinned to the left edge once scrolled.
-  if (scroll > 0 && pinned) expect(head[0]!.x).toBe(0);
+  // Phone: the symbol column is pinned to the table's left edge once scrolled.
+  if (scroll > 0 && pinned) {
+    const left = await page
+      .locator(`.${prefix}-head`)
+      .evaluate((el) => el.getBoundingClientRect().x);
+    expect(head[0]!.x).toBe(Math.round(left));
+  }
 }
 
 /** A real touch drag (Chromium's input pipeline, so pointer events fire as on a phone). */
@@ -240,18 +245,23 @@ for (const { name, viewport } of SIZES) {
       await openScreener(page);
       await expect(page.getByTestId('scr-row-AAPL')).toBeVisible();
 
-      for (const id of ['scr-back', 'scr-view-heatmap', 'scr-more', 'scr-refresh'])
+      for (const id of ['scr-back', 'scr-view-heatmap', 'scr-more'])
         await expectTappable(page.getByTestId(id));
-      // The toolbar scrolls by finger (not only programmatically).
-      await expect(page.getByTestId('scr-srv-toolbar')).toHaveCSS('overflow-x', 'auto');
-      for (const id of ['scr-universe-btn', 'scr-screens-btn', 'scr-options-btn', 'scr-more']) {
+      for (const id of ['scr-screens-btn', 'scr-more']) {
         await page.getByTestId(id).tap();
         await expect(page.locator('.io-popover').first()).toBeVisible();
         await dismiss(page);
       }
+      // In portrait the recipe folds into one line; landscape keeps it as a column.
+      const folded = name === 'portrait';
+      if (folded) await page.getByTestId('scr-recipe-toggle').tap();
+      await page.getByTestId('scr-universe-btn').tap();
+      await expect(page.locator('.io-popover').first()).toBeVisible();
+      await dismiss(page);
       await page.getByTestId('scr-rules-btn').tap();
-      await expect(page.locator('#scr-rules-panel')).toBeVisible();
+      await expect(page.locator('#scr-rules-btn-panel')).toBeVisible();
       await page.getByTestId('scr-rules-btn').tap();
+      if (folded) await page.getByTestId('scr-recipe-toggle').tap();
       for (const id of ['scr-pagesize-btn', 'scr-page-info'])
         await expect(page.getByTestId(id)).toBeInViewport({ ratio: 0.99 });
       await expectNoPageOverflow(page);
@@ -302,7 +312,8 @@ for (const { name, viewport } of SIZES) {
       const headers = page.locator('.wlp-head [data-col]');
       await expect(headers.first()).toHaveAttribute('data-col', 'name');
       await expect(headers.first()).toHaveAttribute('draggable', 'false');
-      await page.getByTestId('wlp-columns-btn').tap();
+      await page.getByTestId('wlp-more').tap();
+      await page.getByRole('menuitem', { name: 'Columns' }).tap();
       await page.getByRole('menuitem', { name: 'Move columns' }).tap();
       await page.getByRole('menuitem', { name: 'Company name', exact: true }).last().tap();
       await page.getByRole('menuitem', { name: 'Move right' }).tap();
@@ -323,7 +334,15 @@ for (const { name, viewport } of SIZES) {
         const button = page.getByTestId(`ov-universe-${id}`);
         await expectTappable(button);
         const b = (await button.boundingBox())!;
-        expect(b.height).toBeGreaterThanOrEqual(39);
+        // The button answers over the full 40px of the switch around it.
+        const hit = await button.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const mid = (r.top + r.bottom) / 2;
+          return [-19, 0, 19].every((dy) =>
+            el.contains(document.elementFromPoint(r.left + r.width / 2, mid + dy)),
+          );
+        });
+        expect(hit).toBe(true);
         expect(b.y).toBeGreaterThanOrEqual(box.y);
         expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height);
       }

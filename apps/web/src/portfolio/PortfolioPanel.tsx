@@ -1,5 +1,5 @@
 import { Briefcase, ChevronDown, Eye, EyeOff, Plus, Settings2, Trash2 } from 'lucide-react';
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { errorMessage } from '../api/client';
 import { Skeleton } from '../ui/Skeleton';
 import { useT } from '../i18n';
@@ -7,6 +7,7 @@ import { IconButton } from '../ui/IconButton';
 import { Menu, type MenuItem } from '../ui/Menu';
 import { PanelEmpty } from '../ui/PanelEmpty';
 import { Popover } from '../ui/Popover';
+import { useWidth } from '../ui/useWidth';
 import { confirmDialog } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
 import { AnalysisTab } from './AnalysisTab';
@@ -14,11 +15,14 @@ import { Activity } from './Activity';
 import { Holdings } from './Holdings';
 import { BrokerSyncDialog } from './BrokerSyncDialog';
 import { ImportDialog } from './ImportDialog';
+import { IncomeSection } from './IncomeSection';
 import { JournalTab } from './JournalTab';
 import { tradePrefill } from './logTrade';
 import { PerformanceTab } from './PerformanceTab';
 import { PortfolioDialog } from './PortfolioDialog';
+import { PortfolioHead, ValueChart, Warnings } from './PortfolioHead';
 import { QuickTradeLine } from './QuickTradeLine';
+import { Movers, Sectors } from './SidePanels';
 import {
   activePortfolio,
   closeComposer,
@@ -31,13 +35,17 @@ import {
   usePortfolio,
   type PortfolioTab,
 } from './store';
+import { useTargetPlan } from './targets';
 import { TxFormDialog } from './TxFormDialog';
+import { useClassification } from './useClassification';
+import { usePerformance } from './usePerformance';
 import { useFxHistoryStatus, useLedger, useValuation } from './useValuation';
 import '../backtest/backtest.css';
 import './portfolio.css';
 
 const TAB_KEY = {
   holdings: 'portfolio.tab.holdings',
+  income: 'portfolio.analysis.income',
   activity: 'portfolio.tab.activity',
   performance: 'portfolio.tab.performance',
   analysis: 'portfolio.tab.analysis',
@@ -50,7 +58,10 @@ function typing(e: KeyboardEvent): boolean {
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
 }
 
-/** Navigator section: portfolio picker and the Holdings / Activity / Performance / Journal tabs. */
+/** Container width above which the section shows its side column and the holdings table. */
+const WIDE_FROM = 821;
+
+/** Navigator section: portfolio picker, the value and its curve, and the tabs. */
 export function PortfolioPanel() {
   const t = useT();
   const portfolios = usePortfolio((s) => s.portfolios);
@@ -97,6 +108,17 @@ export function PortfolioPanel() {
   const ledger = useLedger(portfolio, transactions);
   const { lookup: historicalFx, state: fxState } = useFxHistoryStatus(portfolio, transactions);
   const valuation = useValuation(portfolio, ledger, historicalFx);
+  const history = usePerformance(portfolio, transactions);
+  const rebalanceMode = usePortfolio((s) => s.rebalanceMode);
+  const rebalanceFractional = usePortfolio((s) => s.rebalanceFractional);
+  const symbols = useMemo(
+    () => [...new Set(valuation.rows.map((r) => r.symbol))].sort(),
+    [valuation.rows],
+  );
+  const classify = useClassification(symbols, { sector: true, type: true });
+  const plan = useTargetPlan(portfolio, valuation, classify, rebalanceMode, rebalanceFractional);
+  const [measure, width] = useWidth();
+  const wide = width >= WIDE_FROM;
 
   const remove = async () => {
     if (!portfolio) return;
@@ -164,9 +186,14 @@ export function PortfolioPanel() {
     { label: t('portfolio.delete'), icon: Trash2, danger: true, onSelect: () => void remove() },
   ];
 
+  const hasRows = transactions.length > 0 && dataStatus !== 'error';
+  const quick = dataStatus !== 'error' && (wide || tab === 'holdings' || tab === 'activity');
+  // Docked, what moved and the sectors come after the holdings.
+  const side = hasRows && valuation.rows.length > 0 && (wide || tab === 'holdings');
+
   return (
     <div
-      className={`pf-panel${privacy ? ' private' : ''}`}
+      className={`pf-panel${wide ? ' pf-wide' : ''}${privacy ? ' private' : ''}`}
       onKeyDown={(e) => {
         if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e) && !composer) {
           e.preventDefault();
@@ -174,52 +201,57 @@ export function PortfolioPanel() {
         }
       }}
     >
-      <div className="pf-bar">
-        <button
-          ref={setMenuAnchor}
-          type="button"
-          className={`pf-pick${menuOpen ? ' open' : ''}`}
-          aria-label={`${t('portfolio.picker')}: ${portfolio.name}`}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((o) => !o)}
-        >
-          <span className="pf-pick-name">{portfolio.name}</span>
-          <span className="pf-pick-ccy">{portfolio.baseCurrency}</span>
-          <ChevronDown size={14} aria-hidden="true" />
-        </button>
-        <Popover
-          anchor={menuAnchor}
-          open={menuOpen}
-          onClose={() => setMenuOpen(false)}
-          ignore={[menuAnchor]}
-        >
-          <Menu items={menuItems} onClose={() => setMenuOpen(false)} />
-        </Popover>
-        <IconButton
-          icon={privacy ? EyeOff : Eye}
-          label={privacy ? 'Show amounts' : 'Hide amounts'}
-          active={privacy}
-          onClick={() => usePortfolio.getState().set({ privacy: !privacy })}
-        />
-        <button
-          type="button"
-          className="io-btn io-btn-primary pf-btn"
-          title="Add transaction (N)"
-          onClick={() => openComposer()}
-        >
-          <Plus size={14} aria-hidden="true" /> Add
-        </button>
-      </div>
-      <div className="pf-bar">
-        <div className="wl-seg" role="tablist" aria-label={t('portfolio.view')}>
+      <div className="pf-top">
+        <div className="pf-bar pf-actions">
+          <button
+            ref={setMenuAnchor}
+            type="button"
+            className={`pf-pick${menuOpen ? ' open' : ''}`}
+            aria-label={`${t('portfolio.picker')}: ${portfolio.name}`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            <span className="pf-pick-name">{portfolio.name}</span>
+            <span className="pf-pick-ccy">{portfolio.baseCurrency}</span>
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          <Popover
+            anchor={menuAnchor}
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            ignore={[menuAnchor]}
+          >
+            <Menu items={menuItems} onClose={() => setMenuOpen(false)} />
+          </Popover>
+          <IconButton
+            icon={privacy ? EyeOff : Eye}
+            label={privacy ? 'Show amounts' : 'Hide amounts'}
+            active={privacy}
+            onClick={() => usePortfolio.getState().set({ privacy: !privacy })}
+          />
+          <button
+            type="button"
+            className="io-btn io-btn-primary pf-btn"
+            title="Add transaction (N)"
+            onClick={() => openComposer()}
+          >
+            <Plus size={14} aria-hidden="true" /> Add
+          </button>
+        </div>
+        <div className="pf-tabs" role="tablist" aria-label={t('portfolio.view')}>
           {PORTFOLIO_TABS.map((id) => (
             <button
               key={id}
               type="button"
               role="tab"
               aria-selected={tab === id}
-              aria-pressed={tab === id}
+              // A tab chosen from elsewhere may sit past the edge.
+              ref={
+                tab === id
+                  ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                  : undefined
+              }
               onClick={() => usePortfolio.getState().set({ tab: id })}
             >
               {t(TAB_KEY[id])}
@@ -239,35 +271,78 @@ export function PortfolioPanel() {
           </button>
         </div>
       ) : null}
-      {(tab === 'holdings' || tab === 'activity') && dataStatus !== 'error' ? (
-        <QuickTradeLine portfolio={portfolio} ledger={ledger} />
-      ) : null}
-      <div className="pf-body">
-        {dataStatus === 'loading' && transactions.length === 0 ? (
-          <Skeleton />
-        ) : tab === 'holdings' ? (
-          <Holdings
-            portfolio={portfolio}
-            transactions={transactions}
-            ledger={ledger}
-            valuation={valuation}
-          />
-        ) : tab === 'activity' ? (
-          <Activity portfolio={portfolio} transactions={transactions} />
-        ) : tab === 'performance' ? (
-          <PerformanceTab portfolio={portfolio} transactions={transactions} valuation={valuation} />
-        ) : tab === 'analysis' ? (
-          <AnalysisTab
-            portfolio={portfolio}
-            transactions={transactions}
-            ledger={ledger}
-            valuation={valuation}
-            fx={historicalFx}
-            fxState={fxState}
-          />
-        ) : (
-          <JournalTab portfolio={portfolio} transactions={transactions} ledger={ledger} />
-        )}
+      <div className="pf-body sx" ref={measure}>
+        <div className="pf-cols">
+          <div className="pf-col-quick">
+            {quick ? <QuickTradeLine portfolio={portfolio} ledger={ledger} /> : null}
+          </div>
+          <div className="pf-col-main">
+            {hasRows ? (
+              <>
+                <Warnings portfolio={portfolio} ledger={ledger} valuation={valuation} />
+                {tab === 'holdings' ? (
+                  <>
+                    <PortfolioHead portfolio={portfolio} valuation={valuation} />
+                    <ValueChart portfolio={portfolio} history={history} wide={wide} />
+                  </>
+                ) : null}
+              </>
+            ) : null}
+            {dataStatus === 'loading' && transactions.length === 0 ? (
+              <Skeleton />
+            ) : tab === 'holdings' ? (
+              <Holdings
+                portfolio={portfolio}
+                transactions={transactions}
+                ledger={ledger}
+                valuation={valuation}
+                classify={classify}
+                plan={plan}
+                wide={wide}
+              />
+            ) : tab === 'income' ? (
+              <IncomeSection
+                portfolio={portfolio}
+                ledger={ledger}
+                valuation={valuation}
+                fx={historicalFx}
+              />
+            ) : tab === 'activity' ? (
+              <Activity portfolio={portfolio} transactions={transactions} />
+            ) : tab === 'performance' ? (
+              <PerformanceTab
+                portfolio={portfolio}
+                transactions={transactions}
+                history={history}
+                wide={wide}
+              />
+            ) : tab === 'analysis' ? (
+              <AnalysisTab
+                portfolio={portfolio}
+                transactions={transactions}
+                ledger={ledger}
+                valuation={valuation}
+                fx={historicalFx}
+                fxState={fxState}
+              />
+            ) : (
+              <JournalTab portfolio={portfolio} transactions={transactions} ledger={ledger} />
+            )}
+          </div>
+          <div className="pf-col-side">
+            {side ? (
+              <>
+                <Movers rows={valuation.rows} base={portfolio.baseCurrency} />
+                <Sectors
+                  portfolio={portfolio}
+                  valuation={valuation}
+                  classify={classify}
+                  plan={plan}
+                />
+              </>
+            ) : null}
+          </div>
+        </div>
       </div>
       {dialog ? (
         <PortfolioDialog

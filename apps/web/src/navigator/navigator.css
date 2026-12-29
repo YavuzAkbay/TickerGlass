@@ -276,7 +276,7 @@
   flex: 0 0 var(--bar-h);
   align-items: center;
   gap: 4px;
-  padding: 0 12px;
+  padding: 0 10px 0 var(--gutter);
   border-bottom: 1px solid var(--border);
 }
 .nav-title {
@@ -688,4 +688,81 @@
 }
 .tl-panel .rs-skel-block {
   padding: 8px 16px;
+}
+
+/* ---- section sizes (desktop) ---- */
+.nav-head-slot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.nav-head-slot:empty {
+  display: none;
+}
+/* The section names itself in the slot; the title stays for screen readers. */
+.nav-panel.own-title .nav-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.nav-panel.own-title .nav-head-slot {
+  flex: 1;
+  min-width: 0;
+}
+.nav-head-sym {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text);
+}
+.nav-head-sym b {
+  font-weight: 600;
+}
+/* A narrow panel keeps its name whole; the price is on the chart next to it. */
+.nav-panel {
+  container: navpanel / inline-size;
+}
+@container navpanel (max-width: 339px) {
+  .nav-head-sym > :not(b) {
+    display: none;
+  }
+}
+.nav-head-sym .up {
+  color: var(--up);
+}
+.nav-head-sym .down {
+  color: var(--down);
+}
+@media (min-width: 769px) and (min-height: 501px), (min-width: 769px) and (pointer: fine) {
+  .nav-rail-col {
+    z-index: 21;
+  }
+  /* The workspace: the panel fills everything left of the rail, over the chart. */
+  .app.chart-covered .navigator.wide {
+    z-index: 20;
+    grid-column: 1 / -1;
+  }
+  .navigator.wide .nav-panel {
+    flex: 1;
+    background: var(--bg);
+  }
+  .navigator.wide .nav-head {
+    gap: 10px;
+    padding: 0 16px;
+    background: var(--surface);
+  }
+  .navigator.wide .nav-title {
+    flex: none;
+    font-size: 15px;
+  }
+  .navigator.wide .nav-head-slot {
+    margin-left: auto;
+  }
+  .navigator.wide .nav-head-slot:empty {
+    display: flex;
+  }
 }

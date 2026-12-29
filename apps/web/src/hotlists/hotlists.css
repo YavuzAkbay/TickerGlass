@@ -1,63 +1,4 @@
-/* Hotlists panel (sidebar/panels/Hotlists.tsx). */
-.hl-panel {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-.hl-tools {
-  flex: none;
-  display: flex;
-  gap: 6px;
-  padding: 10px 12px 8px;
-  background: var(--panel);
-}
-.hl-select {
-  flex: 1 1 0;
-  min-width: 0;
-  height: 30px;
-  padding: 0 26px 0 12px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-}
-.hl-select:focus,
-.hl-select:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
-  outline: none;
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.hl-asof {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 12px 8px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-}
-.hl-asof .rs-muted {
-  color: var(--faint);
-  font-size: 11px;
-  line-height: 1.4;
-}
-.hl-error {
-  margin: 8px 12px 0;
-}
-.hl-body .rs-skel-block {
-  padding: 8px 10px;
-}
-.hl-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 6px 10px;
-}
+/* Movers rows (hotlists/HotlistRows.tsx). */
 .hl-head,
 .hl-row {
   display: grid;
@@ -71,9 +12,9 @@
   top: 0;
   z-index: 1;
   height: 28px;
-  background: var(--panel);
+  background: var(--bg);
   color: var(--faint);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 .hl-list {
@@ -115,13 +56,13 @@
 }
 .hl-sym-text {
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 .hl-name {
   overflow: hidden;
   color: var(--faint);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -131,7 +72,7 @@
 }
 .hl-row .hl-num {
   font-family: var(--font-num);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .hl-metric {
   color: var(--text);
@@ -141,4 +82,16 @@
 }
 .hl-row .hl-metric {
   font-weight: 500;
+}
+.hl-row.hl-bar {
+  grid-template-columns: minmax(0, 52px) 64px minmax(0, 1fr) 64px;
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px;
+}
+.hl-bar .hl-sym {
+  overflow: hidden;
+}
+.hl-bar .hl-name {
+  display: none;
 }

@@ -6,7 +6,6 @@ import {
   heatLiveCap,
   staleDay,
   SECTORS,
-  barSpan,
   breadthSeriesSymbols,
   findBreadth,
   lastChange,
@@ -86,13 +85,9 @@ describe('sectors', () => {
     expect(rows.slice(2, 4).map((r) => r.symbol)).toEqual(['XLE', 'XLV']);
   });
 
-  it('scales diverging bars', () => {
+  it('scales the bars by the largest move', () => {
     expect(maxAbs([{ value: -3 }, { value: 2 }, { value: null }])).toBe(3);
     expect(maxAbs([{ value: null }])).toBe(0);
-    expect(barSpan(-3, 3)).toEqual({ side: 'down', pct: 50 });
-    expect(barSpan(1.5, 3)).toEqual({ side: 'up', pct: 25 });
-    expect(barSpan(null, 3).pct).toBe(0);
-    expect(barSpan(1, 0).pct).toBe(0);
   });
 });
 
@@ -151,7 +146,7 @@ describe('breadth', () => {
 
 describe('live budget', () => {
   it('keeps indexes, sectors and mover rows on the socket', () => {
-    expect(OVERVIEW_LIVE_RESERVED).toBe(5 + 11 + 40);
+    expect(OVERVIEW_LIVE_RESERVED).toBe(5 + 11 + 25);
     expect(heatLiveCap()).toBe(MAX_WS_SYMBOLS - OVERVIEW_LIVE_RESERVED);
     expect(heatLiveCap(56, 200, 200)).toBe(144);
     expect(heatLiveCap(0, 200, 120)).toBe(120);

@@ -25,7 +25,8 @@ export const PAGE_COLUMNS = Object.fromEntries(
       id,
       {
         id,
-        label: d.short,
+        // The page has room to say what the range is.
+        label: id === 'week52Range' ? d.label : d.short,
         title: d.label,
         width: d.width.page,
         align: d.align,
@@ -45,6 +46,6 @@ export const pageTrack = (id: ColumnId, widths: ColumnWidths): string => {
   return w ? `${w}px` : PAGE_COLUMNS[id].width;
 };
 
-/** `grid-template-columns` of the page table (symbol + columns + gutter). */
+/** `grid-template-columns` of the page table (symbol + columns + heat strip). */
 export const pageTemplate = (columns: readonly ColumnId[], widths: ColumnWidths): string =>
-  `minmax(84px, 1.6fr) ${columns.map((c) => pageTrack(c, widths)).join(' ')} 28px`;
+  `minmax(84px, 1.6fr) ${columns.map((c) => pageTrack(c, widths)).join(' ')} 3px`;

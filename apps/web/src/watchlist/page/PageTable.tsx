@@ -1,5 +1,5 @@
 import { useIsCoarsePointer, useIsMobile } from '../../ui/useMediaQuery';
-import { ArrowDown, ArrowUp, ListPlus, Rows3, Search, Settings2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListPlus, Search, X } from 'lucide-react';
 import {
   useEffect,
   useLayoutEffect,
@@ -16,7 +16,6 @@ import { commands } from '../../commands/registry';
 import { useChartView } from '../../store/chartView';
 import { useLiveQuotes } from '../../quotes/hooks';
 import { useQuoteStore } from '../../quotes/store';
-import { DropdownMenu, type MenuItem } from '../../ui/Menu';
 import { IconButton } from '../../ui/IconButton';
 import { useT } from '../../i18n';
 import { useEvent } from '../../sidebar/watchlist/useEvent';
@@ -41,8 +40,6 @@ import {
 import { useUnavailableColumns } from '../columns/availability';
 import { useSnapshotColumns } from '../columns/useSnapshotColumns';
 import { minRowWidth, syncScroll } from '../../screener/page/headScroll';
-import { columnsMenu } from '../columns/columnsMenu';
-import { deleteColumnPreset, saveColumnPreset } from '../columns/presetActions';
 import { peekSymbolMeta, useSymbolMetaVersion, wantSymbolMetas } from './symbolMeta';
 import { ROW_H, useWatchlistPagePrefs } from './pagePrefs';
 import { PAGE_COLUMNS, pageTemplate } from './pageColumns';
@@ -77,6 +74,8 @@ interface Props {
   items: WatchlistItem[];
   filter: string;
   onFilterChange: (v: string) => void;
+  /** Ctrl/Cmd+F: go to the page's filter field. */
+  onFind: () => void;
   /** The keyboard/detail focus row. */
   active: string | null;
   onActive: (symbol: string | null) => void;
@@ -98,6 +97,7 @@ export function PageTable({
   items,
   filter,
   onFilterChange,
+  onFind,
   active,
   onActive,
   selection,
@@ -115,12 +115,8 @@ export function PageTable({
   const sort = useWatchlistPagePrefs((s) => s.sort);
   const collapsed = useWatchlistPrefs((s) => s.collapsed);
   const setSort = useWatchlistPagePrefs((s) => s.setSort);
-  const toggleColumn = useWatchlistPagePrefs((s) => s.toggleColumn);
-  const setColumns = useWatchlistPagePrefs((s) => s.setColumns);
   const moveColumn = useWatchlistPagePrefs((s) => s.moveColumn);
   const widths = useWatchlistPagePrefs((s) => s.widths);
-  const presets = useWatchlistPagePrefs((s) => s.presets);
-  const perList = useWatchlistPagePrefs((s) => s.perList);
   const density = useWatchlistPagePrefs((s) => s.density);
   const phone = useIsMobile();
   // Phone rows are touch targets.
@@ -132,16 +128,11 @@ export function PageTable({
 
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [drop, setDrop] = useState<{ index: number; after: boolean } | null>(null);
-  const [colsBtn, setColsBtn] = useState<HTMLButtonElement | null>(null);
-  const [colsOpen, setColsOpen] = useState(false);
-  const [densityBtn, setDensityBtn] = useState<HTMLButtonElement | null>(null);
-  const [densityOpen, setDensityOpen] = useState(false);
   const [colDrag, setColDrag] = useState<ColumnDrop | null>(null);
   const [liveWidth, setLiveWidth] = useState<{ id: ColumnId; px: number } | null>(null);
   const [moved, setMoved] = useState('');
   const refocusCol = useRef<ColumnId | null>(null);
   const typed = useRef({ text: '', at: 0 });
-  const filterRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
 
@@ -359,8 +350,7 @@ export function PageTable({
     };
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       handled();
-      filterRef.current?.focus();
-      filterRef.current?.select();
+      onFind();
     } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       handled();
       moveSelected(e.key === 'ArrowDown' ? 1 : -1);
@@ -435,63 +425,6 @@ export function PageTable({
     else setSort(null);
   };
 
-  const menuItems = columnsMenu({
-    surface: 'page',
-    columns,
-    presets,
-    onToggle: toggleColumn,
-    onApply: (cols, w, preset) =>
-      preset ? useWatchlistPagePrefs.getState().applyPreset(preset) : setColumns(cols, w),
-    onSavePreset: () => void saveColumnPreset(columns, widths, 'page'),
-    onDeletePreset: deleteColumnPreset,
-    clearSort: { disabled: !sort, onSelect: () => setSort(null) },
-    extra: [
-      // Touch has no header drag (and no Alt+Arrows): the same moves as menu entries.
-      ...(coarse
-        ? ([
-            {
-              label: t('wlp.moveColumns'),
-              submenu: columns.map((id, i): MenuItem => ({
-                label: PAGE_COLUMNS[id].title,
-                submenu: [
-                  { label: t('wlp.moveLeft'), disabled: i === 0, onSelect: () => moveBy(id, -1) },
-                  {
-                    label: t('wlp.moveRight'),
-                    disabled: i === columns.length - 1,
-                    onSelect: () => moveBy(id, 1),
-                  },
-                ],
-              })),
-            },
-          ] as MenuItem[])
-        : []),
-      { type: 'separator' },
-      {
-        label: t('wlp.perList'),
-        checked: perList,
-        onSelect: () => useWatchlistPagePrefs.getState().setPerList(!perList),
-      },
-      {
-        label: t('wlp.resetWidths'),
-        disabled: Object.keys(widths).length === 0,
-        onSelect: () => useWatchlistPagePrefs.getState().resetWidths(),
-      },
-    ],
-  });
-
-  const densityMenu: MenuItem[] = [
-    {
-      label: t('wlp.densityCompact'),
-      checked: density === 'compact',
-      onSelect: () => useWatchlistPagePrefs.getState().setDensity('compact'),
-    },
-    {
-      label: t('wlp.densityCozy'),
-      checked: density === 'cozy',
-      onSelect: () => useWatchlistPagePrefs.getState().setDensity('cozy'),
-    },
-  ];
-
   const tracks = pageTemplate(
     columns,
     liveWidth ? { ...widths, [liveWidth.id]: liveWidth.px } : widths,
@@ -549,67 +482,6 @@ export function PageTable({
 
   return (
     <div className={`wlp-table ${density}`} style={{ '--wlp-row-h': `${rowH}px` } as CSSProperties}>
-      <div className="wlp-toolbar">
-        <div className="wlp-filter">
-          <Search size={13} aria-hidden="true" />
-          <input
-            ref={filterRef}
-            value={filter}
-            onChange={(e) => onFilterChange(e.target.value)}
-            placeholder={t('wlp.filter')}
-            aria-label={t('wlp.filter')}
-            spellCheck={false}
-            data-testid="wlp-filter"
-          />
-          {filter ? (
-            <button
-              type="button"
-              className="wlp-filter-clear"
-              aria-label={t('wlp.clearFilter')}
-              onClick={() => {
-                onFilterChange('');
-                filterRef.current?.focus();
-              }}
-            >
-              <X size={12} />
-            </button>
-          ) : null}
-        </div>
-        <span className="wlp-toolbar-spacer" />
-        <IconButton
-          ref={setDensityBtn}
-          icon={Rows3}
-          size={15}
-          label={t('wlp.density')}
-          className="wlp-tool-btn"
-          aria-haspopup="menu"
-          onClick={() => setDensityOpen((o) => !o)}
-        />
-        <DropdownMenu
-          anchor={densityBtn}
-          open={densityOpen}
-          onClose={() => setDensityOpen(false)}
-          items={densityMenu}
-          placement="bottom-end"
-        />
-        <IconButton
-          ref={setColsBtn}
-          icon={Settings2}
-          size={15}
-          label={t('wlp.columns')}
-          className="wlp-tool-btn"
-          data-testid="wlp-columns-btn"
-          aria-haspopup="menu"
-          onClick={() => setColsOpen((o) => !o)}
-        />
-        <DropdownMenu
-          anchor={colsBtn}
-          open={colsOpen}
-          onClose={() => setColsOpen(false)}
-          items={menuItems}
-          placement="bottom-end"
-        />
-      </div>
       <div
         role="grid"
         aria-label={t('wlp.tableLabel')}
@@ -621,7 +493,7 @@ export function PageTable({
         style={
           {
             '--wlp-cols': template,
-            '--wlp-min-w': `${minRowWidth(template, 22)}px`,
+            '--wlp-min-w': `${minRowWidth(template, 32)}px`,
           } as CSSProperties
         }
         onKeyDown={onKeyDown}

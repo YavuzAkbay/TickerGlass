@@ -1,32 +1,40 @@
-import { ArrowUpRight, Bell, ChartLine, Copy, FolderInput, Plus, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { ChartLine, Copy, FolderInput, Plus, Trash2, X } from 'lucide-react';
+import { isExpressionSymbol } from '@tickerglass/engine';
+import { useState, type ReactNode } from 'react';
 import { commands } from '../../commands/registry';
 import { useLiveQuote } from '../../quotes/hooks';
 import { useT } from '../../i18n';
+import { useSparkline } from '../../quotes/sparklines';
+import type { LiveQuote } from '../../quotes/types';
 import {
   changeClass,
   changeClassPair,
   fmtAuto,
+  fmtCap,
   fmtCompact,
+  fmtMultiple,
   fmtPrice,
   fmtSigned,
   isNum,
 } from '../../sidebar/format';
 import { flagLabel } from '../../sidebar/watchlist/rowMenu';
-import { Sparkline } from '../../sidebar/watchlist/Sparkline';
 import { openContextMenu } from '../../ui/ContextMenu';
+import { Gauge } from '../../ui/Gauge';
 import { IconButton } from '../../ui/IconButton';
+import { LineChart } from '../../ui/LineChart';
+import { Segmented } from '../../ui/Segmented';
 import { useBackLayer } from '../../ui/useBackLayer';
 import { useIsMobile } from '../../ui/useMediaQuery';
 import { useSwipeDown } from '../../ui/useSwipeDown';
 import { toast } from '../../ui/Toast';
 import { SymbolInfo } from '../../symbolInfo/SymbolInfo';
+import { SymbolJumps } from '../../symbolInfo/SymbolJumps';
 import { moveWithReport } from '../actions';
 import { isFlagRef, sortedLists, type SymbolMeta } from '../model';
 import { useWatchlistStore } from '../store';
 import { FLAG_COLORS, type FlagColor, type ListRef } from '../types';
 import { useSymbolMeta } from './symbolMeta';
-import { DayRangeBar } from './PageSymbolRow';
+import { dayBounds, relativeVolume, week52Bounds } from '../columns/registry';
 
 const PERIODS = [
   { key: '1M', limit: 22 },
@@ -154,64 +162,20 @@ export function PageDetail({ symbol, listRef, onOpen, onClose }: Props) {
         </div>
       ) : null}
 
-      <div className="wlp-detail-range">
-        <DayRangeBar q={q} />
-        <span className="wlp-range-ends rs-num">
-          <span>{fmtPrice(q?.dayLow)}</span>
-          <span>{fmtPrice(q?.dayHigh)}</span>
-        </span>
-      </div>
+      <DetailChart symbol={symbol} limit={limit} last={q?.last}>
+        <Segmented
+          label={t('wlp.period')}
+          value={period}
+          options={PERIODS.map((p) => ({ value: p.key, label: p.key }))}
+          onChange={setPeriod}
+        />
+      </DetailChart>
 
-      <dl className="wlp-detail-kv">
-        <div>
-          <dt>{t('wlp.volume')}</dt>
-          <dd className="rs-num">{q ? fmtCompact(q.volume) : '—'}</dd>
-        </div>
-        <div>
-          <dt>{t('wlp.prevClose')}</dt>
-          <dd className="rs-num">{fmtPrice(q?.prevClose)}</dd>
-        </div>
-        <div>
-          <dt>{t('wlp.dayLow')}</dt>
-          <dd className="rs-num">{fmtPrice(q?.dayLow)}</dd>
-        </div>
-        <div>
-          <dt>{t('wlp.dayHigh')}</dt>
-          <dd className="rs-num">{fmtPrice(q?.dayHigh)}</dd>
-        </div>
-      </dl>
-
-      <div className="wlp-detail-trend">
-        <div className="wlp-detail-trend-head" role="group" aria-label={t('wlp.period')}>
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              aria-pressed={period === p.key}
-              onClick={() => setPeriod(p.key)}
-            >
-              {p.key}
-            </button>
-          ))}
-        </div>
-        <div className="wlp-detail-trend-body">
-          <SparklineLarge symbol={symbol} limit={limit} last={q?.last} />
-        </div>
-      </div>
+      <Ranges q={q} />
+      <Figures q={q} />
+      <SymbolJumps symbol={symbol} onChart={onOpen} />
 
       <div className="wlp-detail-actions">
-        <button type="button" className="io-btn io-btn-primary" onClick={() => onOpen(symbol)}>
-          <ArrowUpRight size={14} />
-          {t('wlp.openChart')}
-        </button>
-        <button
-          type="button"
-          className="io-btn"
-          onClick={() => commands.execute('alert.create', { symbol })}
-        >
-          <Bell size={14} />
-          {t('wlp.addAlert')}
-        </button>
         <button
           type="button"
           className="io-btn"
@@ -248,20 +212,97 @@ export function PageDetail({ symbol, listRef, onOpen, onClose }: Props) {
         </button>
       </div>
 
-      <SymbolInfo symbol={symbol} quote={q} withAlerts />
+      <SymbolInfo symbol={symbol} quote={q} withAlerts showRange={false} />
     </div>
   );
 }
 
-/** Bigger trend for the pane (width fits the ~340px pane). */
-function SparklineLarge({
+/** Daily closes of the period, with the live price as the last point. */
+function DetailChart({
   symbol,
   limit,
   last,
+  children,
 }: {
   symbol: string;
   limit: number;
-  last?: number | null | undefined;
+  last: number | null | undefined;
+  children: ReactNode;
 }) {
-  return <Sparkline symbol={symbol} width={296} height={72} limit={limit} last={last} />;
+  const t = useT();
+  const data = useSparkline(symbol, { enabled: !isExpressionSymbol(symbol), limit });
+  const values = data ? [...data] : [];
+  if (values.length > 1 && isNum(last) && last > 0) values[values.length - 1] = last;
+  const rose = values.length > 1 && values[values.length - 1]! >= values[0]!;
+  return (
+    <div className="wlp-detail-trend">
+      {children}
+      <div className="wlp-detail-trend-body" data-testid="wlp-detail-chart">
+        {values.length > 1 ? (
+          <LineChart
+            height={130}
+            series={[{ name: t('wlx.close'), values, tone: rose ? 'up' : 'down' }]}
+            // The closes come without dates: count sessions back from the latest.
+            labelAt={(i) =>
+              i === values.length - 1
+                ? t('wlx.latest')
+                : t('wlx.daysAgo', { n: values.length - 1 - i })
+            }
+            format={(v) => fmtPrice(v)}
+            label={t('wlx.chartLabel', { symbol })}
+          />
+        ) : (
+          <p>
+            {t(data === undefined && !isExpressionSymbol(symbol) ? 'wlx.loading' : 'wlx.noChart')}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Where the price sits in its 52-week and day ranges. */
+function Ranges({ q }: { q: LiveQuote | undefined }) {
+  const t = useT();
+  const row = (title: string, b: { low: number; high: number } | null) => (
+    <div>
+      <h4>{title}</h4>
+      <Gauge
+        lo={b?.low ?? 0}
+        hi={b?.high ?? 1}
+        value={b && isNum(q?.last) ? q.last : null}
+        ends={[fmtPrice(b?.low), fmtPrice(b?.high)]}
+        label={b ? `${title} ${fmtPrice(b.low)} – ${fmtPrice(b.high)}` : t('wlx.noRange')}
+      />
+    </div>
+  );
+  return (
+    <div className="wlp-detail-ranges">
+      {row(t('wlx.range52'), week52Bounds(q))}
+      {row(t('wlx.rangeDay'), dayBounds(q))}
+    </div>
+  );
+}
+
+function Figures({ q }: { q: LiveQuote | undefined }) {
+  const t = useT();
+  const rv = relativeVolume(q);
+  const figures: [string, string][] = [
+    [t('wlx.marketCap'), q ? fmtCap(q.marketCap) : '—'],
+    [t('wlp.volume'), q ? fmtCompact(q.volume) : '—'],
+    [t('wlx.relVolume'), rv === null ? '—' : fmtMultiple(rv)],
+    [t('wlp.prevClose'), fmtPrice(q?.prevClose)],
+    [t('wlx.avgVolume'), q ? fmtCompact(q.averageVolume) : '—'],
+    [t('si.open'), fmtPrice(q?.open)],
+  ];
+  return (
+    <dl className="sx-stats" data-testid="wlp-detail-figures">
+      {figures.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }

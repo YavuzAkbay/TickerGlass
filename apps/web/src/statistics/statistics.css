@@ -10,7 +10,7 @@
   overflow: hidden;
   padding: 2px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--panel) 75%, transparent);
   color: var(--muted);
   font: inherit;
@@ -57,7 +57,7 @@
 .stat-variants button {
   padding: 2px 7px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -180,7 +180,7 @@
   place-items: center;
   width: 30px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius-tag);
   background: var(--hover);
   color: var(--muted);
   font-size: 11px;
@@ -247,7 +247,7 @@
   display: inline-block;
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--muted);
   font: inherit;

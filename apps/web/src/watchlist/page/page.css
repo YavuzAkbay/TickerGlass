@@ -9,6 +9,8 @@
   z-index: 100;
   display: flex;
   flex-direction: column;
+  /* `.sx-wide` / `.sx-narrow` (ui/section.css). */
+  container: sec / inline-size;
   background: var(--bg);
   color: var(--text);
   font: var(--font-size)/1.4 var(--font);
@@ -22,90 +24,118 @@
   color: var(--down);
 }
 
-/* ---- header ---- */
+/* ---- header: the one row above the content ---- */
 .wlp-header {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   flex: 0 0 auto;
-  height: 48px;
-  padding: 0 10px;
+  height: 50px;
+  padding: 0 var(--gutter);
   background: var(--panel);
-  border-bottom: 1px solid var(--border);
-}
-.wlp-back {
-  margin-right: 2px;
-}
-.wlp-title {
-  margin: 0 8px 0 2px;
-  color: var(--text-strong);
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-.wlp-header-spacer {
-  flex: 1;
-}
-.wlp-add {
-  height: 30px;
-  gap: 5px;
-  padding: 0 12px;
+  /* A shadow, so the active tab's underline can sit on the line. */
+  box-shadow: inset 0 -1px var(--border);
 }
 .wlp-head-btn {
-  width: 30px;
-  height: 30px;
+  flex: none;
+  min-width: var(--control-h);
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+}
+.wlp-header > .wlp-head-btn:first-child {
+  margin-left: -6px;
+}
+.wlp-header > .wlp-head-btn:last-of-type {
+  margin-right: -6px;
+}
+.wlp-add {
+  flex: none;
 }
 
 /* ---- list tabs ---- */
-.wlp-tabs {
+.wlp-lists {
   display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: stretch;
+  min-width: 0;
+  margin-left: 4px;
+}
+.wlp-lists-switch {
+  display: none;
   align-items: center;
-  flex: 0 0 auto;
-  gap: 4px;
-  padding: 6px 10px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.wlp-lists-switch .wl-switcher {
+  margin-left: 0;
+}
+.wlp-tabs {
+  --fade-left: black;
+  --fade-right: black;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.wlp-tablist {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 4px;
+.wlp-tabs[data-more-left] {
+  --fade-left: transparent;
+}
+.wlp-tabs[data-more-right] {
+  --fade-right: transparent;
+}
+.wlp-tabs[data-more-left],
+.wlp-tabs[data-more-right] {
+  mask-image: linear-gradient(
+    to right,
+    var(--fade-left),
+    black 28px,
+    black calc(100% - 28px),
+    var(--fade-right)
+  );
 }
 .wlp-tabs::-webkit-scrollbar {
   display: none;
 }
+.wlp-tablist {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 20px;
+}
 .wlp-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  padding: 0;
+  border: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 .wlp-tab:hover {
-  background: var(--hover);
-  color: var(--text-strong);
+  color: var(--text);
 }
 .wlp-tab:focus-visible {
   outline: var(--focus-ring);
-  outline-offset: 1px;
+  outline-offset: -4px;
 }
 .wlp-tab.active {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--accent-text);
+  color: var(--text);
   font-weight: 600;
+}
+.wlp-tab.active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
 }
 .wlp-tab-name {
   max-width: 180px;
@@ -113,11 +143,9 @@
   text-overflow: ellipsis;
 }
 .wlp-tab-count {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 400;
 }
 .wlp-tab-tick {
   animation: wlp-tick var(--dur-2) var(--ease-out);
@@ -128,85 +156,48 @@
     translate: 0 -3px;
   }
 }
-.wlp-tab.active .wlp-tab-count {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  color: var(--accent-text);
-}
 .wlp-tab-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
 }
 .wlp-tab-new {
-  padding: 0 9px;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  align-self: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
   color: var(--muted);
+  cursor: pointer;
+}
+.wlp-tab-new:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.wlp-tab-new:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
 
-/* ---- overview strip ---- */
-.wlp-overview {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
-  padding: 5px 14px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.wlp-overview::-webkit-scrollbar {
+/* ---- filter and view switch ---- */
+.wlp-find {
   display: none;
-}
-.wlp-ov-sep {
-  color: var(--border-strong);
-}
-.wlp-ov-mover b {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-
-/* ---- main area ---- */
-.wlp-main {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-/* ---- table ---- */
-.wlp-table {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-.wlp-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 0 0 auto;
-  height: 40px;
-  padding: 0 8px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-}
-.wlp-toolbar-spacer {
-  flex: 1;
-}
-.wlp-tool-btn {
-  width: 28px;
-  height: 28px;
 }
 .wlp-filter {
   display: flex;
+  flex: none;
+  box-sizing: border-box;
   align-items: center;
-  gap: 6px;
-  width: min(280px, 60%);
-  height: 28px;
-  padding: 0 8px;
+  gap: 8px;
+  width: 220px;
+  height: var(--control-h);
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--input-bg);
@@ -217,11 +208,13 @@
 }
 .wlp-filter input {
   flex: 1;
+  width: 0;
   min-width: 0;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
+  text-overflow: ellipsis;
 }
 .wlp-filter input:focus {
   outline: none;
@@ -243,9 +236,40 @@
   cursor: pointer;
 }
 .wlp-filter-clear:hover {
-  color: var(--text-strong);
+  color: var(--text);
+}
+.wlp-views button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 28px;
 }
 
+/* ---- main area ---- */
+.wlp-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+/* Strip over the table or heatmap. */
+.wlp-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---- table ---- */
+.wlp-table {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
 .wlp-grid {
   display: flex;
   flex-direction: column;
@@ -262,11 +286,11 @@
   grid-template-columns: var(--wlp-cols);
   align-items: center;
   gap: 8px;
-  padding: 0 10px 0 12px;
+  padding: 0 var(--gutter);
 }
 .wlp-head {
   flex: 0 0 auto;
-  height: 30px;
+  height: 32px;
   /* Follows the rows' horizontal scroll (PageTable). */
   /* The same (empty, unpainted) vertical scrollbar as the body: same width, same scroll range.
      Not `scrollbar-gutter`: Chrome then stops 8px short of the far right. */
@@ -314,10 +338,12 @@
   bottom: 25%;
   left: 2px;
   width: 1px;
+}
+/* The divider sits over the label's end: only while the pointer is on the header. */
+.wlp-head:hover .wlp-resize::after {
   background: var(--border);
 }
-.wlp-resize:hover::after,
-.wlp-resize.active::after {
+.wlp-head .wlp-resize:hover::after {
   background: var(--accent);
 }
 .wlp-th.right {
@@ -356,7 +382,7 @@
   position: relative;
   height: var(--wlp-row-h);
   border-left: 3px solid transparent;
-  padding-left: 9px;
+  padding-left: calc(var(--gutter) - 3px);
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
@@ -418,17 +444,6 @@
 .wlp-last {
   color: var(--text-strong);
 }
-/* Change % pill: tinted by the row's up/down text color (only when it has one). */
-.wlp-cell.wlp-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  justify-self: end;
-  max-width: 100%;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, currentColor 14%, transparent);
-}
 .wlp-trend {
   display: flex;
   align-items: center;
@@ -443,9 +458,9 @@
 .wlp-heat::after {
   content: '';
   position: absolute;
-  top: 4px;
-  right: 7px;
-  bottom: 4px;
+  top: 8px;
+  right: 0;
+  bottom: 8px;
   width: 3px;
   border-radius: 2px;
   background: var(--wl-heat, transparent);
@@ -455,8 +470,9 @@
 
 /* Sections reuse the sidebar's SectionRow component; match the page rhythm. */
 .wlp-body .wl-section {
+  padding: 0 var(--gutter) 6px;
   height: var(--wlp-row-h);
-  border-top: 1px solid var(--border);
+  align-items: flex-end;
 }
 .wlp-body .wl-drop-line {
   z-index: 1;
@@ -465,7 +481,7 @@
 /* ---- empty states ---- */
 .wlp-empty {
   position: absolute;
-  inset: 70px 0 0;
+  inset: 32px 0 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -502,9 +518,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px 6px 14px;
+  padding: 8px 8px 8px 16px;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-float);
   background: var(--popover);
   box-shadow: var(--shadow);
   animation: wlp-rise 140ms ease-out;
@@ -529,15 +545,18 @@
 .wlp-detail {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   flex: 0 0 344px;
   width: 344px;
   min-height: 0;
-  padding: 14px 16px;
+  padding: var(--gutter);
   border-left: 1px solid var(--border);
   background: var(--panel);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.wlp-detail > * {
+  flex-shrink: 0;
 }
 .wlp-detail-none {
   align-items: center;
@@ -578,7 +597,7 @@
 .wlp-detail-badge {
   align-self: flex-start;
   padding: 0 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-tag);
   background: var(--panel-2);
   color: var(--muted);
   font-size: 10px;
@@ -629,8 +648,8 @@
   font-size: 13px;
 }
 .wlp-detail-state {
-  padding: 1px 7px;
-  border-radius: 999px;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
   background: var(--panel-2);
   color: var(--muted);
   font-size: 10px;
@@ -648,87 +667,53 @@
   color: var(--muted);
   font-size: 11px;
 }
-.wlp-detail-range {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.wlp-detail-range .wlp-range-track {
-  height: 4px;
-}
-.wlp-range-ends {
-  display: flex;
-  justify-content: space-between;
-  color: var(--muted);
-  font-size: 11px;
-}
-.wlp-detail-kv {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 14px;
-  margin: 0;
-}
-.wlp-detail-kv > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-.wlp-detail-kv dt {
-  color: var(--muted);
-  font-size: 12px;
-}
-.wlp-detail-kv dd {
-  margin: 0;
-  color: var(--text-strong);
-  font-size: 12px;
-  font-weight: 600;
-}
 .wlp-detail-trend {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
-.wlp-detail-trend-head {
+.wlp-detail-trend .sx-seg {
   display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-control);
-  background: var(--panel-2);
 }
-.wlp-detail-trend-head button {
+.wlp-detail-trend .sx-seg button {
   flex: 1;
-  height: 24px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-.wlp-detail-trend-head button[aria-pressed='true'] {
-  background: var(--panel);
-  color: var(--text-strong);
-  font-weight: 600;
 }
 .wlp-detail-trend-body {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 72px;
+  min-height: 130px;
 }
-.wlp-detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.wlp-detail-actions .io-btn {
-  height: 28px;
-  gap: 6px;
-  padding: 0 10px;
+.wlp-detail-trend-body > p {
+  display: grid;
+  place-items: center;
+  height: 130px;
+  margin: 0;
+  color: var(--muted);
   font-size: 12px;
+}
+.wlp-detail-ranges {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wlp-detail-ranges h4 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.wlp-detail-ranges .sx-gauge-lens {
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.wlp-detail .sx-stats {
+  grid-template-columns: 1fr 1fr;
+}
+/* Two equal columns; a button left alone on its row takes the whole of it. */
+.wlp-detail-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.wlp-detail-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 /* ---- no lists at all ---- */
@@ -753,22 +738,8 @@
 
 /* ======== touch + phone ======== */
 @media (pointer: coarse) {
-  .wlp-add {
-    height: 38px;
-  }
-  .wlp-head-btn,
-  .wlp-tool-btn {
-    width: 36px;
-    height: 34px;
-  }
-  .wlp-filter {
-    height: 36px;
-  }
   .wlp-filter input {
     font-size: 16px; /* blocks iOS zoom-on-focus */
-  }
-  .wlp-tab {
-    height: 36px;
   }
   .wlp-bulk {
     bottom: max(18px, env(safe-area-inset-bottom));
@@ -777,24 +748,9 @@
     width: 20px;
     height: 20px;
   }
-  .wlp-detail-actions .io-btn {
-    height: 38px;
-  }
-  .wlp-detail-trend-head button {
-    height: 34px;
-  }
 }
 
 @media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
-  .wlp-header {
-    height: 44px;
-  }
-  .wlp-title {
-    font-size: 14px;
-  }
-  .wlp-add {
-    padding: 0 9px;
-  }
   .wlp-main {
     flex-direction: column;
   }
@@ -817,12 +773,6 @@
   }
   .wlp-detail-close {
     display: inline-flex;
-  }
-  .wlp-detail-actions .io-btn {
-    flex: 1 1 40%;
-  }
-  .wlp-ov-mover {
-    display: none;
   }
   .wlp-bulk {
     left: 12px;
@@ -848,29 +798,20 @@
   }
 }
 
-@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
-  .wlp-title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+@media (pointer: coarse) {
+  .wlp-head-btn,
+  .wlp-tab-new,
+  .wlp-add {
+    min-width: var(--control-h);
   }
   .wlp-add {
-    flex: 0 0 auto;
-    min-width: 40px;
-    height: 40px;
-    white-space: nowrap;
+    height: var(--control-h);
   }
-  .wlp-head-btn,
-  .wlp-tool-btn {
-    width: 40px;
-    height: 40px;
-  }
-  .wlp-tab {
-    height: 40px;
-  }
-  .wlp-tab-new {
-    min-width: 40px;
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .wlp-header {
+    gap: 4px;
   }
   /* Table: header follows the rows, the symbol column stays. */
   .wlp-head {
@@ -882,13 +823,13 @@
     left: 0;
     z-index: 1;
     align-self: stretch;
-    margin: 0 -8px 0 -9px;
-    padding: 0 8px 0 9px;
+    margin: 0 -8px 0 -13px;
+    padding: 0 8px 0 13px;
     background: var(--panel);
   }
-  /* Sticky offsets start inside the scroller's padding: the header has 12px of it. */
+  /* Sticky offsets start inside the scroller's padding: the header has a gutter of it. */
   .wlp-head > :first-child {
-    left: -12px;
+    left: -16px;
   }
   .wlp-row > :first-child {
     background:
@@ -910,12 +851,6 @@
   }
   .wlp-sym .rb {
     overflow: visible;
-  }
-  .wlp-filter {
-    height: 40px;
-  }
-  .wlp-toolbar {
-    height: 46px;
   }
   /* The flags get a row of their own: seven 40px targets do not fit beside the name. */
   .wlp-detail-head {
@@ -941,16 +876,9 @@
     width: 40px;
     height: 40px;
   }
-  .wlp-detail > * {
-    flex-shrink: 0;
-  }
   /* Dragging the header down closes the sheet (useSwipeDown). */
   .wlp-detail-head {
     touch-action: none;
-  }
-  .wlp-detail-actions .io-btn,
-  .wlp-detail-trend-head button {
-    height: 40px;
   }
   .wlp-detail-badge,
   .wlp-detail-state {
@@ -958,13 +886,58 @@
   }
 }
 
-@media (max-width: 430px) {
-  .wlp-add-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+/* Too narrow for everything, in this order: the filter folds to an icon, the switch and the
+   main button to icons, the tabs to the list switcher. */
+@container sec (max-width: 1040px) {
+  .wlp-header:not([data-finding]) .wlp-filter {
+    display: none;
+  }
+  .wlp-header:not([data-finding]) .wlp-find {
+    display: inline-flex;
+  }
+}
+@container sec (max-width: 780px) {
+  .wlp-header .wlp-label {
+    display: none;
+  }
+  .wlp-add {
+    width: var(--control-h);
+    padding: 0;
+  }
+}
+@container sec (max-width: 640px) {
+  .wlp-header {
+    gap: 4px;
+  }
+  .wlp-tabs {
+    display: none;
+  }
+  .wlp-lists-switch {
+    display: flex;
+  }
+  /* The open filter needs the lists' and the switch's room. */
+  .wlp-header[data-finding] :is(.wlp-lists, .wlp-views, .wlp-add) {
+    display: none;
+  }
+  .wlp-header[data-finding] .wlp-filter {
+    flex: 1;
+    width: auto;
+  }
+  /* No room beside the table: the preview sits under it, once a row is picked. */
+  .wlp-main {
+    flex-direction: column;
+  }
+  .wlp-detail {
+    flex: 0 0 auto;
+    width: auto;
+    max-height: 55%;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  .wlp-detail-none {
+    display: none;
+  }
+  .wlp-detail-close {
+    display: inline-flex;
   }
 }

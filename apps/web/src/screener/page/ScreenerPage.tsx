@@ -23,14 +23,18 @@ import {
   EMPTY_FILTERS,
   hasQuoteFilters,
   invalidRanges,
+  liveCapBillions,
+  PAGE_SIZES,
+  UNIVERSE_SIZES,
   sanitizeFilters,
   scanPlan,
   sortResults,
   type RangeFilter,
   type ScreenerFilters,
 } from '../model';
-import { presetOf } from '../presets';
-import { useScreenerPrefs } from '../screenerPrefs';
+import { formatShort } from '../rules/rules';
+import { presetOf, PRESETS } from '../presets';
+import { SCREENER_ALL_COLUMNS, useScreenerPrefs, type ScreenerColumnId } from '../screenerPrefs';
 import { screenerCsv, screenerCsvFilename } from '../screenerCsv';
 import { getUniverse } from '../universe';
 import { SCREENER_CLASSES, type ScreenerClass, type Universe } from '../universe/types';
@@ -38,14 +42,20 @@ import { screenerMode } from '../server/mode';
 import { useScreenerStatus } from '../server/hooks';
 import type { StatusResponse } from '../server/types';
 import { addAllToList, openInChart, openRowMenu } from './actions';
-import { ClassTabs } from './ClassTabs';
-import { FilterBar, PresetChips } from './FilterBar';
+import { UniversePicker } from './UniversePicker';
+import { withConditionColumns } from './conditionColumns';
+import { ScreenerPlot, type PlotPoint } from '../plot/ScreenerPlot';
+import { ClientRecipe } from '../recipe/ClientRecipe';
+import { formatValue } from '../recipe/conditions';
+import { activeLive } from '../recipe/liveConditions';
+import { PRESET_KEYS } from '../recipe/LiveFilters';
+import { scrColumns } from './pageColumns';
 import { ResultsTable, type HoldKind } from './ResultsTable';
 import { ScanStrip } from './ScanStrip';
 import { ScreenerDetail } from './ScreenerDetail';
 import { ScreenerHeader } from './ScreenerHeader';
 import { ServerScreener } from './ServerScreener';
-import { SnapshotBanner } from './SnapshotBanner';
+import { useSnapshotStatus } from './snapshotStatus';
 import { useStickyRows } from './useStickyRows';
 import './page.css';
 
@@ -115,6 +125,8 @@ function ClientScreener({
     groupBy,
   } = prefs;
   const heat = view === 'heatmap';
+  const plot = view === 'plot';
+  const sortSet = sort !== null;
   const phone = useIsMobile();
   const searchRef = useRef<HTMLInputElement>(null);
   const [focus, setFocus] = useState<string | null>(null);
@@ -149,7 +161,8 @@ function ClientScreener({
   const universe = loaded[tab];
   // The heatmap draws the filtered set of at most the largest HEATMAP_LIVE_CAP symbols.
   const tableScan = effectiveUniverseSize(pageSize, universeSize);
-  const scanSize = heat ? Math.min(tableScan ?? HEATMAP_LIVE_CAP, HEATMAP_LIVE_CAP) : tableScan;
+  const scanSize =
+    heat || plot ? Math.min(tableScan ?? HEATMAP_LIVE_CAP, HEATMAP_LIVE_CAP) : tableScan;
   // A saved group/exchange the universe no longer has falls back to "all".
   const classFilters: ScreenerFilters = useMemo(
     () => (universe ? sanitizeFilters(filters[tab], universe) : filters[tab]),
@@ -328,6 +341,141 @@ function ClientScreener({
     ];
   }, [watchlists, filtered.length, addAllTo, t]);
 
+  const filterColumns = useMemo(
+    () =>
+      withConditionColumns<ScreenerColumnId>(columns, activeLive(classFilters), () => true, {
+        mcap: universe?.capKind ? 'liveCap' : '',
+        chg1d: 'changePercent',
+      }),
+    [columns, classFilters, universe],
+  );
+
+  const startFrom = PRESETS.map((p) => {
+    const on = presetOf(sort) === p.id;
+    return {
+      id: p.id,
+      label: t(PRESET_KEYS[p.id]),
+      on,
+      select: () => useScreenerPrefs.getState().setPreset(on ? null : p.id),
+    };
+  });
+  const snapshot = useSnapshotStatus(status, onRefresh);
+
+  const optionsItems: MenuItem[] = universe
+    ? [
+        {
+          label: t('scr.presets'),
+          submenu: startFrom.map((p): MenuItem => ({
+            label: p.label,
+            checked: p.on,
+            onSelect: p.select,
+          })),
+        },
+        {
+          label: t('scr.rows'),
+          submenu: PAGE_SIZES.map((n): MenuItem => ({
+            label: n === null ? t('scr.all') : String(n),
+            checked: n === pageSize,
+            onSelect: () => useScreenerPrefs.getState().setPageSize(n),
+          })),
+        },
+        {
+          label: t('scr.universe'),
+          submenu: UNIVERSE_SIZES.map((n): MenuItem => ({
+            label:
+              n === null ? t('scr.universeAll') : t('scr.universeTop').replace('{n}', String(n)),
+            checked: n === universeSize,
+            onSelect: () => useScreenerPrefs.getState().setUniverseSize(n),
+          })),
+        },
+        {
+          label: t('scr.columns'),
+          submenu: SCREENER_ALL_COLUMNS.map((id): MenuItem => ({
+            label: scrColumns(universe)[id].title,
+            checked: columns.includes(id),
+            onSelect: () => useScreenerPrefs.getState().toggleColumn(id),
+          })),
+        },
+        {
+          label: t('scr.density'),
+          submenu: (
+            [
+              ['compact', 'scr.densityCompact'],
+              ['cozy', 'scr.densityCozy'],
+            ] as const
+          ).map(([d, key]): MenuItem => ({
+            label: t(key),
+            checked: density === d,
+            onSelect: () => useScreenerPrefs.getState().setDensity(d),
+          })),
+        },
+        {
+          label: t('scr.clearSort'),
+          disabled: !sortSet,
+          onSelect: () => useScreenerPrefs.getState().setSort(null),
+        },
+      ]
+    : [];
+
+  // Axes: the first two live conditions, else size and today's change.
+  const [ax, ay] = useMemo(() => {
+    const own = activeLive(classFilters);
+    const spare = universe?.capKind ? ['mcap', 'chg1d', 'last'] : ['volume', 'chg1d', 'last'];
+    const x = own[0] ?? spare[0]!;
+    return [
+      x,
+      own[1] ??
+        spare
+          .slice(1)
+          .concat(spare[0]!)
+          .find((id) => id !== x)!,
+    ];
+  }, [classFilters, universe]);
+  const axisDef = (id: string) => ({
+    label:
+      id === 'mcap'
+        ? t(capKind === 'aum' ? 'scr.aum' : 'scr.mcap')
+        : id === 'last'
+          ? t('scr.f.last')
+          : id === 'chg1d'
+            ? t('scx.changeToday')
+            : t('scr.volume'),
+    format: (v: number) =>
+      id === 'mcap'
+        ? formatValue('money', v)
+        : id === 'volume'
+          ? formatShort(v)
+          : id === 'chg1d'
+            ? `${v.toFixed(1)}%`
+            : String(Number(v.toPrecision(4))),
+  });
+  const points: PlotPoint[] = !plot
+    ? []
+    : filtered.flatMap((s) => {
+        const q = quotes[s.symbol];
+        const cap =
+          (capKind === 'mcap' ? liveCapBillions(q) : null) ?? (s.cap !== undefined ? s.cap : null);
+        const value = (id: string) =>
+          id === 'mcap'
+            ? cap === null
+              ? null
+              : cap * 1e9
+            : ((id === 'last' ? q?.last : id === 'chg1d' ? q?.changePercent : q?.volume) ?? null);
+        const [x, y] = [value(ax!), value(ay!)];
+        return x === null || y === null
+          ? []
+          : [
+              {
+                symbol: s.symbol,
+                name: s.name,
+                x,
+                y,
+                size: cap,
+                change: q?.changePercent ?? null,
+              },
+            ];
+      });
+
   const total = universe?.symbols.length ?? 0;
   const universeInfo = !universe
     ? ''
@@ -345,15 +493,29 @@ function ClientScreener({
         : t('scr.universeInfo')
             .replace('{n}', String(Math.min(scanSize, total)))
             .replace('{total}', String(total));
-  const liveNote = quoteBound
-    ? t('scr.liveNote').replace('{n}', String(plan.scanned.length))
-    : null;
 
-  const classTabs = (
-    <ClassTabs
-      active={tab}
-      onPick={(cls) => useScreenerPrefs.getState().setTab(cls)}
+  const universeField = (
+    <UniversePicker
+      value={{ kind: 'class', cls: tab }}
+      onPick={(u) => {
+        if (u.kind === 'class') useScreenerPrefs.getState().setTab(u.cls);
+      }}
       loaded={loaded}
+      lists={[]}
+      serverMode={false}
+    />
+  );
+
+  const strip = (
+    <ScanStrip
+      cls={tab}
+      scanSymbols={scanSymbols}
+      universeInfo={universeInfo}
+      sortLive={!frozen}
+      manualPause={manualPause}
+      holdReason={holdReason}
+      onTogglePause={() => setManualPause((p) => !p)}
+      loading={scanSymbols.every((s) => !quotes[s])}
     />
   );
 
@@ -362,43 +524,48 @@ function ClientScreener({
       <ScreenerHeader
         onBack={() => useUiStore.getState().closeScreen()}
         onExportCsv={() => void exportCsv()}
-        extraItems={bulkItems}
+        extraItems={[
+          { type: 'separator' },
+          ...snapshot.items,
+          ...bulkItems,
+          { type: 'separator' },
+          ...optionsItems,
+        ]}
         detailOpen={detailOpen}
         onToggleDetail={() => useScreenerPrefs.getState().setDetailOpen(!detailOpen)}
         view={view}
         onViewChange={(v) => useScreenerPrefs.getState().setView(v)}
-        status={<SnapshotBanner status={status} onRefresh={onRefresh} />}
+        status={snapshot.note}
+        {...(universe
+          ? { count: { text: t('scx.match', { n: filtered.length, m: plan.scanned.length }) } }
+          : {})}
       />
       {universe ? (
-        <>
-          <FilterBar
+        <div className={`scr-main${detailOpen ? '' : ' no-detail'}`}>
+          <ClientRecipe
             universe={universe}
             filters={classFilters}
             onFilters={setFilters}
+            scanned={plan.scanned}
+            quotes={quotes}
+            matches={filtered.length}
             searchRef={searchRef}
-            lead={classTabs}
+            universeField={universeField}
+            presets={startFrom}
           />
-          <ScanStrip
-            leading={
-              <PresetChips
-                preset={presetOf(sort)}
-                onPreset={(p) => useScreenerPrefs.getState().setPreset(p)}
+          <div className="scr-results">
+            {plot ? (
+              <ScreenerPlot
+                points={points}
+                x={axisDef(ax!)}
+                y={axisDef(ay!)}
+                total={filtered.length}
+                focus={focus}
+                onFocus={setFocus}
+                onOpen={openInChart}
+                loading={scanSymbols.every((s) => !quotes[s])}
               />
-            }
-            cls={tab}
-            scanSymbols={scanSymbols}
-            filters={classFilters}
-            onFilters={setFilters}
-            universeInfo={universeInfo}
-            liveNote={liveNote}
-            sortLive={!frozen}
-            manualPause={manualPause}
-            holdReason={holdReason}
-            onTogglePause={() => setManualPause((p) => !p)}
-            loading={scanSymbols.every((s) => !quotes[s])}
-          />
-          <div className={`scr-main${detailOpen ? '' : ' no-detail'}`}>
-            {heat ? (
+            ) : heat ? (
               <ScreenerHeatmap
                 universe={universe}
                 rows={filtered}
@@ -421,7 +588,7 @@ function ClientScreener({
                 loadingQuotes={quoteBound && pendingQuotes}
                 conflict={conflictText}
                 onHold={onHold}
-                columns={columns}
+                columns={filterColumns}
                 sort={sort}
                 pageSize={pageSize}
                 density={density}
@@ -431,23 +598,25 @@ function ClientScreener({
                 onMenu={rowMenu}
                 searchRef={searchRef}
                 onClearFilters={() => setFilters(noFilters())}
+                summary={strip}
                 groupBy={groupBy}
                 onGroupBy={(by) => useScreenerPrefs.getState().setGroupBy(by)}
               />
             )}
-            {detailOpen || phone ? (
-              <ScreenerDetail
-                symbol={focus}
-                universe={universe}
-                onOpen={openInChart}
-                onClose={() => setFocus(null)}
-              />
-            ) : null}
+            {heat ? <div className="scr-foot">{strip}</div> : null}
           </div>
-        </>
+          {detailOpen || phone ? (
+            <ScreenerDetail
+              symbol={focus}
+              universe={universe}
+              onOpen={openInChart}
+              onClose={() => setFocus(null)}
+            />
+          ) : null}
+        </div>
       ) : failed[tab] ? (
         <>
-          <div className="scr-toolbar">{classTabs}</div>
+          <div className="scr-toolbar">{universeField}</div>
           <div className="scr-loading" role="alert" data-testid="scr-universe-error">
             <ChartLine size={34} strokeWidth={1.1} aria-hidden="true" />
             <div className="scr-empty-title">{t('scr.universeUnavailable')}</div>
@@ -461,7 +630,7 @@ function ClientScreener({
         </>
       ) : (
         <>
-          <div className="scr-toolbar">{classTabs}</div>
+          <div className="scr-toolbar">{universeField}</div>
           <div className="scr-loading" aria-live="polite">
             <ChartLine size={34} strokeWidth={1.1} aria-hidden="true" />
             <div className="scr-empty-title">{t('scr.loading')}</div>

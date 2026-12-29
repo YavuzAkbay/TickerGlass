@@ -106,8 +106,8 @@ describe('ui store navigator', () => {
     });
   });
 
-  it('is at version 5', () => {
-    expect(UI_STORE_VERSION).toBe(5);
+  it('is at version 6', () => {
+    expect(UI_STORE_VERSION).toBe(6);
     expect(NAV_SECTIONS[0]).toBe('watchlist');
   });
 
@@ -232,5 +232,25 @@ describe('ui.prefs sync', () => {
     uiPrefs.write({ navWidths: { notes: 5000, bogus: 300 }, inspectorWidth: 1 });
     expect(useUiStore.getState().navWidths).toEqual({ notes: 480 });
     expect(useUiStore.getState().inspectorWidth).toBe(260);
+  });
+});
+
+describe('section sizes', () => {
+  it('replaces the saved Hotlists section', () =>
+    expect(migrateNavigator({ navSection: 'hotlists' })).toEqual({ navSection: 'watchlist' }));
+
+  it('never saves the workspace size or the docked screen', () => {
+    const saved = partializeUi({ ...useUiStore.getState(), navWide: true, screenDocked: true });
+    expect(saved).not.toHaveProperty('navWide');
+    expect(saved).not.toHaveProperty('screenDocked');
+  });
+
+  it('opening a section leaves the open screen', () => {
+    useUiStore.setState({ screen: 'screener', navOpen: true, navSection: 'alerts' });
+    // The tab of the covered section shows it instead of collapsing it.
+    useUiStore.getState().toggleNav('alerts');
+    expect(useUiStore.getState()).toMatchObject({ screen: 'charts', navOpen: true });
+    useUiStore.getState().toggleNav('alerts');
+    expect(useUiStore.getState().navOpen).toBe(false);
   });
 });

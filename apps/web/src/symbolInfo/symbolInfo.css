@@ -220,22 +220,6 @@
   color: var(--text-strong);
   font-weight: 600;
 }
-.si-range-track {
-  position: relative;
-  height: 3px;
-  margin-top: 5px;
-  border-radius: 2px;
-  background: var(--panel-2);
-}
-.si-range-dot {
-  position: absolute;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  transform: translate(-50%, -50%);
-}
 .si-more {
   display: inline-flex;
   align-items: center;
@@ -393,10 +377,10 @@ a.si-news-title:hover {
   gap: 8px;
 }
 .si-ins-chip {
-  height: 24px;
-  padding: 0 9px;
+  height: var(--control-h);
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -696,4 +680,11 @@ a.si-news-title:hover {
   .si-toggle svg {
     transition: none;
   }
+}
+
+/* ---- jumps (SymbolJumps) ---- */
+.si-jumps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }

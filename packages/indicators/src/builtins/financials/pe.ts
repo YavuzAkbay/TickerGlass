@@ -1,20 +1,10 @@
 import { defineIndicator } from '../../registry';
 import { COLOR } from '../common';
-import {
-  PERIOD_INPUT,
-  ROW,
-  divideBy,
-  requireSeries,
-  series,
-  splitAdjusted,
-  statementsOf,
-  trailingTwelveMonths,
-  valueAt,
-} from './common';
+import { PERIOD_INPUT, earningsPerShare, trailingTwelveMonths, valueAt } from './common';
 
 /**
- * Price to earnings: the bar's close over trailing earnings per share (the
- * diluted EPS row, or net income over diluted shares). Quarterly uses the
+ * Price to earnings: the bar's close over trailing earnings per share (see
+ * `earningsPerShare`). Quarterly uses the
  * trailing twelve months; annual uses the latest fiscal year.
  */
 export const PRICE_EARNINGS = defineIndicator({
@@ -31,24 +21,7 @@ export const PRICE_EARNINGS = defineIndicator({
   inputs: { period: PERIOD_INPUT },
   outputs: [{ type: 'plot', id: 'pe', title: 'P/E', kind: 'line', color: COLOR.blue }],
   setup({ inputs, env }) {
-    const stmts = statementsOf(env.fundamentals, inputs.period);
-    const reported = series(stmts?.income, ROW.dilutedEps, inputs.period);
-    const netIncome = requireSeries(
-      env.fundamentals,
-      inputs.period,
-      'income',
-      ROW.netIncome,
-      'net income',
-    );
-    const splits = env.fundamentals?.splits;
-    const raw = series(stmts?.income, ROW.dilutedShares, inputs.period);
-    const shares = raw && splitAdjusted(raw, raw, splits, 'count');
-    const eps = reported
-      ? splitAdjusted(reported, raw, splits, 'perShare')
-      : shares
-        ? divideBy(netIncome, shares)
-        : null;
-    if (!eps) throw new Error(`No ${inputs.period.toLowerCase()} diluted EPS data for this symbol`);
+    const eps = earningsPerShare(env.fundamentals, inputs.period);
     const trailing = trailingTwelveMonths(eps, inputs.period);
     return (c) => {
       const e = valueAt(trailing, c.time[c.i]!);

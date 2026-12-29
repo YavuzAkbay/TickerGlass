@@ -1,30 +1,34 @@
 import { ArrowLeft, Download, MoreHorizontal, PanelRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { ViewToggle } from '../../heatmap/ViewToggle';
-import type { ViewMode } from '../../heatmap/viewMode';
 import { useT } from '../../i18n';
+import { ScreenSizeButton } from '../../navigator/SizeButton';
 import { DropdownMenu, type MenuItem } from '../../ui/Menu';
 import { IconButton } from '../../ui/IconButton';
 import { useIsMobile } from '../../ui/useMediaQuery';
-import { UNIVERSE_AS_OF } from '../universe/types';
+import { Segmented } from '../../ui/Segmented';
+import type { ScreenerView } from '../screenerPrefs';
 
 interface Props {
   onBack: () => void;
   onExportCsv: () => void;
-  /** Extra page actions (the bulk "add results to watchlist" submenu). */
+  /** Extra page actions (bulk add, rows, columns, density). */
   extraItems?: MenuItem[];
   detailOpen: boolean;
   onToggleDetail: () => void;
-  /** Table | Heatmap switch (hidden when omitted). */
-  view?: ViewMode;
-  onViewChange?: (view: ViewMode) => void;
-  /** Replaces the bundled-universe date chip (server mode shows the snapshot date). */
+  /** Table | Map | Plot switch (hidden when omitted). */
+  view?: ScreenerView;
+  onViewChange?: (view: ScreenerView) => void;
+  /** "12 of 500 match". */
+  count?: { text: string; title?: string | undefined };
+  /** "Save and notify" (the saved screens menu). */
+  save?: ReactNode;
+  /** The snapshot date, said once (server mode). */
   stamp?: { text: string; title: string };
-  /** Snapshot status pill, shown beside the title. */
+  /** Quiet snapshot state: update progress, live-only, out of date. */
   status?: ReactNode;
 }
 
-/** Top bar of the screener screen: back, title, universe stamp, page actions. */
+/** Top bar of the screener screen: back, title, match count, view, save, page actions. */
 export function ScreenerHeader({
   onBack,
   onExportCsv,
@@ -35,6 +39,8 @@ export function ScreenerHeader({
   onViewChange,
   stamp,
   status,
+  count,
+  save,
 }: Props) {
   const t = useT();
   const phone = useIsMobile();
@@ -43,6 +49,17 @@ export function ScreenerHeader({
 
   const items: MenuItem[] = [
     { label: t('scr.exportCsv'), icon: Download, onSelect: onExportCsv },
+    // On a phone the detail is a sheet that every tap on a row opens: nothing to toggle.
+    ...(phone
+      ? []
+      : [
+          {
+            label: t('scr.detailPane'),
+            icon: PanelRight,
+            checked: detailOpen,
+            onSelect: onToggleDetail,
+          },
+        ]),
     ...extraItems,
   ];
 
@@ -57,29 +74,33 @@ export function ScreenerHeader({
         onClick={onBack}
       />
       <h1 className="scr-title">{t('scr.title')}</h1>
-      <span
-        className="scr-asof"
-        data-testid="scr-asof"
-        title={stamp?.title ?? t('scr.asOf').replace('{date}', UNIVERSE_AS_OF)}
-      >
-        {stamp?.text ?? UNIVERSE_AS_OF}
-      </span>
+      {count ? (
+        <span className="scr-count" data-testid="scr-count" title={count.title}>
+          {count.text}
+        </span>
+      ) : null}
+      {stamp ? (
+        <span className="scr-asof" data-testid="scr-asof" title={stamp.title}>
+          {stamp.text}
+        </span>
+      ) : null}
       {status}
       <span className="scr-header-spacer" />
       {view && onViewChange ? (
-        <ViewToggle value={view} onChange={onViewChange} testId="scr-view" />
-      ) : null}
-      {/* On a phone the detail is a sheet that every tap on a row opens: nothing to toggle. */}
-      {phone ? null : (
-        <IconButton
-          icon={PanelRight}
-          label={t('scr.detailPane')}
-          tipSide="bottom"
-          active={detailOpen}
-          className="scr-head-btn"
-          onClick={onToggleDetail}
+        <Segmented
+          label={t('hm.view')}
+          testId="scr-view"
+          value={view}
+          onChange={onViewChange}
+          options={[
+            { value: 'table', label: t('hm.view.table') },
+            { value: 'heatmap', label: t('scx.map') },
+            { value: 'plot', label: t('scx.plot') },
+          ]}
         />
-      )}
+      ) : null}
+      {save}
+      <ScreenSizeButton className="scr-head-btn" />
       <IconButton
         ref={setMenuBtn}
         icon={MoreHorizontal}

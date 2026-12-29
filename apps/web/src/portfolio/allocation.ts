@@ -35,6 +35,7 @@ export const OTHER = '__other';
 
 /** What is known about one symbol; every field may be missing. */
 export interface Classification {
+  name?: string | null;
   sector?: string | null;
   industry?: string | null;
   assetClass?: AssetClass | null;

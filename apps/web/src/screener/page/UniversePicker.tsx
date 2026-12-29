@@ -7,8 +7,9 @@ import { sortedLists } from '../../watchlist/model';
 import { useWatchlistStore } from '../../watchlist/store';
 import { MAX_SYMBOLS, parseSymbolList, universeKey } from '../server/spec';
 import type { ListInfo, Universe as ScanUniverse } from '../server/types';
-import type { ScreenerClass, Universe } from '../universe/types';
-import { ClassTabs } from './ClassTabs';
+import { SCREENER_CLASSES, type ScreenerClass, type Universe } from '../universe/types';
+import { CLASS_LABEL } from '../model';
+import '../../ui/section.css';
 
 interface Props {
   value: ScanUniverse;
@@ -16,11 +17,11 @@ interface Props {
   loaded: Partial<Record<ScreenerClass, Universe>>;
   /** Server lists (`/screener/lists`). */
   lists: ListInfo[];
-  /** Lists / watchlists / symbols need the server scan; false in client mode (class tabs only). */
+  /** Lists / watchlists / symbols need the server scan; false in client mode (classes only). */
   serverMode: boolean;
 }
 
-/** Class tabs plus, in server mode, a menu of index lists, watchlists and pasted symbols. */
+/** What gets searched: one field for asset classes, index lists, watchlists and pasted symbols. */
 export function UniversePicker({ value, onPick, loaded, lists, serverMode }: Props) {
   const t = useT();
   const [btn, setBtn] = useState<HTMLButtonElement | null>(null);
@@ -28,75 +29,79 @@ export function UniversePicker({ value, onPick, loaded, lists, serverMode }: Pro
   const [pasting, setPasting] = useState(false);
   const watchlists = useWatchlistStore((s) => s.lists);
 
-  const label = useMemo(() => {
+  const [label, count] = useMemo((): [string, number | undefined] => {
     switch (value.kind) {
-      case 'list':
-        return lists.find((l) => l.id === value.id)?.name ?? value.id;
+      case 'class':
+        return [CLASS_LABEL[value.cls], loaded[value.cls]?.symbols.length];
+      case 'list': {
+        const list = lists.find((l) => l.id === value.id);
+        return [list?.name ?? value.id, list?.count];
+      }
       case 'watchlist':
-        return watchlists[value.id]?.name ?? t('scr.uni.watchlist');
+        return [watchlists[value.id]?.name ?? t('scr.uni.watchlist'), undefined];
       case 'symbols':
-        return t('scr.uni.symbolsN').replace('{n}', String(value.symbols.length));
-      default:
-        return t('scr.uni.more');
+        return [t('scr.uni.symbolsN').replace('{n}', String(value.symbols.length)), undefined];
     }
-  }, [value, lists, watchlists, t]);
+  }, [value, loaded, lists, watchlists, t]);
 
   const items: MenuItem[] = useMemo(() => {
-    const out: MenuItem[] = [];
+    const current = universeKey(value);
+    const out: MenuItem[] = SCREENER_CLASSES.map((cls) => {
+      const n = loaded[cls]?.symbols.length;
+      return {
+        label: n === undefined ? CLASS_LABEL[cls] : `${CLASS_LABEL[cls]} (${n})`,
+        checked: current === universeKey({ kind: 'class', cls }),
+        onSelect: () => onPick({ kind: 'class', cls }),
+      };
+    });
+    if (!serverMode) return out;
     if (lists.length) {
       out.push({ type: 'header', label: t('scr.uni.lists') });
       for (const l of lists)
         out.push({
           label: `${l.name} (${l.count})`,
-          checked: universeKey(value) === `list:${l.id}`,
+          checked: current === `list:${l.id}`,
           onSelect: () => onPick({ kind: 'list', id: l.id }),
         });
-      out.push({ type: 'separator' });
     }
     const mine = sortedLists(watchlists);
-    out.push({
-      label: t('scr.uni.watchlists'),
-      disabled: mine.length === 0,
-      submenu: mine.map((w) => ({
-        label: w.name,
-        checked: universeKey(value) === `watchlist:${w.id}`,
-        onSelect: () => onPick({ kind: 'watchlist', id: w.id }),
-      })),
-    });
+    if (mine.length) {
+      out.push({ type: 'header', label: t('scr.uni.watchlists') });
+      for (const w of mine)
+        out.push({
+          label: w.name,
+          checked: current === `watchlist:${w.id}`,
+          onSelect: () => onPick({ kind: 'watchlist', id: w.id }),
+        });
+    }
+    out.push({ type: 'separator' });
     out.push({ label: t('scr.uni.symbols'), onSelect: () => setPasting(true) });
     return out;
-  }, [lists, watchlists, value, onPick, t]);
+  }, [loaded, lists, watchlists, value, onPick, serverMode, t]);
 
   return (
     <>
-      <ClassTabs
-        active={value.kind === 'class' ? value.cls : null}
-        onPick={(cls) => onPick({ kind: 'class', cls })}
-        loaded={loaded}
+      <button
+        type="button"
+        ref={setBtn}
+        className="fm-btn scr-uni"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`${t('scx.lookIn')}: ${label}`}
+        data-testid="scr-universe-btn"
+        onClick={() => setOpen((o) => !o)}
       >
-        {serverMode ? (
-          <>
-            <button
-              type="button"
-              ref={setBtn}
-              className={`scr-drop scr-uni-btn${value.kind !== 'class' ? ' on' : ''}`}
-              aria-haspopup="menu"
-              data-testid="scr-universe-btn"
-              onClick={() => setOpen((o) => !o)}
-            >
-              {label}
-              <ChevronDown size={12} aria-hidden="true" />
-            </button>
-            <DropdownMenu
-              anchor={btn}
-              open={open}
-              onClose={() => setOpen(false)}
-              items={items}
-              placement="bottom-start"
-            />
-          </>
-        ) : null}
-      </ClassTabs>
+        <span>{label}</span>
+        {count === undefined ? null : <em className="rs-num">{count}</em>}
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      <DropdownMenu
+        anchor={btn}
+        open={open}
+        onClose={() => setOpen(false)}
+        items={items}
+        placement="bottom-start"
+      />
       {pasting ? (
         <SymbolsDialog
           initial={value.kind === 'symbols' ? value.symbols.join(' ') : ''}

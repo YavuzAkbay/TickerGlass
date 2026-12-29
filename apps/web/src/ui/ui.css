@@ -256,9 +256,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 16px;
-  border-radius: 9px;
+  height: var(--control-h);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--border-strong);
   background: transparent;
   font-weight: 550;
@@ -291,9 +291,9 @@
   cursor: default;
 }
 .io-input {
-  height: 32px;
+  height: var(--control-h);
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--input-bg);
   outline: none;

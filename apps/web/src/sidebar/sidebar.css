@@ -14,13 +14,13 @@
   font-weight: 400;
 }
 .rs-pad {
-  padding: 8px 14px;
+  padding: 8px var(--gutter);
 }
 .rs-section-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 16px 14px 6px;
+  padding: 16px var(--gutter) 6px;
   color: var(--faint);
   font-size: 12px;
   font-weight: 500;
@@ -31,7 +31,7 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 28px;
-  padding: 4px 14px;
+  padding: 4px var(--gutter);
   font-size: 12.5px;
 }
 .rs-kv-col {
@@ -64,7 +64,7 @@
 }
 .rs-badge {
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-tag);
   background: var(--panel-2);
   color: var(--text-muted);
   font-size: 11px;
@@ -119,12 +119,12 @@
   overflow-wrap: anywhere;
 }
 .io-btn.rs-error-btn {
-  height: 26px;
+  height: var(--control-h);
   padding: 0 10px;
   font-size: 12px;
 }
 .rs-inline-error {
-  padding: 8px 14px;
+  padding: 8px var(--gutter);
   color: var(--down);
   font-size: 12px;
 }
@@ -145,7 +145,7 @@
   margin-bottom: 8px;
   padding: 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: 14px;
+  border-radius: var(--radius-control);
   background:
     radial-gradient(
       120% 120% at 30% 20%,
@@ -205,12 +205,12 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 10px 14px;
+  padding: 10px var(--gutter) 16px;
 }
 .rs-tree-group {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-float);
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 .rs-tree-group-body {
@@ -251,13 +251,13 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: var(--radius-inner);
   background: var(--raised);
   color: var(--muted);
 }
 .rs-tree-count {
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-tag);
   background: var(--raised);
   color: var(--muted);
   font-family: var(--font-num);
@@ -366,7 +366,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 10px 10px 14px;
+  padding: 10px var(--gutter) 16px;
 }
 .rs-dw-head {
   display: flex;
@@ -374,7 +374,7 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-float);
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 .rs-dw-symbol {
@@ -389,7 +389,7 @@
 .rs-dw-chip {
   flex: none;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-tag);
   background: var(--raised);
   color: var(--muted);
   font-family: var(--font-num);
@@ -413,7 +413,7 @@
 .rs-dw-card {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-float);
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 .rs-dw-card .rs-section-title {
@@ -436,7 +436,7 @@
 
 /* ---- details ---- */
 .rs-det-head {
-  padding: 14px 14px 12px;
+  padding: 14px var(--gutter) 12px;
   border-bottom: 1px solid var(--border);
 }
 .rs-det-ticker {
@@ -525,7 +525,7 @@
 }
 .rs-about-text {
   margin: 0;
-  padding: 0 14px;
+  padding: 0 var(--gutter);
   color: var(--text);
   line-height: 1.55;
   display: -webkit-box;
@@ -538,7 +538,7 @@
   display: block;
 }
 .rs-more {
-  margin: 4px 14px 0;
+  margin: 4px var(--gutter) 0;
   font-size: 12px;
 }
 .rs-skel-block {
@@ -552,7 +552,7 @@
 .rs-news-item {
   display: flex;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 10px var(--gutter);
   color: inherit;
   text-decoration: none;
   border-bottom: 1px solid var(--border);
@@ -610,7 +610,7 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 10px 12px 12px;
+  padding: 10px var(--gutter) 12px;
   gap: 8px;
 }
 /* The panel already pads the sides; the switch sits flush with the editor card. */
@@ -643,10 +643,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 24px;
+  height: var(--control-h);
   padding: 0 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -670,7 +670,7 @@
   flex-direction: column;
   min-height: 0;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-float);
+  border-radius: var(--radius-control);
   background: var(--input-bg);
   transition:
     border-color var(--dur-1) var(--ease-out),
@@ -742,6 +742,14 @@
   font-size: 10.5px;
 }
 
+/* The Alerts, Digest and Notes switches add up to the control height, like the fields under them. */
+@media (min-width: 769px) and (pointer: fine) {
+  .wl-seg.al-tabs button,
+  .wl-seg.rs-notes-seg button {
+    height: calc(var(--control-h) - 8px);
+  }
+}
+
 /* ======== touch + phone ======== */
 .navigator,
 .rs-datawin,
@@ -765,18 +773,11 @@
   .rs-datawin .rs-kv {
     min-height: 36px;
   }
-  .rs-notes-pin {
-    height: 32px;
-    padding: 0 12px;
-  }
-  .io-btn.rs-error-btn {
-    height: 36px;
-  }
   .rs-link {
     padding: 6px 0;
   }
   .rs-news-item {
-    padding: 12px 14px;
+    padding: 12px var(--gutter);
   }
 }
 @media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
@@ -811,7 +812,7 @@
     font-size: 14px;
   }
   .rs-pad {
-    padding: 10px 14px;
+    padding: 10px var(--gutter);
   }
 }
 
@@ -824,4 +825,9 @@
   .nav-panel textarea {
     font-size: 16px;
   }
+}
+
+/* A panel that failed to load shows the box alone: keep it off the header and edges. */
+.nav-body > .rs-error {
+  margin: 10px var(--gutter);
 }

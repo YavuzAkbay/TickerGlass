@@ -2,23 +2,26 @@ import { BarChart3 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useT } from '../i18n';
 import { useLiveQuotes } from '../quotes/hooks';
+import { hotlistRowMenu } from '../hotlists/menu';
 import { openInChart } from '../screener/page/actions';
 import { failedSnapshots, retrySnapshots, useSnapshots } from '../screener/server/snapshot';
 import { fmtSigned } from '../sidebar/format';
 import { ErrorBox } from '../ui/ErrorBox';
+import { DivergingBar } from '../ui/DivergingBar';
 import { PanelEmpty } from '../ui/PanelEmpty';
+import { Segmented } from '../ui/Segmented';
 import { Skeleton } from '../ui/Skeleton';
 import {
   SECTOR_PERIODS,
+  SECTORS,
   SECTOR_SYMBOLS,
-  barSpan,
   maxAbs,
   sectorRows,
   signClass,
   type SectorPeriod,
 } from './model';
 
-/** The segmented 1D / 1W / 1M / YTD switch. */
+/** The 1D / 1W / 1M / YTD switch. */
 export function PeriodToggle({
   value,
   onChange,
@@ -28,32 +31,28 @@ export function PeriodToggle({
 }) {
   const t = useT();
   return (
-    <div className="wl-seg ov-seg" role="group" aria-label={t('ov.sectors.period')}>
-      {SECTOR_PERIODS.map((p) => (
-        <button
-          key={p}
-          type="button"
-          aria-pressed={value === p}
-          data-testid={`ov-period-${p}`}
-          onClick={() => onChange(p)}
-        >
-          {t(`ov.period.${p}`)}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      options={SECTOR_PERIODS.map((p) => ({ value: p, label: t(`ov.period.${p}`) }))}
+      value={value}
+      onChange={onChange}
+      label={t('ov.sectors.period')}
+      testId="ov-period"
+    />
   );
 }
 
-/** Sector performance: the 11 SPDR sector ETFs as diverging bars, best first. */
+/** Sector performance: the 11 SPDR sector ETFs as diverging bars, best first. Picking narrows. */
 export function SectorsSection({
   period,
-  onPeriod,
   server,
+  picked,
+  onPick,
 }: {
   period: SectorPeriod;
-  onPeriod: (p: SectorPeriod) => void;
   /** The screener has a finished snapshot. */
   server: boolean;
+  picked: string | null;
+  onPick: (symbol: string | null) => void;
 }) {
   const t = useT();
   const snaps = useSnapshots(SECTOR_SYMBOLS, { enabled: server });
@@ -63,6 +62,7 @@ export function SectorsSection({
   const known = rows.some((r) => r.value !== null);
   const failed = server && !known ? failedSnapshots(SECTOR_SYMBOLS) : [];
   const loading = server && Object.keys(snaps).length === 0 && !known && failed.length === 0;
+  const sector = SECTORS.find((s) => s.symbol === picked);
 
   let body;
   if (loading)
@@ -92,50 +92,51 @@ export function SectorsSection({
     body = (
       // Another period is another ranking: it replaces the list in place.
       <ul key={period} className="ov-sector-list io-enter" data-testid="ov-sectors-list">
-        {rows.map((r) => {
-          const span = barSpan(r.value, scale);
-          return (
-            <li key={r.symbol}>
-              <button
-                type="button"
-                className="ov-sector"
-                data-testid={`ov-sector-${r.symbol}`}
-                onClick={() => openInChart(r.symbol)}
+        {rows.map((r) => (
+          <li key={r.symbol}>
+            <button
+              type="button"
+              className="sx-bar ov-sector"
+              data-testid={`ov-sector-${r.symbol}`}
+              aria-pressed={picked === r.symbol}
+              title={r.symbol}
+              onClick={() => onPick(picked === r.symbol ? null : r.symbol)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                hotlistRowMenu(r.symbol, e.clientX, e.clientY, t, openInChart);
+              }}
+            >
+              <span>{t(r.name)}</span>
+              <DivergingBar value={r.value ?? 0} max={scale} />
+              <span
+                className={`sx-num ${signClass(r.value)}`}
+                data-testid={`ov-sector-val-${r.symbol}`}
               >
-                <span className="ov-sector-sym ov-num">{r.symbol}</span>
-                <span className="ov-sector-text">{t(r.name)}</span>
-                <span className="ov-track" aria-hidden="true">
-                  <span
-                    className={`ov-bar ${span.side}`}
-                    style={
-                      span.side === 'up'
-                        ? { left: '50%', width: `${span.pct}%` }
-                        : { right: '50%', width: `${span.pct}%` }
-                    }
-                  />
-                </span>
-                <span
-                  className={`ov-sector-val ov-num ${signClass(r.value)}`}
-                  data-testid={`ov-sector-val-${r.symbol}`}
-                >
-                  {fmtSigned(r.value, 2, '%')}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+                {fmtSigned(r.value, 2, '%')}
+              </span>
+            </button>
+          </li>
+        ))}
       </ul>
     );
 
   return (
-    <section className="ov-card" aria-labelledby="ov-h-sectors" data-testid="ov-sectors">
-      <div className="ov-card-head">
-        <h2 className="ov-label" id="ov-h-sectors">
-          {t('ov.sectors')}
-        </h2>
-        <PeriodToggle value={period} onChange={onPeriod} />
+    <section className="sx-block" aria-labelledby="ov-h-sectors" data-testid="ov-sectors">
+      <div className="sx-head">
+        <h3 id="ov-h-sectors">{t('mkt.sectors')}</h3>
       </div>
       {body}
+      {sector ? (
+        <button
+          type="button"
+          className="io-btn ov-sector-open"
+          data-testid="ov-sector-open"
+          onClick={() => openInChart(sector.symbol)}
+        >
+          {t('mkt.openSector', { symbol: sector.symbol })}
+        </button>
+      ) : null}
+      <p className="sx-hint ov-note">{t('mkt.sectorHint')}</p>
     </section>
   );
 }

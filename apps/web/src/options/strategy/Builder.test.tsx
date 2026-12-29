@@ -4,8 +4,9 @@ import type { OptionContract, OptionsResponse } from '../api';
 
 vi.mock('../../ui/Toast', () => ({ toast: () => 0, actionToast: () => 0 }));
 
-import { Builder, midOf, quotePatch, SummaryChips } from './Builder';
+import { Builder, SummaryChips } from './Builder';
 import { PayoffChart } from './PayoffChart';
+import { midOf, quotePatch } from './quotes';
 import { useStrategies } from './store';
 import type { Leg, PricingEnv, Strategy } from './types';
 
@@ -93,11 +94,13 @@ describe('quotePatch', () => {
 });
 
 describe('Builder', () => {
-  it('shows the empty state with the template menu when there are no legs', () => {
+  it('shows the empty state with the strategy menu when there are no legs', () => {
     const html = renderToStaticMarkup(<Builder symbol="AAA" data={chain} />);
     expect(html).toContain('data-testid="opt-sb-empty"');
     expect(html).toContain('No legs yet');
     expect(html).toContain('Iron condor');
+    expect(html).toContain('data-testid="opt-sb-template"');
+    expect(html).toContain('Calendar call spread');
     expect(html).not.toContain('opt-sb-summary');
   });
 
@@ -112,14 +115,14 @@ describe('Builder', () => {
     expect(html).toMatch(/<button[^>]*data-testid="opt-sb-add-stock"[^>]*disabled/);
   });
 
-  it('renders the legs table, summary chips and payoff chart for a long call', () => {
+  it('renders the legs, summary figures and payoff chart for a long call', () => {
     seed({ AAA: strat([leg({})]) });
     const html = renderToStaticMarkup(<Builder symbol="AAA" data={chain} />);
     expect(html).toContain('data-testid="opt-sb-legs"');
     expect(html).toContain('data-testid="opt-sb-leg"');
     expect(html).toContain('data-testid="opt-sb-summary"');
-    expect(html).toContain('Net debit');
-    expect(html).toContain('500.00');
+    expect(html).toContain('You pay');
+    expect(html).toContain('>$500<');
     expect(html).toContain('Unlimited');
     expect(html).toContain('data-testid="opt-payoff"');
     expect(html).toContain('data-testid="opt-sb-slider"');
@@ -145,19 +148,19 @@ describe('SummaryChips', () => {
     expect(html).toContain('Even');
   });
 
-  it('shows max loss as a negative figure and max profit as positive', () => {
+  it('shows the most to make and to lose as plain amounts', () => {
     const html = renderToStaticMarkup(
       <SummaryChips strategy={strat([leg({ kind: 'put', strike: 100 })])} env={env} vol={0.25} />,
     );
-    expect(html).toMatch(/opt-sb-maxLoss[^]*?>−\d/);
-    expect(html).toMatch(/opt-sb-maxProfit[^]*?>\+\d/);
+    expect(html).toMatch(/opt-sb-maxLoss[^]*?<dd>500</);
+    expect(html).toMatch(/opt-sb-maxProfit[^]*?<dd>9,500</);
   });
 
   it('short call: unlimited loss and a net credit', () => {
     const html = renderToStaticMarkup(
       <SummaryChips strategy={strat([leg({ qty: -1 })])} env={env} vol={0.25} />,
     );
-    expect(html).toContain('Net credit');
+    expect(html).toContain('You receive');
     expect(html).toMatch(/opt-sb-maxLoss[^]*?Unlimited/);
   });
 

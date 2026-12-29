@@ -3,7 +3,7 @@
  * docs/overview.md; nothing here touches the network or the DOM.
  */
 import type { MessageKey } from '../i18n';
-import type { HotlistKind } from '../hotlists/kinds';
+import { HOTLIST_LIMIT } from '../hotlists/kinds';
 import { HEATMAP_LIVE_CAP, type ColorMetricId } from '../heatmap/metrics';
 import { MAX_WS_SYMBOLS } from '../quotes/stream';
 import type { LiveQuote } from '../quotes/types';
@@ -96,19 +96,26 @@ export const PERIOD_COLOR: Record<SectorPeriod, ColorMetricId> = {
   YTD: 'perfYtd',
 };
 
+export interface Sector {
+  symbol: string;
+  name: MessageKey;
+  /** Values of the screener's `sector` field (the data provider's names and GICS). */
+  match: readonly string[];
+}
+
 /** The 11 SPDR sector ETFs. */
-export const SECTORS: readonly { symbol: string; name: MessageKey }[] = [
-  { symbol: 'XLK', name: 'ov.sec.XLK' },
-  { symbol: 'XLF', name: 'ov.sec.XLF' },
-  { symbol: 'XLE', name: 'ov.sec.XLE' },
-  { symbol: 'XLV', name: 'ov.sec.XLV' },
-  { symbol: 'XLI', name: 'ov.sec.XLI' },
-  { symbol: 'XLY', name: 'ov.sec.XLY' },
-  { symbol: 'XLP', name: 'ov.sec.XLP' },
-  { symbol: 'XLU', name: 'ov.sec.XLU' },
-  { symbol: 'XLB', name: 'ov.sec.XLB' },
-  { symbol: 'XLRE', name: 'ov.sec.XLRE' },
-  { symbol: 'XLC', name: 'ov.sec.XLC' },
+export const SECTORS: readonly Sector[] = [
+  { symbol: 'XLK', name: 'ov.sec.XLK', match: ['Technology', 'Information Technology'] },
+  { symbol: 'XLF', name: 'ov.sec.XLF', match: ['Financial Services', 'Financials'] },
+  { symbol: 'XLE', name: 'ov.sec.XLE', match: ['Energy'] },
+  { symbol: 'XLV', name: 'ov.sec.XLV', match: ['Healthcare', 'Health Care'] },
+  { symbol: 'XLI', name: 'ov.sec.XLI', match: ['Industrials'] },
+  { symbol: 'XLY', name: 'ov.sec.XLY', match: ['Consumer Cyclical', 'Consumer Discretionary'] },
+  { symbol: 'XLP', name: 'ov.sec.XLP', match: ['Consumer Defensive', 'Consumer Staples'] },
+  { symbol: 'XLU', name: 'ov.sec.XLU', match: ['Utilities'] },
+  { symbol: 'XLB', name: 'ov.sec.XLB', match: ['Basic Materials', 'Materials'] },
+  { symbol: 'XLRE', name: 'ov.sec.XLRE', match: ['Real Estate'] },
+  { symbol: 'XLC', name: 'ov.sec.XLC', match: ['Communication Services'] },
 ];
 export const SECTOR_SYMBOLS: readonly string[] = SECTORS.map((s) => s.symbol);
 
@@ -156,12 +163,6 @@ export function maxAbs(rows: readonly { value: number | null }[]): number {
   let m = 0;
   for (const r of rows) if (r.value !== null) m = Math.max(m, Math.abs(r.value));
   return m;
-}
-
-/** A diverging bar from the centre line: which side and how wide (0..50, percent of the track). */
-export function barSpan(value: number | null, scale: number): { side: 'up' | 'down'; pct: number } {
-  if (value === null || scale <= 0) return { side: 'up', pct: 0 };
-  return { side: value < 0 ? 'down' : 'up', pct: Math.min(50, (Math.abs(value) / scale) * 50) };
 }
 
 // ------------------------------------------------------------------ breadth
@@ -253,14 +254,13 @@ export function breadthSeriesSymbols(u: BreadthUniverse | null): Record<string, 
 
 // ------------------------------------------------------------------ movers
 
-export const MOVER_KINDS: readonly HotlistKind[] = ['gainers', 'losers', 'gapUp', 'gapDown'];
-export const MOVER_ROWS = 10;
+/** Rows of each side in the "gainers and losers" view. */
+export const LEADER_ROWS = 5;
 
 // ------------------------------------------------------------------ live budget
 
-/** Quote symbols the other sections keep on the socket: indexes, sectors and the movers rows. */
-export const OVERVIEW_LIVE_RESERVED =
-  INDEXES.length + SECTORS.length + MOVER_KINDS.length * MOVER_ROWS;
+/** Quote symbols the other parts keep on the socket: indexes, sectors and the movers rows. */
+export const OVERVIEW_LIVE_RESERVED = INDEXES.length + SECTORS.length + HOTLIST_LIMIT;
 
 /** Heatmap tiles that may get live quotes so the rest of the screen stays within the socket cap. */
 export function heatLiveCap(

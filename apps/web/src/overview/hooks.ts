@@ -3,7 +3,14 @@ import { errorMessage } from '../api/client';
 import { scan } from '../screener/server/api';
 import type { ScanResponse } from '../screener/server/types';
 import { getBreadthBars, getBreadthUniverses } from './api';
-import { HEATMAP_TOP, type BreadthPayload, type OverviewUniverse, type SeriesBars } from './model';
+import {
+  HEATMAP_TOP,
+  type BreadthPayload,
+  type OverviewUniverse,
+  type Sector,
+  type SeriesBars,
+} from './model';
+import { sectorFilter } from './movers';
 import { HEATMAP_SCAN_FIELDS } from '../heatmap/ScreenerHeatmap';
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
@@ -35,7 +42,10 @@ export function loadState<T>(
 }
 
 /** Runs `load` once per `key` (and per retry); a stale answer is dropped. */
-function useLoad<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>): Loaded<T> {
+export function useLoad<T>(
+  key: string | null,
+  load: (signal: AbortSignal) => Promise<T>,
+): Loaded<T> {
   const [nonce, setNonce] = useState(0);
   const [res, setRes] = useState<Settled<T> | null>(null);
   const loadRef = useRef(load);
@@ -81,12 +91,18 @@ export function useBreadthSeries(
 }
 
 /** The heatmap's members: the top of the universe by market cap with the snapshot fields. */
-export function useHeatmapScan(universe: OverviewUniverse, enabled: boolean, asOf: string | null) {
-  return useLoad<ScanResponse>(enabled ? `scan:${universe.id}:${asOf ?? ''}` : null, (signal) =>
+export function useHeatmapScan(
+  universe: OverviewUniverse,
+  enabled: boolean,
+  asOf: string | null,
+  sector: Sector | null,
+) {
+  const key = enabled ? `scan:${universe.id}:${sector?.symbol ?? ''}:${asOf ?? ''}` : null;
+  return useLoad<ScanResponse>(key, (signal) =>
     scan(
       {
         universe: universe.scan,
-        filter: null,
+        filter: sector ? sectorFilter(sector) : null,
         sort: { field: 'mcap', dir: 'desc' },
         limit: HEATMAP_TOP,
         offset: 0,

@@ -110,6 +110,30 @@ Technicals use split-adjusted daily closes. A field that needs more bars than th
 `sma200` for a recent IPO) is empty, and an empty value never matches a rule. Fundamental fields come from the
 provider's quote extras (Yahoo and demo); with Twelve Data they are marked unavailable.
 
+## The page
+
+The left column is the recipe: asset class and universe, the "Add a condition" box, preset chips, and one card per
+condition. Results are on the right (Table, Map or Plot, device-local), and the detail pane appears at the far right
+once a row is selected. The header shows "N of M match", the view switch, "Save and notify" (saved screens and
+their alerts, server mode), the size button and the ⋯ menu (rows per page, columns, density, detail pane, CSV).
+In a docked panel or on a phone the recipe folds into one line ("3 conditions, 42 match") that opens above the
+results.
+
+**Add a condition** reads plain words: `RSI below 35`, `dividend above 3`, `market cap over 200B`,
+`P/E between 5 and 20`, `within 5% of 52 week high`. Field names and short names are suggested while typing, and
+text it cannot read is explained instead of guessed. A bare market cap below 100000 means billions.
+
+**Cards** of simple numeric conditions show how the universe is spread on that field, the kept part highlighted,
+two handles (drag, or arrow keys) and how many symbols are left after the conditions so far, in order. Other
+rules (field comparisons, formulas, groups, text fields) get a card without a histogram. "More options" on a card
+opens the full editor of that rule, and "Advanced rules" the whole rule builder. Counts are not shown when rules
+are combined with OR at the top level. An API without `POST /api/screener/distribution` shows the cards without
+histograms or counts. Fields used in conditions are added as columns without changing your saved column choice.
+
+**Plot** is a scatter of the matches (up to 500 in server mode, without live quotes). The first two numeric
+conditions are the axes (default market cap and a return: 1 month in server mode, today in client mode), bubble
+size is market cap, and a click or Enter selects.
+
 ## Rule builder
 
 Rules are `field operator value` rows combined with AND / OR groups (up to two levels deep and 50 rules). The
@@ -154,7 +178,7 @@ field   = ( letter | "_" ) , { letter | digit | "_" } ;                         
   `bad_formula` (syntax, unknown function, non-numeric field), `unknown_field`, `field_unavailable` (a
   fundamental field with Twelve Data), `too_complex` (a limit) and `formula_overflow` (below).
 
-**Formula columns.** Options → Columns → _Add formula column…_ shows up to three custom expressions as
+**Formula columns.** ⋯ → Columns → _Add formula column…_ shows up to three custom expressions as
 table columns, with an optional name (else the formula is the header). They are saved with the screen
 (`columns` holds `"=<formula>"`; the names stay on this device) and are written to the CSV export. They are not
 sortable: the server sorts by field ids only, and sorting just the visible page would disagree with the pager.
@@ -231,7 +255,9 @@ Everything below applies when the API has no screener: filtering, sorting and pa
 - **Filters** are two-stage: static filters (search, sector/category/group, exchange, market cap lower bound)
   cut the whole class first; then the top N (50, 100, 250 or all, default 100) are subscribed for quotes and the
   live filters (price, change %, volume, exact cap) run on those only. A row without a quote never passes a live
-  bound, and the page says how many symbols were evaluated.
+  bound, and the page says how many symbols were evaluated. In the recipe, typed conditions and cards cover price,
+  change today, volume and market cap; "Price & volume filters" holds the number inputs; sector and exchange are
+  chips.
 - **Sorting** re-sorts about every 1.5 seconds ("Live") and freezes while you read (pointer over the rows,
   keyboard focus, open menu) or when you press "Paused".
 - **Columns**: Name, Last, Change, Change %, Prev close, Volume, Rel vol, Turnover, Day range, 52-week range,
@@ -244,7 +270,7 @@ Everything below applies when the API has no screener: filtering, sorting and pa
 
 ## Heatmap and grouping
 
-The **Table | Heatmap** switch in the header (device-local) works in both modes. The heatmap has the same size / color /
+The **Table | Map | Plot** switch in the header (device-local) works in both modes. The heatmap has the same size / color /
 group controls, tiles and keyboard as the watchlists heatmap (see watchlists.md, "Heatmap view").
 
 - **Server mode** requests one scan of up to 500 rows (`limit: 500`, `offset: 0`) with the snapshot fields the map reads
@@ -275,7 +301,7 @@ hidden here; stale `S`, closed `C`, `Pre`/`Post` and missing `!` still show (leg
 
 ## Hotlists
 
-The **Hotlists** sidebar panel (flame icon under the watchlist tab, or "Show Hotlists" in the command palette)
+**Movers** on the [Market](overview.md) screen (or "Show movers and hotlists" in the command palette)
 ranks a universe by a ready-made rule on the nightly snapshot. It needs server mode; before the first snapshot
 it explains that and links to the screener.
 
@@ -293,9 +319,9 @@ it explains that and links to the screener.
 | Golden cross   | `smaCross = golden`, `daysSinceCross <= 5` (asc) | days since   |
 
 The universe is the S&P 500 when the server has that list (else all stocks); Nasdaq-100, other lists, ETFs, crypto
-and commodities are in the dropdown. The header reads "As of <date> close": the **ranking comes from the last
+and commodities are in the dropdown. The **ranking comes from the last
 close snapshot while the shown prices and day change are live** (the first 25 rows subscribe to live quotes). The
-panel re-fetches when the status poll reports a new snapshot date. Click a row (or Enter) to open the symbol;
+list re-fetches when the status poll reports a new snapshot date. Click a row (or Enter) to open the symbol;
 the row menu adds it to a watchlist, creates an alert or opens a new chart.
 
 `GET /api/screener/hotlists?kind=<kind>&universe=<class|list:id>&limit=<=50>` builds a `ScanRequest` per kind and

@@ -1,4 +1,4 @@
-import { Ellipsis, LayoutDashboard, ScanSearch } from 'lucide-react';
+import { Ellipsis, Globe, ScanSearch } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { commands } from '../commands/registry';
 import { useAlerts } from '../alerts/store';
@@ -32,6 +32,7 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
   // Only creations after mount pop the icon.
   const [mountSeq] = useState(createdSeq);
   const toggleNav = useUiStore((s) => s.toggleNav);
+  const screen = useUiStore((s) => s.screen);
   const phone = orientation === 'horizontal';
   const rail = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -50,7 +51,7 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
   // The screener and overview are their own full-window surfaces: entries, not panel tabs.
   const ids = sections.map((s) => s.id);
   const railOrder = ids.flatMap((id) =>
-    id === 'watchlist' ? [id, 'screener' as const, 'overview' as const] : [id],
+    id === 'watchlist' ? ['overview' as const, id, 'screener' as const] : [id],
   );
   const { order, shown } = phone
     ? phoneTabs(railOrder, width)
@@ -90,17 +91,20 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
   };
 
   // The screener is its own full-window surface, not a panel section: its rail
-  // entry sits between the watchlist and alerts tabs and opens the screen.
+  // entry sits between the watchlist and alerts tabs and toggles the screen.
   const screenerLabel = t('nav.openScreener');
   const screenerEntry = (
     <button
       type="button"
-      className="nav-tab nav-screener"
+      className={`nav-tab nav-screener${screen === 'screener' ? ' active' : ''}`}
+      aria-current={screen === 'screener' ? 'page' : undefined}
       aria-label={screenerLabel}
       tabIndex={0}
       aria-describedby="nav-desc-screener"
       data-testid="nav-open-screener"
-      onClick={() => commands.execute('view.screener')}
+      onClick={() =>
+        commands.execute(screen === 'screener' ? 'view.screener.close' : 'view.screener')
+      }
     >
       <RailLabel
         name={t('nav.screener')}
@@ -117,12 +121,15 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
   const overviewEntry = (
     <button
       type="button"
-      className="nav-tab nav-overview"
+      className={`nav-tab nav-overview${screen === 'overview' ? ' active' : ''}`}
+      aria-current={screen === 'overview' ? 'page' : undefined}
       aria-label={overviewLabel}
       tabIndex={0}
       aria-describedby="nav-desc-overview"
       data-testid="nav-open-overview"
-      onClick={() => commands.execute('view.overview')}
+      onClick={() =>
+        commands.execute(screen === 'overview' ? 'view.overview.close' : 'view.overview')
+      }
     >
       <RailLabel
         name={t('nav.overview')}
@@ -130,7 +137,7 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
         descriptionId="nav-desc-overview"
       />
       <span className="nav-icon">
-        <LayoutDashboard size={18} strokeWidth={1.6} />
+        <Globe size={18} strokeWidth={1.6} />
       </span>
     </button>
   );
@@ -198,7 +205,7 @@ export function NavRail({ sections, active, orientation = 'vertical' }: Props) {
     if (id === 'overview')
       return {
         label: t('nav.overview'),
-        icon: LayoutDashboard,
+        icon: Globe,
         onSelect: () => commands.execute('view.overview'),
       };
     const s = byId.get(id as SectionDef['id'])!;

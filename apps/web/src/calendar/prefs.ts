@@ -1,39 +1,41 @@
 import { create } from 'zustand';
-import type { CalendarKind, CalendarScope } from './api';
+import { CALENDAR_KINDS, type CalendarKind, type CalendarScope } from './api';
 import type { MacroImpact } from './macroApi';
 
-export const CALENDAR_VIEWS = ['companies', 'economic'] as const;
-export type CalendarView = (typeof CALENDAR_VIEWS)[number];
+export const EVENT_TYPES = ['economic', ...CALENDAR_KINDS] as const;
+export type EventType = 'economic' | CalendarKind;
 
 interface CalendarPrefs {
-  view: CalendarView;
-  /** Minimum impact of the economic view. */
-  impact: MacroImpact;
+  /** Minimum impact of the economic releases: everything, or only the important ones. */
+  impact: Extract<MacroImpact, 'low' | 'high'>;
   scope: CalendarScope;
-  kinds: CalendarKind[];
-  days: number;
+  types: EventType[];
+  /** The chosen day; null follows today. */
+  day: string | null;
+  /** A month browsed with the keyboard; null shows the chosen day's. */
+  month: string | null;
   setScope: (scope: CalendarScope) => void;
-  /** Flip one kind; the last one stays on. */
-  toggleKind: (kind: CalendarKind) => void;
-  setDays: (days: number) => void;
-  setView: (view: CalendarView) => void;
-  setImpact: (impact: MacroImpact) => void;
+  /** Flip one event type; the last one stays on. */
+  toggleType: (type: EventType) => void;
+  setImpact: (impact: CalendarPrefs['impact']) => void;
+  selectDay: (day: string | null) => void;
+  showMonth: (month: string) => void;
 }
 
-/** Calendar filters; kept while the panel is closed, not saved. */
+/** Calendar filters and the chosen day; kept while the panel is closed, not saved. */
 export const useCalendarPrefs = create<CalendarPrefs>((set) => ({
-  view: 'companies',
   impact: 'low',
   scope: 'watchlists',
-  kinds: ['earnings', 'dividend'],
-  days: 30,
+  types: [...EVENT_TYPES],
+  day: null,
+  month: null,
   setScope: (scope) => set({ scope }),
-  toggleKind: (kind) =>
+  toggleType: (type) =>
     set((s) => {
-      if (!s.kinds.includes(kind)) return { kinds: [...s.kinds, kind] };
-      return s.kinds.length > 1 ? { kinds: s.kinds.filter((k) => k !== kind) } : s;
+      if (!s.types.includes(type)) return { types: [...s.types, type] };
+      return s.types.length > 1 ? { types: s.types.filter((k) => k !== type) } : s;
     }),
-  setDays: (days) => set({ days }),
-  setView: (view) => set({ view }),
   setImpact: (impact) => set({ impact }),
+  selectDay: (day) => set({ day, month: null }),
+  showMonth: (month) => set({ month }),
 }));

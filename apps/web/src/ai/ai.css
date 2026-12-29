@@ -13,7 +13,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 10px 12px;
+  padding: 10px var(--gutter);
   border-bottom: 1px solid var(--border);
 }
 .ai-model-wrap {
@@ -33,15 +33,15 @@
 /* Two classes: `.io-input`'s padding would put the text under the icon. */
 .ai-model-wrap .ai-model {
   width: 100%;
-  height: 30px;
+  height: var(--control-h);
   padding-left: 30px;
   font-size: 12.5px;
   font-weight: 500;
   text-overflow: ellipsis;
 }
 .ai-bar-btn {
-  min-width: 30px;
-  height: 30px;
+  min-width: var(--control-h);
+  height: var(--control-h);
   color: var(--muted);
 }
 .ai-bar-btn:hover:not(:disabled) {
@@ -61,16 +61,16 @@
   font-size: 12px;
 }
 .ai-panel > .rs-skel-block {
-  padding: 8px 12px;
+  padding: 8px var(--gutter);
 }
 .ai-load-error {
-  margin: 10px 12px;
+  margin: 10px var(--gutter);
 }
 
 .ai-notice {
   display: flex;
   gap: 8px;
-  margin: 10px 14px 0;
+  margin: 10px var(--gutter) 0;
   padding: 9px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -114,7 +114,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 14px 16px;
+  padding: 4px var(--gutter) 16px;
 }
 
 /* Empty state */
@@ -137,7 +137,7 @@
   height: 44px;
   margin-bottom: 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: 14px;
+  border-radius: var(--radius-control);
   background:
     radial-gradient(
       120% 120% at 30% 20%,
@@ -180,7 +180,7 @@
   width: 100%;
   padding: 8px 10px 8px 8px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -198,7 +198,7 @@
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-inner);
   background: var(--raised);
   color: var(--muted);
   transition:
@@ -266,7 +266,7 @@
   max-width: 90%;
   padding: 8px 11px;
   border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  border-radius: 12px 12px 4px 12px;
+  border-radius: var(--radius-control) var(--radius-control) var(--radius-tag) var(--radius-control);
   background: var(--accent-soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -399,7 +399,7 @@
   margin-top: 6px;
   padding: 4px 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
   font-size: 11.5px;
@@ -415,7 +415,7 @@
   margin-left: 4px;
   padding: 1px 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-inner);
   background: var(--accent-soft, transparent);
   color: var(--accent-text);
   font: inherit;
@@ -443,7 +443,7 @@
 
 /* Composer */
 .ai-composer {
-  padding: 10px 12px 10px;
+  padding: 10px var(--gutter);
   border-top: 1px solid var(--border);
 }
 .ai-send-error {
@@ -494,7 +494,7 @@
   min-width: 0;
   height: 22px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-inner);
   background: var(--raised);
   color: var(--muted);
   font-size: 11.5px;
@@ -518,7 +518,7 @@
   flex: none;
   padding: 3px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-inner);
   background: none;
   color: inherit;
   cursor: pointer;
@@ -566,10 +566,10 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
+  height: var(--control-h);
   padding: 0 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -600,10 +600,10 @@
   display: inline-flex;
 }
 .ai-ctx select {
-  height: 26px;
+  height: var(--control-h);
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font-family: var(--font-num);
@@ -638,10 +638,10 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--control-h);
+  height: var(--control-h);
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
@@ -705,14 +705,14 @@
 }
 .ai-md code {
   padding: 0 3px;
-  border-radius: 3px;
+  border-radius: var(--radius-tag);
   background: var(--raised);
   font-family: var(--font-num);
   font-size: 12px;
 }
 .ai-md pre {
   padding: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-inner);
   background: var(--raised);
   overflow-x: auto;
 }
@@ -752,11 +752,11 @@
   align-self: flex-start;
   gap: 6px;
   max-width: 100%;
-  height: 26px;
+  height: var(--control-h);
   margin: 0 0 12px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--raised);
   color: var(--accent-text);
   font: inherit;
@@ -809,14 +809,14 @@
   display: inline-flex;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--input-bg);
 }
 .ai-history-scope button {
-  height: 22px;
+  height: calc(var(--control-h) - 6px);
   padding: 0 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -863,7 +863,7 @@
   align-items: center;
   gap: 2px;
   padding-right: 4px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   transition: background var(--dur-1) var(--ease-out);
 }
 .ai-history-list li:hover {
@@ -943,7 +943,7 @@
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--raised);
   font-size: 12px;
 }

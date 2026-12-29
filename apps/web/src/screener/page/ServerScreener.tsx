@@ -1,4 +1,4 @@
-import { ListPlus, ListFilter, Settings2, Zap } from 'lucide-react';
+import { ListPlus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../api/client';
 import {
@@ -12,29 +12,27 @@ import { downloadBlob } from '../../persist/layouts';
 import { useLiveQuotes } from '../../quotes/hooks';
 import { useQuoteStore } from '../../quotes/store';
 import { useUiStore } from '../../store/ui';
-import { DropdownMenu, type MenuItem } from '../../ui/Menu';
+import type { MenuItem } from '../../ui/Menu';
 import { toast } from '../../ui/Toast';
 import { useIsMobile } from '../../ui/useMediaQuery';
 import { useStableOrder } from '../../ui/useStableOrder';
 import { sortedLists } from '../../watchlist/model';
 import { useWatchlistStore } from '../../watchlist/store';
 import { commands } from '../../commands/registry';
-import { sortResults, EMPTY_FILTERS } from '../model';
+import { sortResults } from '../model';
 import { FormulaColumnDialog } from '../rules/FormulaColumnDialog';
-import { RuleBuilder } from '../rules/RuleBuilder';
 import { ScriptColumnsDialog } from '../rules/ScriptColumnsDialog';
-import {
-  countRules,
-  parseGroup,
-  serializeGroup,
-  summarize,
-  toRequest,
-  type EditGroup,
-} from '../rules/rules';
+import { fieldLabel, parseGroup, serializeGroup, toRequest, type EditGroup } from '../rules/rules';
 import { serverScreenerCsv, screenerCsvFilename } from '../screenerCsv';
 import { useScreenerPrefs } from '../screenerPrefs';
 import { MAX_LIMIT, refreshFields, scanAll, scanErrorDetail, scanKey } from '../server/api';
-import { formulaColumnDef, scriptColumnDef, serverColumnDefs } from '../server/columnDefs';
+import {
+  fieldColumnDef,
+  formulaColumnDef,
+  formulaText,
+  scriptColumnDef,
+  serverColumnDefs,
+} from '../server/columnDefs';
 import {
   columnSortField,
   firstDir,
@@ -61,10 +59,15 @@ import { SCREENER_CLASSES, type ScreenerClass, type Universe } from '../universe
 import { addAllToList, openInChart, openRowMenu } from './actions';
 import { ResultsTable } from './ResultsTable';
 import { SavedScreensMenu } from './SavedScreensMenu';
+import { withConditionColumns } from './conditionColumns';
+import { ScreenerPlot, type PlotPoint } from '../plot/ScreenerPlot';
+import { fieldsOfDraft, formatValue } from '../recipe/conditions';
+import { histogramFields, ServerRecipe } from '../recipe/ServerRecipe';
 import { ScanStrip } from './ScanStrip';
 import { ScreenerDetail } from './ScreenerDetail';
 import { ScreenerHeader } from './ScreenerHeader';
-import { SnapshotBanner } from './SnapshotBanner';
+import { useSnapshotStatus } from './snapshotStatus';
+import { shortDay } from '../server/mode';
 import { UniversePicker } from './UniversePicker';
 import { useHold } from './useHold';
 
@@ -98,14 +101,16 @@ export function ServerScreener({ status, onRefresh }: Props) {
   const view = useScreenerPrefs((s) => s.view);
   const groupBy = useScreenerPrefs((s) => s.groupBy);
   const heat = view === 'heatmap';
+  const plot = view === 'plot';
   const watchlists = useWatchlistStore((s) => s.lists);
   const phone = useIsMobile();
   const searchRef = useRef<HTMLInputElement>(null);
   const [focus, setFocus] = useState<string | null>(null);
 
   const tableLimit = Math.min(pageSize ?? MAX_LIMIT, MAX_LIMIT);
-  // The heatmap draws one result set: the server's largest answer, never a page of it.
-  const limit = heat ? MAX_LIMIT : tableLimit;
+  // Heatmap and plot draw one result set: the server's largest answer, never a page of it.
+  const whole = heat || plot;
+  const limit = whole ? MAX_LIMIT : tableLimit;
   const { fields, failed: fieldsFailed } = useFields(true);
   const presets = usePresets(true);
   const lists = useLists(true);
@@ -131,7 +136,6 @@ export function ServerScreener({ status, onRefresh }: Props) {
   const [rb, setRb] = useState<EditGroup>(() =>
     parseGroup(useScreenerPrefs.getState().draft.filter),
   );
-  const [rbOpen, setRbOpen] = useState(() => useScreenerPrefs.getState().draft.filter !== null);
   const editRules = useCallback((next: EditGroup) => {
     setRb(next);
     useScreenerPrefs.getState().setDraftFilter(serializeGroup(next));
@@ -139,7 +143,6 @@ export function ServerScreener({ status, onRefresh }: Props) {
   const loadSpec = useCallback((spec: ScreenSpec, id: string | null) => {
     useScreenerPrefs.getState().applySpec(spec, id);
     setRb(parseGroup(spec.filter));
-    setRbOpen(spec.filter !== null);
     setFocus(null);
   }, []);
 
@@ -164,6 +167,25 @@ export function ServerScreener({ status, onRefresh }: Props) {
     if (deadScriptIds([draft.sort.field], fields).length)
       useScreenerPrefs.getState().setDraftSort({ ...DEFAULT_SORT });
   }, [fields, serverColumns, draft.sort.field]);
+  // Filtered fields are requested and shown as columns, on top of the chosen ones.
+  const filtered = useMemo(
+    () => fieldsOfDraft(rb).filter((id) => fields?.some((f) => f.id === id && f.available)),
+    [rb, fields],
+  );
+  // Plot axes: the first two numeric conditions, else size and last month.
+  const axes = useMemo((): [string, string] => {
+    const own = histogramFields(rb, fields ?? []);
+    const has = (id: string) => !!fields?.some((f) => f.id === id && f.available);
+    const spare = [has('mcap') ? 'mcap' : 'avgDollarVol30', 'perf1m', 'chg1d'];
+    const x = own[0] ?? spare[0]!;
+    const y =
+      own[1] ??
+      spare
+        .slice(1)
+        .concat(spare[0]!)
+        .find((id) => id !== x)!;
+    return [x, y];
+  }, [rb, fields]);
   const req = useMemo<ScanRequest | null>(() => {
     if (filter === undefined || built?.blocking) return null;
     return {
@@ -171,19 +193,40 @@ export function ServerScreener({ status, onRefresh }: Props) {
       filter,
       sort: scanSort,
       limit,
-      offset: heat ? 0 : page * limit,
+      offset: whole ? 0 : page * limit,
       fields: [
         ...new Set([
           ...requestFields(
             serverColumns.filter((c) => !isScriptFieldId(c) || live.has(c)),
             scanSort.field,
           ),
+          ...filtered.filter((id) => !isScriptFieldId(id) || live.has(id)),
           // Sector grouping and the group aggregates need the sector and market cap.
           ...(heat ? HEATMAP_SCAN_FIELDS : groupBy === 'none' ? [] : ['sector', 'mcap']),
+          // Never ask for a field this data source lacks: the scan would refuse.
+          ...(plot
+            ? [...axes, 'mcap'].filter((id) => fields?.some((f) => f.id === id && f.available))
+            : []),
         ]),
       ],
     };
-  }, [filter, built, draft.universe, scanSort, limit, page, serverColumns, live, heat, groupBy]);
+  }, [
+    filter,
+    built,
+    draft.universe,
+    scanSort,
+    limit,
+    page,
+    serverColumns,
+    live,
+    heat,
+    plot,
+    whole,
+    axes,
+    filtered,
+    fields,
+    groupBy,
+  ]);
   const scan = useScan(req);
   // With the manager closed, ask slowly after used columns that are not up to date yet.
   const outdated = scriptsOpen
@@ -224,9 +267,15 @@ export function ServerScreener({ status, onRefresh }: Props) {
     () => Object.fromEntries((data?.rows ?? []).map((r) => [r.symbol, r])),
     [data],
   );
+  // The plot draws snapshot values only: it subscribes nothing.
   const pageSymbols = useMemo(
-    () => (heat ? liveHeatmapSymbols(pageRows, snap, HEATMAP_LIVE_CAP) : pageRows.map(symbolOf)),
-    [heat, pageRows, snap],
+    () =>
+      heat
+        ? liveHeatmapSymbols(pageRows, snap, HEATMAP_LIVE_CAP)
+        : plot
+          ? []
+          : pageRows.map(symbolOf),
+    [heat, plot, pageRows, snap],
   );
   const quotes = useLiveQuotes(pageSymbols);
   const missing = useQuoteStore((s) => s.missing);
@@ -284,8 +333,15 @@ export function ServerScreener({ status, onRefresh }: Props) {
           ...scriptColumnDef(f.id, scriptLabels[f.id]!),
           mark: f.stale ? t('scr.sc.stale') : undefined,
         };
+    for (const f of fields ?? [])
+      if (filtered.includes(f.id) && !defs[f.id] && f.id !== 'chg1d' && f.category !== 'meta')
+        defs[f.id] = fieldColumnDef(f.id, f.type, fieldLabel(f.id));
     return defs;
-  }, [synthetic, formulaColumns, columnLabel, scriptFields, scriptLabels, t]);
+  }, [synthetic, formulaColumns, columnLabel, scriptFields, scriptLabels, fields, filtered, t]);
+  const shownColumns = useMemo(
+    () => withConditionColumns<string>(serverColumns, filtered, (id) => id in columnDefs),
+    [serverColumns, filtered, columnDefs],
+  );
   const sortFieldOf = useCallback(
     (id: string) => (isScriptFieldId(id) && !live.has(id) ? null : columnSortField(id)),
     [live],
@@ -304,24 +360,18 @@ export function ServerScreener({ status, onRefresh }: Props) {
   }, []);
 
   // ---- derived text
-  const summary = useMemo(
-    () => (built?.filter ? summarize(built.filter, fields ?? []) : ''),
-    [built, fields],
-  );
-  const ruleCount = countRules(rb);
   const scanError = scan.error
     ? (scanErrorDetail(scan.error)?.message ?? errorMessage(scan.error))
     : null;
-  const universeInfo = data
-    ? data.coverage.withSnapshot < data.coverage.universe
-      ? t('scr.srv.matchesPartial')
-          .replace('{total}', String(data.total))
-          .replace('{universe}', String(data.coverage.universe))
-          .replace('{snap}', String(data.coverage.withSnapshot))
-      : t('scr.srv.matches')
-          .replace('{total}', String(data.total))
-          .replace('{universe}', String(data.coverage.universe))
-    : '';
+  // The header counts matches; the strip only says when snapshot data is missing.
+  const partial = data && data.coverage.withSnapshot < data.coverage.universe;
+  const universeInfo = partial ? t('scx.withSnapshot', { n: data.coverage.withSnapshot }) : '';
+  const count = data
+    ? {
+        text: t('scx.match', { n: data.total, m: data.coverage.universe }),
+        title: partial ? universeInfo : undefined,
+      }
+    : undefined;
 
   // ---- actions
   const clearRules = useCallback(() => editRules(parseGroup(null)), [editRules]);
@@ -374,7 +424,7 @@ export function ServerScreener({ status, onRefresh }: Props) {
     ];
   }, [watchlists, ordered.length, t]);
 
-  // Escape: leave a rule field first, then clear focus, then close.
+  // Escape: leave a recipe field first, then clear focus, then close.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -383,7 +433,7 @@ export function ServerScreener({ status, onRefresh }: Props) {
       if (e.target === document.body && document.querySelector('[data-modal-open]')) return;
       const target = e.target as Element | null;
       if (target?.closest?.('[data-own-escape], .io-popover, [data-modal-open]')) return;
-      if (target?.closest?.('.rb, .scr-screens')) {
+      if (target?.closest?.('.scr-recipe input, .scr-recipe select, .rb, .scr-screens')) {
         (target as HTMLElement).blur?.();
         e.preventDefault();
         return;
@@ -399,10 +449,33 @@ export function ServerScreener({ status, onRefresh }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [focus]);
 
+  const specNow = specKey(draft);
+  const startFrom = presets.map((p) => {
+    const spec: ScreenSpec = { ...p.spec, universe: draft.universe };
+    const on = specKey(spec) === specNow;
+    return {
+      id: p.id,
+      label: p.name,
+      on,
+      select: () => loadSpec(on ? { ...spec, filter: null } : spec, null),
+    };
+  });
+  const snapshot = useSnapshotStatus(status, onRefresh);
+
   // ---- options menu
-  const [optsBtn, setOptsBtn] = useState<HTMLButtonElement | null>(null);
-  const [optsOpen, setOptsOpen] = useState(false);
   const optionsItems: MenuItem[] = [
+    ...(startFrom.length
+      ? [
+          {
+            label: t('scr.presets'),
+            submenu: startFrom.map((p): MenuItem => ({
+              label: p.label,
+              checked: p.on,
+              onSelect: p.select,
+            })),
+          },
+        ]
+      : []),
     {
       label: t('scr.rows'),
       submenu: SERVER_PAGE_SIZES.map((n): MenuItem => ({
@@ -461,8 +534,64 @@ export function ServerScreener({ status, onRefresh }: Props) {
     },
   ];
 
-  const spec: ScreenSpec = draft;
-  const specNow = specKey(spec);
+  const tab = draft.universe.kind === 'class' ? loaded[draft.universe.cls] : undefined;
+  const choices = useMemo(
+    () => ({ group: tab?.groups ?? [], exchange: tab?.exchanges ?? [] }),
+    [tab],
+  );
+  const groupName = t(
+    tab?.groupLabel === 'sector'
+      ? 'scr.sector'
+      : tab?.groupLabel === 'category'
+        ? 'scr.category'
+        : 'scr.group',
+  );
+
+  const axisDef = (id: string) => {
+    const f = fields?.find((x) => x.id === id);
+    const type = f?.type ?? 'number';
+    return {
+      label: f?.label ?? fieldLabel(id),
+      format: (v: number) =>
+        type === 'money'
+          ? formatValue('money', v)
+          : type === 'percent'
+            ? `${formulaText(Number(v.toFixed(1)))}%`
+            : formulaText(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : 1))),
+    };
+  };
+  const points: PlotPoint[] = !plot
+    ? []
+    : (data?.rows ?? []).flatMap((r) => {
+        const [x, y] = [r.values[axes[0]], r.values[axes[1]]];
+        const num = (v: unknown) => (typeof v === 'number' ? v : null);
+        return typeof x === 'number' && typeof y === 'number'
+          ? [
+              {
+                symbol: r.symbol,
+                name: r.name,
+                x,
+                y,
+                size: num(r.values.mcap),
+                change: num(r.values.chg1d),
+              },
+            ]
+          : [];
+      });
+
+  // The plot draws the snapshot: there are no live quotes to sum up.
+  const strip = (
+    <ScanStrip
+      cls={tabCls}
+      scanSymbols={pageSymbols}
+      universeInfo={universeInfo}
+      sortLive={!frozen}
+      manualPause={manualPause}
+      holdReason={holdReason}
+      onTogglePause={togglePause}
+      loading={scan.loading}
+    />
+  );
 
   return (
     <div
@@ -475,180 +604,137 @@ export function ServerScreener({ status, onRefresh }: Props) {
       <ScreenerHeader
         onBack={() => useUiStore.getState().closeScreen()}
         onExportCsv={() => void exportCsv()}
-        extraItems={bulkItems}
+        extraItems={[
+          { type: 'separator' },
+          ...snapshot.items,
+          ...bulkItems,
+          { type: 'separator' },
+          ...optionsItems,
+        ]}
         detailOpen={detailOpen}
         onToggleDetail={() => useScreenerPrefs.getState().setDetailOpen(!detailOpen)}
         view={view}
         onViewChange={(v) => useScreenerPrefs.getState().setView(v)}
-        stamp={{
-          text: status.asOf ?? '',
-          title: t('scr.srv.stampTitle').replace('{date}', status.asOf ?? ''),
-        }}
-        status={<SnapshotBanner status={status} onRefresh={onRefresh} />}
-      />
-      <div className="scr-toolbar" data-testid="scr-srv-toolbar">
-        <UniversePicker
-          value={draft.universe}
-          onPick={(u) => useScreenerPrefs.getState().setUniverse(u)}
-          loaded={loaded}
-          lists={lists}
-          serverMode
-        />
-        <span className="scr-toolbar-sep" aria-hidden="true" />
-        <SavedScreensMenu
-          draft={draft}
-          columns={serverColumns}
-          activeId={activeScreenId}
-          presets={presets}
-          onLoad={loadSpec}
-          onActive={(id) => useScreenerPrefs.getState().setActiveScreen(id)}
-        />
-        <button
-          type="button"
-          className={`scr-tool-btn scr-rules-btn${ruleCount > 0 ? ' on' : ''}`}
-          aria-expanded={rbOpen}
-          aria-controls="scr-rules-panel"
-          data-testid="scr-rules-btn"
-          onClick={() => setRbOpen((o) => !o)}
-        >
-          <ListFilter size={14} strokeWidth={1.6} aria-hidden="true" />
-          {t('scr.rb.title')}
-          {ruleCount > 0 ? <span className="scr-badge rs-num">{ruleCount}</span> : null}
-        </button>
-        <span className="scr-rule-summary" title={summary} data-testid="scr-rule-summary">
-          {summary || t('scr.rb.noRules')}
-        </span>
-        <span className="scr-toolbar-spacer" />
-        <button
-          type="button"
-          ref={setOptsBtn}
-          className="scr-tool-btn"
-          aria-haspopup="menu"
-          aria-label={t('scr.options')}
-          data-testid="scr-options-btn"
-          onClick={() => setOptsOpen((o) => !o)}
-        >
-          <Settings2 size={14} strokeWidth={1.6} />
-        </button>
-        <DropdownMenu
-          anchor={optsBtn}
-          open={optsOpen}
-          onClose={() => setOptsOpen(false)}
-          items={optionsItems}
-          placement="bottom-end"
-        />
-      </div>
-      {rbOpen ? (
-        <div id="scr-rules-panel">
-          {fields ? (
-            <RuleBuilder
-              draft={rb}
-              onChange={editRules}
-              fields={fields}
-              issues={built?.issues ?? []}
-              onManageScripts={openScripts}
-            />
-          ) : (
-            <div className="scr-rb rb-loading">
-              {fieldsFailed ? t('scr.rb.fieldsFailed') : t('scr.loading')}
-            </div>
-          )}
-        </div>
-      ) : null}
-      <ScanStrip
-        leading={
-          presets.length ? (
-            <div
-              className="scr-presets"
-              role="group"
-              aria-label={t('scr.presets')}
-              data-testid="scr-presets"
-            >
-              <Zap size={12} strokeWidth={1.6} aria-hidden="true" className="scr-presets-label" />
-              {presets.map((p) => {
-                const spec2: ScreenSpec = { ...p.spec, universe: draft.universe };
-                const on = specKey(spec2) === specNow;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`scr-preset-chip${on ? ' on' : ''}`}
-                    aria-pressed={on}
-                    data-testid={`scr-preset-${p.id}`}
-                    onClick={() => loadSpec(on ? { ...spec2, filter: null } : spec2, null)}
-                  >
-                    {p.name}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null
+        {...(status.asOf
+          ? {
+              stamp: {
+                text: t('scx.close', { date: shortDay(status.asOf) }),
+                title: t('scr.srv.stampTitle').replace('{date}', status.asOf),
+              },
+            }
+          : {})}
+        status={snapshot.note}
+        {...(count ? { count } : {})}
+        save={
+          <SavedScreensMenu
+            draft={draft}
+            columns={serverColumns}
+            activeId={activeScreenId}
+            presets={presets}
+            onLoad={loadSpec}
+            onActive={(id) => useScreenerPrefs.getState().setActiveScreen(id)}
+          />
         }
-        cls={tabCls}
-        scanSymbols={pageSymbols}
-        filters={EMPTY_FILTERS}
-        onFilters={() => undefined}
-        universeInfo={universeInfo}
-        liveNote={null}
-        sortLive={!frozen}
-        manualPause={manualPause}
-        holdReason={holdReason}
-        onTogglePause={togglePause}
-        loading={scan.loading}
       />
       <div className={`scr-main${detailOpen ? '' : ' no-detail'}`}>
-        {heat ? (
-          <ScreenerHeatmap
-            universe={synthetic}
-            rows={pageRows}
-            quotes={quotes}
-            snap={snap}
-            groupBy={groupBy}
-            onGroupBy={(by) => useScreenerPrefs.getState().setGroupBy(by)}
-            focus={focus}
-            onFocus={setFocus}
-            onOpen={openInChart}
-            onMenu={(symbol, x, y) => openRowMenu(symbol, x, y, t)}
-            loading={scan.loading}
-            error={scanError}
-            onRetry={scan.retry}
-            total={data?.total ?? 0}
-            liveCount={pageSymbols.length}
-          />
-        ) : (
-          <ResultsTable
-            universe={synthetic}
-            rows={ordered}
-            quotes={quotes}
-            missing={missing}
-            loadingQuotes={false}
-            conflict={null}
-            onHold={onHold}
-            columns={serverColumns}
-            columnDefs={columnDefs}
-            server={{
-              total: data?.total ?? 0,
-              rows: snap,
-              sortFieldOf,
-              onSort,
-              loading: scan.loading,
-              error: scanError,
-              onRetry: scan.retry,
-              pageSizes: SERVER_PAGE_SIZES,
-            }}
-            sort={{ key: draft.sort.field, dir: draft.sort.dir }}
-            pageSize={tableLimit}
-            density={density}
-            focus={focus}
-            onFocus={setFocus}
-            onOpen={openInChart}
-            onMenu={(symbol, x, y) => openRowMenu(symbol, x, y, t)}
-            searchRef={searchRef}
-            onClearFilters={clearRules}
-            groupBy={groupBy}
-            onGroupBy={(by) => useScreenerPrefs.getState().setGroupBy(by)}
-          />
-        )}
+        <ServerRecipe
+          draft={rb}
+          onChange={editRules}
+          fields={fields}
+          fieldsFailed={fieldsFailed}
+          issues={built?.issues ?? []}
+          blocking={built?.blocking ?? false}
+          universe={draft.universe}
+          choices={choices}
+          groupName={groupName}
+          total={data?.total ?? null}
+          onManageScripts={openScripts}
+          universeField={
+            <UniversePicker
+              value={draft.universe}
+              onPick={(u) => useScreenerPrefs.getState().setUniverse(u)}
+              loaded={loaded}
+              lists={lists}
+              serverMode
+            />
+          }
+          presets={startFrom}
+        />
+        <div className="scr-results">
+          {plot ? (
+            <ScreenerPlot
+              points={points}
+              x={axisDef(axes[0])}
+              y={axisDef(axes[1])}
+              total={data?.total ?? 0}
+              focus={focus}
+              onFocus={setFocus}
+              onOpen={openInChart}
+              loading={scan.loading}
+            />
+          ) : heat ? (
+            <ScreenerHeatmap
+              universe={synthetic}
+              rows={pageRows}
+              quotes={quotes}
+              snap={snap}
+              groupBy={groupBy}
+              onGroupBy={(by) => useScreenerPrefs.getState().setGroupBy(by)}
+              focus={focus}
+              onFocus={setFocus}
+              onOpen={openInChart}
+              onMenu={(symbol, x, y) => openRowMenu(symbol, x, y, t)}
+              loading={scan.loading}
+              error={scanError}
+              onRetry={scan.retry}
+              total={data?.total ?? 0}
+              liveCount={pageSymbols.length}
+            />
+          ) : (
+            <ResultsTable
+              universe={synthetic}
+              rows={ordered}
+              quotes={quotes}
+              missing={missing}
+              loadingQuotes={false}
+              conflict={null}
+              onHold={onHold}
+              columns={shownColumns}
+              columnDefs={columnDefs}
+              server={{
+                total: data?.total ?? 0,
+                rows: snap,
+                sortFieldOf,
+                onSort,
+                loading: scan.loading,
+                error: scanError,
+                onRetry: scan.retry,
+                pageSizes: SERVER_PAGE_SIZES,
+              }}
+              sort={{ key: draft.sort.field, dir: draft.sort.dir }}
+              pageSize={tableLimit}
+              density={density}
+              focus={focus}
+              onFocus={setFocus}
+              onOpen={openInChart}
+              onMenu={(symbol, x, y) => openRowMenu(symbol, x, y, t)}
+              searchRef={searchRef}
+              onClearFilters={clearRules}
+              summary={strip}
+              groupBy={groupBy}
+              onGroupBy={(by) => useScreenerPrefs.getState().setGroupBy(by)}
+            />
+          )}
+          {heat ? <div className="scr-foot">{strip}</div> : null}
+          {plot && scanError ? (
+            <div className="scr-plot-error" role="alert">
+              {t('scr.srv.scanFailed')} {scanError}
+              <button type="button" className="io-btn" onClick={scan.retry}>
+                {t('scr.srv.retry')}
+              </button>
+            </div>
+          ) : null}
+        </div>
         {detailOpen || phone ? (
           <ScreenerDetail
             symbol={focus}

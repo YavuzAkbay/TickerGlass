@@ -7,7 +7,6 @@ import { MOBILE_QUERY } from '../ui/useMediaQuery';
 /** Sections of the Navigator panel, in rail order. */
 export const NAV_SECTIONS = [
   'watchlist',
-  'hotlists',
   'alerts',
   /** Daily market digests: the sent ones, and when and where they are sent. */
   'digest',
@@ -32,6 +31,15 @@ export const NAV_SECTIONS = [
   'replayTrading',
 ] as const;
 export type NavSection = (typeof NAV_SECTIONS)[number];
+
+/** Sections that also have a workspace size, filling the window left of the rail. */
+export const WIDE_SECTIONS: readonly NavSection[] = [
+  'calendar',
+  'fundamentals',
+  'options',
+  'strategy',
+  'portfolio',
+];
 /** @deprecated Alias of `NavSection`, kept for one phase. */
 export type RightPanel = NavSection;
 
@@ -67,9 +75,9 @@ export type DialogId =
 export type DrawingToolId = string;
 
 /**
- * Full-window screens shown instead of the chart shell. `'charts'` is the
- * normal state; other values (watchlists, screener) cover the whole window
- * with their own surface (transient; never saved).
+ * Screens shown over the chart. `'charts'` is the normal state; the others fill the window
+ * between the top bar and the rail, or sit docked beside the chart (`screenDocked`). Phones show
+ * them over the whole window. Transient; never saved.
  */
 export type ScreenId = 'charts' | 'watchlists' | 'screener' | 'overview';
 
@@ -88,6 +96,10 @@ interface UiState {
   navSection: NavSection;
   /** Widths the user chose per section, in px; others use the section's default. */
   navWidths: Partial<Record<NavSection, number>>;
+  /** Sections that can (WIDE_SECTIONS) use their workspace size. Desktop only; not saved. */
+  navWide: boolean;
+  /** The open screen sits beside the chart instead of over it. Desktop only; not saved. */
+  screenDocked: boolean;
   /** Width of the Inspector in px. */
   inspectorWidth: number;
   /** What the Inspector shows; null while it is hidden. Not saved. */
@@ -118,6 +130,9 @@ interface UiState {
   /** Open the Navigator on `section`. */
   showNav: (section: NavSection) => void;
   setNavOpen: (open: boolean) => void;
+  /** Workspace size on or off, for every section that has one. */
+  setNavWide: (wide: boolean) => void;
+  setScreenDocked: (docked: boolean) => void;
   setNavWidth: (section: NavSection, w: number) => void;
   /** Back to the section's default width. */
   resetNavWidth: (section: NavSection) => void;
@@ -139,8 +154,8 @@ interface UiState {
   set: (patch: Partial<UiState>) => void;
 }
 
-/** Persisted `tickerglass-ui` version: 1 = renamed drawing tool ids, 2 = bottom dock and tool rail, 3 = Navigator, 4 = Timeline (News and Events merged), 5 = a width per Navigator section. */
-export const UI_STORE_VERSION = 5;
+/** Persisted `tickerglass-ui` version: 6 = Hotlists moved to Market, 1 = renamed drawing tool ids, 2 = bottom dock and tool rail, 3 = Navigator, 4 = Timeline (News and Events merged), 5 = a width per Navigator section. */
+export const UI_STORE_VERSION = 6;
 
 /** The one shared width before version 5; a saved width equal to it was never chosen. */
 const OLD_DEFAULT_NAV_WIDTH = 260;
@@ -171,8 +186,13 @@ export function migrateDockDefaults<T extends object>(state: T): T {
 const isNavSection = (v: unknown): v is NavSection =>
   typeof v === 'string' && (NAV_SECTIONS as readonly string[]).includes(v);
 
-/** Sections folded into others: the Timeline took over News and Events. */
-const RENAMED_SECTIONS: Record<string, NavSection> = { news: 'timeline', events: 'timeline' };
+/** Sections folded into others; the saved section opens its replacement. */
+const RENAMED_SECTIONS: Record<string, NavSection> = {
+  news: 'timeline',
+  events: 'timeline',
+  // Hotlists moved into the Market screen.
+  hotlists: 'watchlist',
+};
 
 /**
  * Replace the bottom dock fields (`rightPanel`, `dockTab`, `dockHeight`, `rightWidth`)
@@ -262,10 +282,19 @@ export function partializeUi({
   inspector: _i,
   mobileToolsOpen: _m,
   navSheet: _n,
+  navWide: _w,
+  screenDocked: _sd,
   ...rest
 }: UiState): Omit<
   UiState,
-  'dialog' | 'dialogArg' | 'screen' | 'inspector' | 'mobileToolsOpen' | 'navSheet'
+  | 'dialog'
+  | 'dialogArg'
+  | 'screen'
+  | 'inspector'
+  | 'mobileToolsOpen'
+  | 'navSheet'
+  | 'navWide'
+  | 'screenDocked'
 > {
   return {
     ...rest,
@@ -282,6 +311,8 @@ export const useUiStore = create<UiState>()(
       navSheet: false,
       navSection: 'watchlist',
       navWidths: {},
+      navWide: false,
+      screenDocked: false,
       inspectorWidth: DEFAULT_INSPECTOR_WIDTH,
       inspector: null,
       toolRailHidden: false,
@@ -305,16 +336,18 @@ export const useUiStore = create<UiState>()(
             ? s.navSheet && s.navSection === section
               ? { navSheet: false }
               : { navSheet: true, navSection: section }
-            : s.navOpen && s.navSection === section
+            : s.screen === 'charts' && s.navOpen && s.navSection === section
               ? { navOpen: false }
-              : { navOpen: true, navSection: section },
+              : { navOpen: true, navSection: section, screen: 'charts' },
         ),
       showNav: (section) =>
         set(
           isPhone()
             ? { navSheet: true, navSection: section }
-            : { navOpen: true, navSection: section },
+            : { navOpen: true, navSection: section, screen: 'charts' },
         ),
+      setNavWide: (navWide) => set({ navWide }),
+      setScreenDocked: (screenDocked) => set({ screenDocked }),
       setNavOpen: (open) => set(open ? { navOpen: true } : { navOpen: false, navSheet: false }),
       setNavWidth: (section, w) =>
         set((s) => ({

@@ -147,7 +147,6 @@ export const ResultRow = memo(function ResultRow({
         if (!def) return null;
         const cell = def.render({ s, q, row });
         const isLast = id === 'last';
-        const pill = id === 'changePercent' && !!cell.className;
         return (
           <span
             key={id}
@@ -155,7 +154,7 @@ export const ResultRow = memo(function ResultRow({
             ref={isLast ? lastRef : undefined}
             data-testid={`scr-cell-${id}-${s.symbol}`}
             title={missing ? t('scr.noData') : def.title}
-            className={`scr-cell rs-num${isLast ? ' scr-last' : ''}${pill ? ' scr-pill' : ''}${cell.className ? ` ${cell.className}` : ''}`}
+            className={`scr-cell rs-num${isLast ? ' scr-last' : ''}${cell.className ? ` ${cell.className}` : ''}`}
           >
             {cell.text}
           </span>

@@ -1,6 +1,6 @@
 import { isNum } from '../sidebar/format';
 
-const W = 84;
+const W = 40;
 const H = 22;
 const GAP = 2;
 

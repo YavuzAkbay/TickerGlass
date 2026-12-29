@@ -5,7 +5,13 @@ import { useT } from '../i18n';
 import { selectAiEnabled, useAiStatus } from '../ai/store';
 import { useIsAdmin } from '../auth/access';
 import { useReplayStore } from '../replay/store';
-import { MAX_NAV_WIDTH, MIN_NAV_WIDTH, useUiStore, type NavSection } from '../store/ui';
+import {
+  MAX_NAV_WIDTH,
+  MIN_NAV_WIDTH,
+  useUiStore,
+  WIDE_SECTIONS,
+  type NavSection,
+} from '../store/ui';
 import { IconButton } from '../ui/IconButton';
 import { useBackLayer } from '../ui/useBackLayer';
 import { useCloseOnPick } from '../ui/useCloseOnPick';
@@ -15,7 +21,10 @@ import '../sidebar/sidebar.css';
 import { DeskButton } from '../desk/DeskButton';
 import { NavRail } from './NavRail';
 import { RailFlyout } from './RailFlyout';
+import { HeadSlotContext } from './headSlot';
+import { HeadSymbol } from './HeadSymbol';
 import { SECTIONS } from './sections';
+import { SizeButton } from './SizeButton';
 import './navigator.css';
 
 const KEY_STEP = 16;
@@ -38,6 +47,9 @@ export function Navigator() {
   const navSection = useUiStore((s) => s.navSection);
   const navWidths = useUiStore((s) => s.navWidths);
   const replaying = useReplayStore((s) => s.status !== 'off');
+  const screenOpen = useUiStore((s) => s.screen !== 'charts');
+  const navWide = useUiStore((s) => s.navWide);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const drag = useRef<{ x: number; w: number } | null>(null);
 
   // Admins see Ask AI while it is off too: its panel offers to connect Ollama.
@@ -55,6 +67,11 @@ export function Navigator() {
   const def = sections.find((s) => s.id === navSection) ?? sections[0];
   const open = navOpen && !!def;
   const sheet = mobile && open;
+  const canWiden = !mobile && !!def && WIDE_SECTIONS.includes(def.id);
+  const wide = canWiden && open && navWide;
+  const perSymbol = def?.id === 'fundamentals' || def?.id === 'options' || def?.id === 'strategy';
+  // The watchlist's list switcher takes the title's place, so there is one row, not two.
+  const ownTitle = def?.id === 'watchlist';
   // The sheet's state, not `sheet`: it keeps its place in the Back order across widths.
   const navSheet = useUiStore((s) => s.navSheet);
   useBackLayer(navSheet, closeSheet);
@@ -90,6 +107,22 @@ export function Navigator() {
     return () => window.removeEventListener('keydown', onKey);
   }, [sheet]);
 
+  // The workspace closes back to the docked size on Escape, after anything inside it that
+  // handles the key itself.
+  useEffect(() => {
+    if (!wide || screenOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (useUiStore.getState().dialog) return;
+      const target = e.target as Element | null;
+      if (target?.closest?.('[data-own-escape], .io-popover, [data-modal-open], input, textarea'))
+        return;
+      useUiStore.getState().setNavWide(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [wide, screenOpen]);
+
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     drag.current = { x: e.clientX, w: width };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -109,7 +142,10 @@ export function Navigator() {
   };
 
   return (
-    <nav className={`navigator${open ? ' open' : ''}`} aria-label={t('nav.panels')}>
+    <nav
+      className={`navigator${open ? ' open' : ''}${wide ? ' wide' : ''}`}
+      aria-label={t('nav.panels')}
+    >
       <div className="nav-rail-col">
         <RailFlyout enabled={!mobile && !coarse}>
           <div className="nav-desk-slot">
@@ -117,7 +153,7 @@ export function Navigator() {
           </div>
           <NavRail
             sections={sections}
-            active={open ? def.id : null}
+            active={open && !screenOpen ? def.id : null}
             orientation={mobile ? 'horizontal' : 'vertical'}
           />
         </RailFlyout>
@@ -140,18 +176,22 @@ export function Navigator() {
       ) : null}
       {open ? (
         <section
-          className={`nav-panel${sheet ? ' sheet' : ''}`}
+          className={`nav-panel${sheet ? ' sheet' : ''}${ownTitle ? ' own-title' : ''}`}
           id="nav-panel"
+          // Covered by (or giving its place to) an open screen; it keeps its state.
+          inert={!mobile && screenOpen}
           role="tabpanel"
           // Phones: a section under "More" has no tab to be labelled by.
           aria-labelledby={mobile ? undefined : `nav-tab-${def.id}`}
           aria-label={mobile ? t(def.title) : undefined}
-          style={mobile ? undefined : { width }}
+          style={mobile || wide ? undefined : { width }}
         >
           <header className="nav-head" {...(mobile ? swipe : {})}>
             <h2 key={def.id} className={`nav-title${switched ? ' nav-entering' : ''}`}>
               {t(def.title)}
             </h2>
+            {perSymbol ? <HeadSymbol /> : null}
+            <div className="nav-head-slot" ref={setSlot} />
             <div className="nav-actions">
               {def.id === 'watchlist' ? (
                 <>
@@ -178,6 +218,7 @@ export function Navigator() {
                   onClick={() => commands.execute('alert.create', {})}
                 />
               ) : null}
+              {canWiden ? <SizeButton wide={wide} className="rs-head-btn" /> : null}
               <IconButton
                 icon={mobile ? X : ChevronsRight}
                 label={t('nav.collapse')}
@@ -187,9 +228,11 @@ export function Navigator() {
             </div>
           </header>
           <div className={`nav-body${switched ? ' nav-entering' : ''}`} key={def.id}>
-            {def.render()}
+            <HeadSlotContext.Provider value={mobile && !ownTitle ? null : slot}>
+              {def.render()}
+            </HeadSlotContext.Provider>
           </div>
-          {mobile ? null : (
+          {mobile || wide ? null : (
             <div
               className="nav-resize"
               role="separator"

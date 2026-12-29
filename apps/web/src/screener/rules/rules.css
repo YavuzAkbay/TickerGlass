@@ -36,7 +36,7 @@
   overflow: hidden;
 }
 .rb-seg-btn {
-  height: 24px;
+  height: calc(var(--control-h) - 2px);
   padding: 0 10px;
   border: 0;
   background: transparent;
@@ -61,7 +61,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 24px;
+  height: var(--control-h);
   padding: 0 8px;
   border: 1px dashed var(--border-strong, var(--border));
   border-radius: var(--radius-control);
@@ -98,7 +98,7 @@
 }
 .rb-select,
 .rb-input {
-  height: 26px;
+  height: var(--control-h);
   font-size: 12px;
   padding: 0 6px;
 }
@@ -144,10 +144,10 @@
 .rb-chip {
   display: inline-flex;
   align-items: center;
-  height: 22px;
+  height: var(--control-h);
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   color: var(--muted);
   font-size: 11px;
   cursor: pointer;
@@ -166,8 +166,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: var(--control-h);
+  height: var(--control-h);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -317,7 +317,7 @@
 .scc-offline {
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 .scc-error {
   /* Pulled toward the text colour: plain --down is under 4.5:1 on the light dialog. */

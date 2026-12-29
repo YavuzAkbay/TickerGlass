@@ -11,7 +11,7 @@ import { useUiStore } from '../store/ui';
 import { toHideMode } from '../toolbar/commands';
 import { toast } from '../ui/Toast';
 import { findIndicator, removeIndicators } from './actions';
-import { IndicatorController, createIndicatorWorker } from './controller';
+import { IndicatorController, createIndicatorWorker, type ControllerOptions } from './controller';
 import { loadFundamentals } from './fundamentals';
 import { loadOptionsTerm } from './options';
 import { openIndicatorSettings } from './menu';
@@ -24,21 +24,23 @@ type UiSnapshot = ReturnType<typeof useUiStore.getState>;
 const indicatorsHidden = (s: UiSnapshot) =>
   s.hideAll && ['indicators', 'all'].includes(toHideMode(s.groupTools.hide));
 
-/** Run the indicator worker for `chart` and keep it in sync with the app stores. */
-export function attachIndicators(session: ChartSession, feed: DataFeed): () => void {
-  const { chart } = session;
+/** What a controller of this session draws on and reports to. */
+type ControllerTarget = Pick<
+  ControllerOptions,
+  'chart' | 'runtime' | 'onError' | 'onStudiesLost' | 'profile' | 'onComputeTime'
+>;
+
+/** An indicator worker for the session's symbol, with everything indicators can ask for. */
+export function controllerFor(session: ChartSession, feed: DataFeed, target: ControllerTarget) {
   // User scripts run in their own sandboxes behind this port.
   const port = new ScriptRouterPort(createIndicatorWorker(), {
     getScript: (id) => useScriptsStore.getState().scripts.find((s) => s.id === id),
   });
-  const ctl = new IndicatorController({
-    chart,
+  const controller = new IndicatorController({
+    ...target,
     feed,
     worker: port,
     schedule: (fn) => requestAnimationFrame(fn),
-    onError: (message) => toast(message, 'error'),
-    onStudiesLost: (ids) => runInSession(session.id, () => removeIndicators(ids)),
-    runtime: session.indicatorRuntime,
     prepost: () => session.view.getState().prepost,
     chartType: () => session.view.getState().chartType,
     // Both only count up, so any change of either gives a new epoch.
@@ -47,6 +49,17 @@ export function attachIndicators(session: ChartSession, feed: DataFeed): () => v
     loadFundamentals,
     loadOptions: loadOptionsTerm,
     replay: () => replayFeed.mode === 'replay',
+  });
+  return { controller, port };
+}
+
+/** Run the indicator worker for `chart` and keep it in sync with the app stores. */
+export function attachIndicators(session: ChartSession, feed: DataFeed): () => void {
+  const { controller: ctl, port } = controllerFor(session, feed, {
+    chart: session.chart,
+    runtime: session.indicatorRuntime,
+    onError: (message) => toast(message, 'error'),
+    onStudiesLost: (ids) => runInSession(session.id, () => removeIndicators(ids)),
     profile: perfEnabled(),
     onComputeTime: (ms) => computeTimesOf(session.id).record(ms),
   });

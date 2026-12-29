@@ -3,6 +3,7 @@ import { commands } from '../commands/registry';
 import { useT } from '../i18n';
 import type { LiveQuote } from '../quotes/types';
 import { changeClass, fmtAuto, fmtSigned } from '../sidebar/format';
+import { DivergingBar } from '../ui/DivergingBar';
 import { useLongPress } from '../ui/useLongPress';
 import { liveChange, liveLast, formatMetric, type HotlistKind, type HotlistRow } from './kinds';
 import { hotlistRowMenu } from './menu';
@@ -13,10 +14,12 @@ interface RowProps {
   quote: LiveQuote | undefined;
   current: boolean;
   onOpen: ((symbol: string) => void) | undefined;
+  /** Set: draw a diverging bar against this full-scale value instead of the metric columns. */
+  barMax: number | undefined;
 }
 
-/** One ranked symbol: ticker (and name), live last, live change, the kind's metric. */
-const Row = memo(function Row({ row, kind, quote, current, onOpen }: RowProps) {
+/** One ranked symbol: ticker (and name), live last, then its change and metric, or a bar. */
+const Row = memo(function Row({ row, kind, quote, current, onOpen, barMax }: RowProps) {
   const t = useT();
   const press = useLongPress((x, y) => hotlistRowMenu(row.symbol, x, y, t, onOpen));
   const chg = liveChange(row, quote);
@@ -24,7 +27,7 @@ const Row = memo(function Row({ row, kind, quote, current, onOpen }: RowProps) {
     <li role="presentation">
       <button
         type="button"
-        className={`hl-row${current ? ' current' : ''}`}
+        className={`hl-row${barMax === undefined ? '' : ' hl-bar'}${current ? ' current' : ''}`}
         data-testid={`hl-row-${row.symbol}`}
         aria-current={current ? 'true' : undefined}
         title={row.name}
@@ -44,15 +47,29 @@ const Row = memo(function Row({ row, kind, quote, current, onOpen }: RowProps) {
         <span className="hl-num rs-num" data-testid={`hl-last-${row.symbol}`}>
           {fmtAuto(liveLast(row, quote))}
         </span>
-        <span
-          className={`hl-num rs-num ${changeClass(chg, 2)}`}
-          data-testid={`hl-chg-${row.symbol}`}
-        >
-          {fmtSigned(chg, 2, '%')}
-        </span>
-        <span className="hl-num hl-metric rs-num" data-testid={`hl-metric-${row.symbol}`}>
-          {formatMetric(kind, row.value)}
-        </span>
+        {barMax === undefined ? (
+          <>
+            <span
+              className={`hl-num rs-num ${changeClass(chg, 2)}`}
+              data-testid={`hl-chg-${row.symbol}`}
+            >
+              {fmtSigned(chg, 2, '%')}
+            </span>
+            <span className="hl-num hl-metric rs-num" data-testid={`hl-metric-${row.symbol}`}>
+              {formatMetric(kind, row.value)}
+            </span>
+          </>
+        ) : (
+          <>
+            <DivergingBar value={row.value ?? 0} max={barMax} />
+            <span
+              className={`hl-num rs-num ${changeClass(row.value, 2)}`}
+              data-testid={`hl-chg-${row.symbol}`}
+            >
+              {fmtSigned(row.value, 2, '%')}
+            </span>
+          </>
+        )}
       </button>
     </li>
   );
@@ -85,9 +102,11 @@ interface Props {
   label: string;
   /** Opens a row's symbol (default: set the chart symbol; screens pass one that also leaves). */
   onOpen?: (symbol: string) => void;
+  /** Rows as diverging bars of the ranked value, against this full scale. */
+  barMax?: number;
 }
 
-export function HotlistRows({ rows, kind, quotes, chartSymbol, label, onOpen }: Props) {
+export function HotlistRows({ rows, kind, quotes, chartSymbol, label, onOpen, barMax }: Props) {
   return (
     <ul className="hl-list" aria-label={label} onKeyDown={onListKey}>
       {rows.map((r) => (
@@ -98,6 +117,7 @@ export function HotlistRows({ rows, kind, quotes, chartSymbol, label, onOpen }: 
           quote={quotes[r.symbol]}
           current={r.symbol === chartSymbol}
           onOpen={onOpen}
+          barMax={barMax}
         />
       ))}
     </ul>

@@ -12,6 +12,8 @@ export default tseslint.config(
       'api/**',
       '.venv/**',
       '.claude/**',
+      // Static design mockups, not part of the app.
+      'docs/design/**',
       // Desktop build outputs: sidecar bundles, Rust target, generated schemas.
       'apps/desktop/.cache/**',
       'apps/desktop/src-tauri/{resources,target,gen}/**',

@@ -35,6 +35,7 @@ from ..services.screener.query import (
     data_version,
     iso,
     latest_finished_run,
+    run_distribution,
     run_scan,
     script_refs,
     snapshot_values,
@@ -42,6 +43,8 @@ from ..services.screener.query import (
     validate_request,
 )
 from ..services.screener.schemas import (
+    DistributionRequest,
+    DistributionResponse,
     FieldsResponse,
     ListPut,
     ListSummary,
@@ -165,6 +168,7 @@ class _ScanCache:
 
 
 _scan_cache = _ScanCache(SCAN_CACHE_SIZE)
+_distribution_cache = _ScanCache(SCAN_CACHE_SIZE)
 
 
 # ----------------------------------------------------------------- universe
@@ -321,6 +325,42 @@ def scan_payload(
         payload = result.model_dump_json(by_alias=True).encode()
         _scan_cache.put(etag, payload)
     return etag, payload
+
+
+@router.post("/distribution", response_model=DistributionResponse)
+def distribution(
+    request: Request, session: SessionDep, settings: SettingsDep, body: DistributionRequest
+) -> Response:
+    """Histograms of fields and the count left after each top-level rule, for the recipe of the
+    screener page. Reads the database only; errors as `/scan`. Cached like a scan."""
+    app = request.app
+    now = datetime.now(UTC)
+    fundamentals = fundamentals_available(app)
+    scripts = ScriptScope(session, script_refs(body.filter, None, body.fields))
+    target = _job_target(getattr(app.state.market_stack, "screener", None))
+    canonical = json.dumps(
+        body.model_dump(mode="json", by_alias=True), sort_keys=True, separators=(",", ":")
+    )
+    key = (
+        f"{session_owner(session)}|{data_version(session, now)}|{scripts.version}"
+        f"|{int(fundamentals)}|{target}|{canonical}"
+    )
+    payload = _distribution_cache.get(key)
+    if payload is None:
+        try:
+            result = run_distribution(
+                session,
+                body,
+                settings=settings,
+                now=now,
+                fundamentals=fundamentals,
+                target=target,
+            )
+        except ScanError as exc:
+            raise HTTPException(exc.status, exc.detail()) from None
+        payload = result.model_dump_json(by_alias=True).encode()
+        _distribution_cache.put(key, payload)
+    return Response(payload, media_type="application/json", headers={"Cache-Control": NO_CACHE})
 
 
 # ------------------------------------------------------------------- status

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TickerGlass: sections mockup</title>
+    <link rel="icon" href="favicon.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand"><span class="mark"></span>TickerGlass</div>
+      <span class="sample">Mockup with sample data</span>
+      <form class="cmd" id="cmd">
+        <span id="cmd-ic"></span>
+        <input
+          id="cmd-in"
+          list="syms"
+          aria-label="Symbol or section"
+          placeholder="Type a ticker or section"
+          autocomplete="off"
+        />
+        <datalist id="syms"></datalist>
+        <kbd>/</kbd>
+      </form>
+      <button class="btn" id="notes-btn" aria-expanded="false"></button>
+      <button class="ib" id="theme" aria-label="Switch theme"></button>
+    </header>
+    <main class="shell" id="shell">
+      <section class="chart" id="chart" aria-label="Chart"></section>
+      <section class="sec" id="sec">
+        <div class="sec-head" id="head"></div>
+        <div class="sec-body" id="body" tabindex="-1"></div>
+      </section>
+      <nav class="rail" id="rail" aria-label="Sections"></nav>
+    </main>
+    <aside class="notes glass" id="notes" hidden></aside>
+    <div class="toast" id="toast" role="status"></div>
+    <script src="icons.js"></script>
+    <script src="data.js"></script>
+    <script src="lib.js"></script>
+    <script src="sections.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

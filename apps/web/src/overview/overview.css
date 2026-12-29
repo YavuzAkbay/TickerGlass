@@ -1,9 +1,10 @@
-/* Market overview screen (overview/OverviewPage.tsx). */
+/* Market screen (overview/OverviewPage.tsx). Reflows by its own width (container `sec`). */
 .ov-root {
   position: fixed;
   inset: 0;
   /* Above the shell (z-index <= 7), below modals (800) / popovers (900) / toasts (1000). */
   z-index: 100;
+  container: sec / inline-size;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -25,152 +26,174 @@
 .ov-header {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex: 0 0 auto;
-  height: 48px;
-  padding: 0 10px;
+  min-height: 48px;
+  padding: 8px var(--gutter);
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
 .ov-title {
-  margin: 0 8px 0 2px;
+  margin: 0 4px 0 2px;
   color: var(--text-strong);
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
-.ov-asof {
-  padding: 1px 8px;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 11px;
-  cursor: help;
-}
 .ov-spacer {
   flex: 1;
 }
-.ov-seg {
-  margin: 0;
+.ov-scope {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-/* Short labels ("1D") keep a pill shape instead of a circle. */
-.wl-seg.ov-seg button {
-  padding: 0 10px;
+.ov-asof {
+  font-variant-numeric: tabular-nums;
+  cursor: help;
 }
-.ov-header .ov-universe {
-  flex: 0 1 auto;
-}
-.ov-header .ov-universe button {
-  flex: 0 0 auto;
-  padding: 0 12px;
+.ov-header .sx-seg {
+  flex: none;
 }
 
 /* ---- body ---- */
 .ov-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
 }
-.ov-body {
+
+/* ---- index strip: hairlines are the gap showing the border colour ---- */
+.ov-index-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  max-width: 1500px;
-  margin: 0 auto;
-  padding: 14px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border-bottom: 1px solid var(--border);
 }
-.ov-card {
-  min-width: 0;
-  padding: 12px 14px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--panel);
-}
-.ov-card-head {
+.ov-index {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 30px;
-  margin-bottom: 10px;
-}
-.ov-card-head .ov-label {
-  margin: 0;
-}
-.ov-head-note {
-  font-variant-numeric: tabular-nums;
-  color: var(--faint);
-  font-size: 11px;
-}
-.ov-inline-error {
-  margin-top: 10px;
-}
-.ov-label,
-.ov-sublabel {
-  margin: 0 0 10px;
-  color: var(--faint);
-  font-size: 12px;
-  font-weight: 500;
-}
-.ov-card-head .ov-seg {
-  margin: 0;
-}
-.ov-sublabel {
-  margin: 0;
-  color: var(--muted);
-}
-.ov-foot {
-  margin: 10px 0 0;
-  color: var(--faint);
-  font-size: 11px;
-}
-
-/* ---- tiles (indexes, breadth) ---- */
-.ov-index-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 8px;
-}
-.ov-breadth-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 8px;
-}
-.ov-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  padding: 10px var(--gutter);
+  border: 0;
   background: var(--surface);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out),
-    scale var(--dur-press) var(--ease-out);
+}
+.ov-index:hover {
+  background: var(--raised);
+}
+.ov-index-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ov-index-name {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-index-nums {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  white-space: nowrap;
+}
+.ov-index-spark {
+  flex: none;
+}
+
+/* ---- columns ---- */
+.ov-cols {
+  min-height: 0;
+}
+.ov-main {
+  display: flex;
+  flex-direction: column;
+}
+.ov-three {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border-top: 1px solid var(--border);
+}
+.ov-three > * {
+  background: var(--bg);
+}
+.ov-note {
+  margin: 8px 0 0;
+}
+.ov-note.ov-scope-note {
+  margin: -4px 0 12px;
+}
+.ov-sector-open {
+  margin-top: 10px;
+}
+.ov-link {
+  height: var(--control-h);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ov-link:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ov-root :is(.ov-index, .ov-tile, .ov-sector, .ov-link, .ov-chip, .sx-seg button):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.ov-inline-error {
+  margin-top: 10px;
+}
+.ov-foot {
+  margin: 10px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* ---- breadth: one column of figures, each opens its series ---- */
+.ov-breadth-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ov-tile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  min-width: 0;
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .ov-tile:hover:not(:disabled) {
-  border-color: var(--border-strong);
   background: var(--hover);
-}
-.ov-tile:active:not(:disabled) {
-  scale: 0.985;
 }
 .ov-tile:disabled {
   cursor: default;
-}
-.ov-tile:focus-visible,
-.ov-sector:focus-visible,
-.ov-more:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
 }
 .ov-tile-name {
   color: var(--muted);
@@ -178,26 +201,21 @@
 }
 .ov-tile-num {
   color: var(--text-strong);
-  font-size: 20px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.01em;
 }
-.ov-tile-sub {
-  min-height: 17px;
+.ov-tile-sub,
+.ov-tile-asof {
+  flex-basis: 100%;
+  color: var(--faint);
   font-size: 12px;
 }
 .ov-change {
   font-variant-numeric: tabular-nums;
 }
-.ov-tile-asof {
-  margin-top: auto;
-  min-height: 15px;
-  color: var(--faint);
-  font-size: 11px;
-}
 .ov-tile-spark {
   display: flex;
-  align-self: stretch;
+  flex-basis: 100%;
   min-height: 26px;
   color: var(--muted);
 }
@@ -210,6 +228,13 @@
   display: inline-block;
   width: 100%;
   height: 26px;
+}
+.ov-tile .ov-meter,
+.ov-tile .ov-split {
+  flex: 0 0 100%;
+}
+.ov-trend .sx-chart {
+  margin-top: 4px;
 }
 
 /* ---- meters and split bars: neutral fills, direction tint only on the numbers ---- */
@@ -246,7 +271,7 @@
   justify-content: space-between;
   column-gap: 8px;
   min-height: 28px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .ov-split-vals > span {
   white-space: nowrap;
@@ -291,121 +316,35 @@
   list-style: none;
 }
 .ov-sector {
-  display: grid;
-  grid-template-columns: 40px minmax(90px, 190px) minmax(0, 1fr) 64px;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 30px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-out);
-}
-.ov-sector:hover {
-  background: var(--hover);
-}
-.ov-sector:active {
-  background: var(--raised);
-}
-.ov-sector-sym {
-  color: var(--text-strong);
-  font-size: 12px;
-  font-weight: 600;
-}
-.ov-sector-text {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ov-track {
-  position: relative;
-  height: 10px;
-  border-radius: 3px;
-  background: linear-gradient(var(--border-strong), var(--border-strong)) center / 1px 100%
-    no-repeat;
-}
-.ov-bar {
-  position: absolute;
-  top: 1px;
-  bottom: 1px;
-  border-radius: 2px;
-  transition: width var(--dur-3) var(--ease-move);
-}
-.ov-bar.up {
-  background: var(--up);
-}
-.ov-bar.down {
-  background: var(--down);
-}
-.ov-sector-val {
-  font-size: 12px;
-  text-align: right;
+  --sx-bar-name: 162px;
 }
 
 /* ---- movers ---- */
-.ov-movers-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 14px;
-}
-.ov-mover {
-  min-width: 0;
-}
-.ov-mover-none {
-  margin: 0;
-  padding: 8px 10px;
-  color: var(--faint);
-  font-size: 12px;
-}
-.ov-mover-head {
+.ov-pickers {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
+  gap: 6px;
+  margin-bottom: 8px;
 }
-.ov-more {
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
+.ov-select {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--control-h);
   font-size: 12px;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out);
+  text-overflow: ellipsis;
 }
-.ov-more:active {
-  background: var(--raised);
-}
-.ov-more:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.ov-hl-head {
-  position: static;
-}
-.ov-mover .hl-row {
-  height: 38px;
+.ov-movers-body {
+  max-height: 420px;
+  margin: 0 -6px;
+  overflow-y: auto;
 }
 
 /* ---- heatmap ---- */
 .ov-heat-box {
   display: flex;
   flex-direction: column;
-  height: 520px;
+  height: 460px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   overflow: hidden;
 }
 
@@ -417,59 +356,77 @@
   min-height: 340px;
 }
 .ov-wait-rrg {
-  min-height: 420px;
+  min-height: 300px;
 }
 
-@media (max-width: 900px) {
-  .ov-body {
-    padding: 10px;
-  }
+/* Docked and phones: header on two rows, everything stacked. */
+@container sec (max-width: 820px) {
   .ov-header {
-    height: 44px;
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
-  .ov-asof {
-    display: none;
+  .ov-scope {
+    order: 2;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
   }
-  .ov-movers-grid {
+  /* Last, so picking a sector never moves the period or size buttons. */
+  .ov-chip {
+    order: 3;
+  }
+  .ov-index-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ov-index {
+    padding: 8px var(--gutter);
+  }
+  .ov-index:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .ov-index-nums {
+    flex-direction: column;
+  }
+  .ov-index-name {
+    white-space: normal;
+  }
+  .ov-three {
     grid-template-columns: minmax(0, 1fr);
   }
   .ov-heat-box {
     height: 420px;
   }
   .ov-sector {
-    grid-template-columns: 38px minmax(60px, 110px) minmax(0, 1fr) 58px;
+    --sx-bar-name: 150px;
   }
 }
 
 /* ---- rotation (relative rotation graph) ---- */
+/* One row: what is plotted, and the rest behind Options. */
 .rrg-controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px;
   margin-bottom: 12px;
 }
 .rrg-select {
-  width: auto;
-  max-width: 200px;
+  flex: 0 1 240px;
+  min-width: 0;
+  height: var(--control-h);
 }
-.rrg-bench {
-  display: flex;
+.rrg-options {
+  width: 300px;
+  padding: 8px 12px;
+}
+/* Four benchmarks do not fit beside their label. */
+.rrg-options .sx-row {
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.rrg-controls .rrg-select,
-.rrg-controls .rrg-bench-input {
-  height: 34px;
-}
-/* The field drops below the pills rather than squeezing them onto two rows. */
-.rrg-bench .wl-seg {
-  flex: 0 0 auto;
-  max-width: 100%;
+  row-gap: 4px;
 }
 .rrg-bench-input {
-  width: 84px;
+  width: 100%;
+  height: var(--control-h);
+  margin: 4px 0;
 }
 .rrg-bench-input[aria-invalid='true'] {
   border-color: var(--down);
@@ -478,17 +435,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--faint);
-  font-size: 12px;
 }
 .rrg-tail input {
-  width: 110px;
-  accent-color: var(--muted);
+  width: 120px;
 }
 .rrg-tail-n {
   min-width: 18px;
   color: var(--muted);
   text-align: right;
+}
+.rrg {
+  container: rrg / inline-size;
 }
 .rrg-body {
   display: grid;
@@ -530,16 +487,16 @@
 .rrg-svg .rrg-tick,
 .rrg-svg .rrg-axis {
   fill: var(--faint);
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--font);
 }
 .rrg-svg .rrg-tick {
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 12px;
 }
 .rrg-svg .rrg-head-label {
   fill: var(--text-strong);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--panel);
@@ -581,7 +538,7 @@
   gap: 0 8px;
   padding: 0 6px 4px 34px;
   color: var(--faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 .rrg-cols span:nth-child(n + 4) {
   text-align: right;
@@ -658,60 +615,20 @@
   font-size: 12px;
   text-align: right;
 }
-@media (max-width: 900px) {
+@container rrg (max-width: 760px) {
   .rrg-body {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rrg-open {
-    grid-template-columns: 44px minmax(0, 1fr) 70px 50px 50px;
-  }
-  .rrg-cols {
-    grid-template-columns: 44px minmax(0, 1fr) 70px 50px 50px;
-  }
 }
-
-@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
-  .ov-header {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 44px;
-    padding-block: 2px;
-  }
-  /* Its own row when it does not fit beside the title; never a second line of buttons. */
-  .ov-header .ov-universe {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .ov-header .ov-universe button {
-    height: 40px;
-  }
-  .ov-root select,
-  .ov-root input,
-  .ov-root .rrg-select,
-  .ov-root .rrg-bench-input {
-    font-size: 16px;
-  }
-  .rrg-controls .rrg-select,
-  .rrg-controls .rrg-bench-input {
-    height: 40px;
-  }
-  /* Room to tap "1D"; labels are never cut (`.wl-seg` keeps them at max-content). */
-  .ov-root .ov-seg button {
-    padding: 0 14px;
-  }
-  .ov-index-grid {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  }
-  .ov-more,
-  .ov-sector {
-    height: 40px;
+@container rrg (max-width: 480px) {
+  .rrg-legend {
+    max-height: 260px;
+    overflow-y: auto;
   }
   /* The SVG is scaled to ~60 %: larger viewBox type keeps it readable. */
-  .ov-root .rrg-svg {
+  .rrg-svg {
     overflow: visible;
+    margin-bottom: 10px;
   }
   .ov-root .rrg-svg .rrg-tick {
     font-size: 15px;
@@ -721,47 +638,24 @@
   .ov-root .rrg-svg .rrg-head-label {
     font-size: 17px;
   }
-  .ov-root .rrg-svg .rrg-axis-y {
+  .rrg-svg .rrg-axis-y {
     display: none;
   }
   /* The larger x-axis title moves below the ticks it would cover. */
-  .ov-root .rrg-svg .rrg-axis {
+  .rrg-svg .rrg-axis {
     translate: 0 8px;
   }
-  .ov-root .rrg-svg {
-    margin-bottom: 10px;
-  }
-  .rrg-toggle,
-  .rrg-open {
-    height: 40px;
-  }
-  .rrg-toggle {
-    min-width: 40px;
-  }
-  .rrg-row {
-    grid-template-columns: 40px minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 480px) {
-  /* Five tiles in two columns: the last one takes the row instead of sitting alone. */
-  .ov-index-grid > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-  .ov-sector {
-    grid-template-columns: 38px minmax(0, 1.5fr) minmax(0, 1fr) 58px;
-    gap: 8px;
-  }
-  /* Rotation legend: the name sits under the symbol instead of being cut to four letters. */
+  /* Legend: the name sits under the symbol instead of being cut to four letters. */
   .rrg-open {
     grid-template-columns: minmax(0, 1fr) 70px 50px 50px;
     grid-template-rows: auto auto;
     align-content: center;
     row-gap: 0;
+    height: 36px;
   }
   .rrg-cols {
     grid-template-columns: minmax(0, 1fr) 70px 50px 50px;
-    padding-left: 46px;
+    padding-left: 34px;
   }
   .rrg-cols span:nth-child(2) {
     display: none;
@@ -777,7 +671,7 @@
   }
   .rrg-name {
     grid-area: 2 / 1;
-    font-size: 11px;
+    font-size: 12px;
   }
   .rrg-quad {
     grid-area: 1 / 2 / 3 / 3;
@@ -786,6 +680,48 @@
     grid-row: 1 / 3;
   }
 }
+
+/* Phone width: the heatmap's pickers take three rows, so the box grows with them. */
+@container sec (max-width: 420px) {
+  .ov-heat-box {
+    height: 500px;
+  }
+}
+
+/* Touch: bigger targets. */
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .ov-root .sx-seg,
+  .rrg-options .sx-seg {
+    height: 40px;
+  }
+  .ov-root .sx-seg button,
+  .rrg-options .sx-seg button {
+    padding: 0 12px;
+  }
+  .ov-chip,
+  .ov-link,
+  .ov-sector,
+  .ov-root .ov-movers .hl-row {
+    height: 40px;
+  }
+  .ov-root select,
+  .ov-root input:not([type='range']),
+  .rrg-options input:not([type='range']) {
+    height: 40px;
+    font-size: 16px;
+  }
+  .ov-root .rrg-toggle,
+  .ov-root .rrg-open {
+    height: 40px;
+  }
+  .rrg-toggle {
+    min-width: 40px;
+  }
+  .rrg-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ov-root *,
   .ov-root .rrg-svg * {

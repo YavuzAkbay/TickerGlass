@@ -59,10 +59,10 @@ async function boot(page: Page) {
 test('insider columns: menu, request, signed values, null vs zero, CSV, sort', async ({ page }) => {
   const m = await boot(page);
   await expect(page.getByTestId('scr-row-NVDA')).toBeVisible();
-  await page.getByTestId('scr-options-btn').click();
+  await page.getByTestId('scr-more').click();
   await page.getByRole('menuitem', { name: 'Columns' }).click();
   await page.getByRole('menuitem', { name: /Insider net buying, 90 days/ }).click();
-  await page.getByTestId('scr-options-btn').click();
+  await page.getByTestId('scr-more').click();
   await page.getByRole('menuitem', { name: 'Columns' }).click();
   await page.getByRole('menuitem', { name: /Distinct insiders who bought/ }).click();
 

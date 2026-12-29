@@ -60,9 +60,33 @@ interface Entry {
 /** Newest-last cache of the last answers by symbol and requested expiry. */
 const cache = new Map<string, Entry>();
 
+/** Expected move (percent) of every chain loaded so far, so expiries compare without a request. */
+const moves = new Map<string, number>();
+const moveListeners = new Set<() => void>();
+let movesVersion = 0;
+
+export function subscribeMoves(listener: () => void): () => void {
+  moveListeners.add(listener);
+  return () => moveListeners.delete(listener);
+}
+export const readMovesVersion = (): number => movesVersion;
+export const knownMovePct = (symbol: string, expiry: string): number | undefined =>
+  moves.get(cacheKey(symbol, expiry));
+
+function rememberMove(symbol: string, data: OptionsResponse): void {
+  const pct = data.summary?.expectedMovePct;
+  if (!data.expiry || typeof pct !== 'number') return;
+  const key = cacheKey(symbol, data.expiry);
+  if (moves.get(key) === pct) return;
+  moves.set(key, pct);
+  movesVersion += 1;
+  moveListeners.forEach((l) => l());
+}
+
 /** Test hook: forget every cached answer. */
 export function clearOptionsCache(): void {
   cache.clear();
+  moves.clear();
 }
 
 /** Cached answer younger than OPTIONS_TTL_MS, if any. */
@@ -102,6 +126,7 @@ export async function fetchOptions(
     if (oldest.done) break;
     cache.delete(oldest.value);
   }
+  rememberMove(symbol, data);
   return data;
 }
 

@@ -7,14 +7,8 @@ vi.mock('../ui/Modal', () => ({
   Modal: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 
-import IndicatorsDialog, {
-  buildSections,
-  groupByCategory,
-  highlightMatch,
-  matchesQuery,
-  searchIndicators,
-  summaryOf,
-} from './IndicatorsDialog';
+import IndicatorsDialog, { buildSections, highlightMatch, summaryOf } from './IndicatorsDialog';
+import { groupByCategory, matchesQuery, searchIndicators } from '../indicators/catalog';
 import { getIndicator, listIndicators } from '@tickerglass/indicators';
 import { buildPreview } from '../indicators/preview';
 import { createInstance } from '../indicators/model';

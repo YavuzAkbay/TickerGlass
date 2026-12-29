@@ -245,3 +245,59 @@ export function statementTable(
   }
   return { periods: shown(times), rows, total: order.length };
 }
+
+/** Statement groups in the order the one table lists them. */
+export const GRID_KINDS = ['income', 'cashflow', 'balance'] as const;
+
+export interface GridRow extends Omit<TableRow, 'yoy'> {
+  /** Per column of the grid, oldest first. */
+  yoy: (number | null)[];
+}
+
+export interface StatementGrid {
+  /** Column period ends, unix seconds, oldest first. */
+  periods: number[];
+  groups: { kind: StatementKind; rows: GridRow[] }[];
+}
+
+const SAME_PERIOD_S = 35 * 86_400;
+
+/**
+ * The three statements on shared columns: the last `count` period ends of any of them, oldest
+ * first. Ends a few days apart are one period. Year-on-year change is worked out on each
+ * statement's whole history. Null when none has a period.
+ */
+export function statementGrid(
+  res: Fundamentals,
+  basis: Basis,
+  showAll: boolean,
+  count = PERIODS_SHOWN,
+): StatementGrid | null {
+  const tables = GRID_KINDS.flatMap((kind) => {
+    const table = statementTable(statementOf(res, kind, basis), kind, showAll, Infinity);
+    return table ? [{ kind, table, asc: [...table.periods].reverse() }] : [];
+  });
+  const periods: number[] = [];
+  for (const t of tables.flatMap((x) => x.asc).sort((a, b) => a - b)) {
+    const before = periods[periods.length - 1];
+    if (before !== undefined && t - before <= SAME_PERIOD_S) periods[periods.length - 1] = t;
+    else periods.push(t);
+  }
+  if (periods.length === 0) return null;
+  const shown = periods.slice(-count);
+  return {
+    periods: shown,
+    groups: tables.map(({ kind, table, asc }) => {
+      const at = shown.map((p) => asc.findIndex((t) => Math.abs(t - p) <= SAME_PERIOD_S));
+      const pick = (xs: readonly (number | null)[]) =>
+        at.map((i) => (i < 0 ? null : (xs[i] ?? null)));
+      return {
+        kind,
+        rows: table.rows.map(({ yoy: _, ...row }) => {
+          const values = [...row.values].reverse();
+          return { ...row, values: pick(values), yoy: pick(yoyChanges(asc, values)) };
+        }),
+      };
+    }),
+  };
+}

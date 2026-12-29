@@ -2,7 +2,8 @@ import { newStrategy, type Strategy } from '@tickerglass/backtest';
 import type { Chart } from '@tickerglass/engine';
 import { describe, expect, it, vi } from 'vitest';
 import type { IndicatorState } from '../indicators/model';
-import { BacktestError, findInstance, runOnChart, showRun, stableJson, tradeMarkers } from './run';
+import { BacktestError, findInstance, runOnChart, showRun, tradeMarkers } from './run';
+import { stableJson } from './stableJson';
 
 const closes = [10, 10, 11, 12, 13, 12, 11, 10, 11, 12];
 const f64 = (a: number[]) => Float64Array.from(a);
@@ -13,6 +14,7 @@ const store = {
   high: f64(closes.map((c) => c + 0.5)),
   low: f64(closes.map((c) => c - 0.5)),
   close: f64(closes),
+  volume: f64(closes.map(() => 1000)),
 };
 
 /** "Cross" study: a mark (any value) on bars 1 and 6. */

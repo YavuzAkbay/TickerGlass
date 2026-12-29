@@ -57,7 +57,7 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-tag);
   background: transparent;
   color: var(--text);
   cursor: pointer;

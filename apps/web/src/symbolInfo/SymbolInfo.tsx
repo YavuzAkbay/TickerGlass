@@ -18,6 +18,8 @@ interface Props {
   showMarketCap?: boolean;
   /** List this symbol's alerts and notes. */
   withAlerts?: boolean;
+  /** False when the pane draws the 52-week range above these sections. */
+  showRange?: boolean;
 }
 
 /**
@@ -25,13 +27,19 @@ interface Props {
  * before anything is fetched, so moving through rows with the keyboard asks for nothing until
  * the selection rests; the sections show placeholders meanwhile, never the previous symbol.
  */
-export function SymbolInfo({ symbol, quote, showMarketCap = true, withAlerts = false }: Props) {
+export function SymbolInfo({
+  symbol,
+  quote,
+  showMarketCap = true,
+  withAlerts = false,
+  showRange = true,
+}: Props) {
   const settled = useDebouncedValue(symbol);
   const shown = settled === symbol ? symbol : null;
   return (
     <div className="si-root" data-testid="si-root" data-symbol={shown ?? ''}>
       <PerformanceStrip symbol={shown} />
-      <KeyStats symbol={shown} quote={quote} showMarketCap={showMarketCap} />
+      <KeyStats symbol={shown} quote={quote} showMarketCap={showMarketCap} showRange={showRange} />
       <InsiderTrades symbol={shown} />
       <FilingsSection symbol={shown} />
       <EarningsRecap symbol={shown} />

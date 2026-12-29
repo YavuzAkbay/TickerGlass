@@ -3,14 +3,17 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isObj } from '../persist/net';
 
-export const OPT_TABS = ['chain', 'smile', 'builder'] as const;
-export type OptTab = (typeof OPT_TABS)[number];
+/** What the chain's columns show beside the strike. */
+export const OPT_COLS = ['quotes', 'activity', 'last'] as const;
+export type OptCols = (typeof OPT_COLS)[number];
 
 export const OPT_SIDES = ['both', 'calls', 'puts'] as const;
 export type OptSide = (typeof OPT_SIDES)[number];
 
 export interface OptionsPrefs {
-  tab: OptTab;
+  cols: OptCols;
+  /** The IV smile block under the chain is open. */
+  smile: boolean;
   /** Chain columns: both sides, or only calls / puts. */
   side: OptSide;
   /** Draw the expected-move range of the chosen expiry on the chart. */
@@ -18,7 +21,8 @@ export interface OptionsPrefs {
 }
 
 export const DEFAULT_OPTIONS_PREFS: OptionsPrefs = {
-  tab: 'chain',
+  cols: 'quotes',
+  smile: false,
   side: 'both',
   showMove: false,
 };
@@ -27,8 +31,11 @@ export const DEFAULT_OPTIONS_PREFS: OptionsPrefs = {
 export function parseOptionsPrefs(v: unknown): Partial<OptionsPrefs> {
   const out: Partial<OptionsPrefs> = {};
   if (!isObj(v)) return out;
-  const tab = OPT_TABS.find((x) => x === v.tab);
-  if (tab) out.tab = tab;
+  const cols = OPT_COLS.find((x) => x === v.cols);
+  if (cols) out.cols = cols;
+  if (typeof v.smile === 'boolean') out.smile = v.smile;
+  // Earlier versions had tabs; someone who left it on the smile finds it open.
+  else if (v.tab === 'smile') out.smile = true;
   const side = OPT_SIDES.find((x) => x === v.side);
   if (side) out.side = side;
   if (typeof v.showMove === 'boolean') out.showMove = v.showMove;
@@ -48,7 +55,8 @@ interface PrefsState extends OptionsPrefs {
 }
 
 const persisted = (s: OptionsPrefs): OptionsPrefs => ({
-  tab: s.tab,
+  cols: s.cols,
+  smile: s.smile,
   side: s.side,
   showMove: s.showMove,
 });

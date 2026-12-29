@@ -15,6 +15,7 @@ import {
   PERIOD_COLOR,
   heatLiveCap,
   type OverviewUniverse,
+  type Sector,
   type SectorPeriod,
 } from './model';
 
@@ -24,16 +25,18 @@ export function HeatmapSection({
   server,
   asOf,
   period,
+  sector,
 }: {
   universe: OverviewUniverse;
   server: boolean;
   asOf: string | null;
   period: SectorPeriod;
+  sector: Sector | null;
 }) {
   const t = useT();
   const ref = useRef<HTMLElement>(null);
   const seen = useSeen(ref);
-  const scan = useHeatmapScan(universe, seen && server, asOf);
+  const scan = useHeatmapScan(universe, seen && server, asOf, sector);
   const chartSymbol = useChartView((s) => s.symbol);
   const [focus, setFocus] = useState<string | null>(null);
   // The colour metric is local to this screen: it follows the sector period (also on first open)
@@ -77,13 +80,16 @@ export function HeatmapSection({
   return (
     <section
       ref={ref}
-      className="ov-card ov-heat"
+      className="sx-block ov-heat"
       aria-labelledby="ov-h-heat"
       data-testid="ov-heatmap"
     >
-      <h2 className="ov-label" id="ov-h-heat">
-        {t('ov.heatmap', { n: scan.data ? Math.min(HEATMAP_TOP, total) : HEATMAP_TOP })}
-      </h2>
+      <div className="sx-head">
+        <h3 id="ov-h-heat">{sector ? t(sector.name) : t('mkt.allSectors')}</h3>
+        {rows.length > 0 ? (
+          <span className="sx-hint">{t('mkt.topByCap', { n: Math.min(HEATMAP_TOP, total) })}</span>
+        ) : null}
+      </div>
       <div className="ov-heat-box">
         <HeatmapPanel
           symbols={symbols}

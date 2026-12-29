@@ -69,6 +69,19 @@ interface TileProps {
   current: boolean;
 }
 
+const MIN_FONT = 8;
+const MAX_FONT = 28;
+/** Border and padding on both sides of the text. */
+const INSET = 8;
+
+/** Font size at which the whole symbol (and the value line, when given) fits the tile. */
+export function tileFont(symbol: string, value: string, w: number, h: number): number {
+  // W and M are half again as wide as the other capitals.
+  const wide = symbol.replace(/[^WM]/g, '').length;
+  const chars = Math.max(symbol.length * 0.8 + wide * 0.3, value.length * 0.5, 1);
+  return Math.min(MAX_FONT, (w - INSET) / chars, h / (value ? 2.8 : 1.6));
+}
+
 /** One rectangle; props are primitives so a colour tick re-renders only the tiles that changed. */
 const Tile = memo(function Tile({
   id,
@@ -83,18 +96,11 @@ const Tile = memo(function Tile({
   active,
   current,
 }: TileProps) {
-  const showText = w >= MIN_W && h >= MIN_H;
-  const showValue = showText && h >= 34 && w >= 52;
+  const showValue = h >= 34 && w >= 52;
   const showName = showValue && h >= 78 && w >= 120 && name !== '';
-  // Font follows the tile: wide enough for the symbol, tall enough for two lines.
-  const fs = Math.max(
-    9,
-    Math.min(
-      28,
-      w / Math.max(id.length * 0.72, showValue ? value.length * 0.5 : 0),
-      h / (showValue ? 2.8 : 1.6),
-    ),
-  );
+  const fs = tileFont(id, showValue ? value : '', w, h);
+  // A cut-off ticker reads as another ticker: a tile too small for its symbol stays blank.
+  const showText = w >= MIN_W && h >= MIN_H && fs >= MIN_FONT;
   const style: CSSProperties = {
     left: x,
     top: y,

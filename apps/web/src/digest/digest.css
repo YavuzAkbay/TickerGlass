@@ -19,7 +19,7 @@
 /* As tall as the buttons beside it; touch layouts keep their larger targets. */
 @media (min-width: 769px) and (pointer: fine) {
   .wl-seg.dg-seg button {
-    height: 24px;
+    height: calc(var(--control-h) - 8px);
   }
 }
 .wl-seg.dg-seg button[aria-checked='true'] {
@@ -46,7 +46,7 @@
 .dg-preview {
   overflow: clip;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 .dg-preview-head {
@@ -72,7 +72,7 @@
 }
 .dg-entry {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   overflow: clip;
   margin-bottom: 6px;
   background: var(--surface);
@@ -201,7 +201,7 @@
 .dgc .dgc-summary {
   margin-top: 10px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--raised);
 }
 .dgc section {
@@ -270,7 +270,7 @@
 .dgc-link:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-tag);
 }
 /* The panel scrolls, not the digest in it. */
 .dgp .dgc,
@@ -284,7 +284,7 @@
 .dgp-card {
   overflow: clip;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 .dgp-bar {
@@ -324,7 +324,7 @@
   min-height: 34px;
   padding: 6px 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
   font: inherit;
@@ -363,7 +363,7 @@
 .dgp-row {
   width: 100%;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -400,7 +400,7 @@ button.dgp-row:focus-visible,
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-inner);
   background: var(--raised);
   color: var(--muted);
   transition:
@@ -444,7 +444,7 @@ button.dgp-row .dgp-sub {
 }
 .dgp-time .io-input {
   width: auto;
-  height: 28px;
+  height: var(--control-h);
 }
 .dgp-edition .dg-field-error {
   margin: -4px 10px 10px 45px;

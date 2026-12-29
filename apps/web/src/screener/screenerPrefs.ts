@@ -67,6 +67,9 @@ export type Density = 'compact' | 'cozy';
 export type ScreenerGroupBy = 'none' | 'sector' | 'group';
 export const SCREENER_GROUP_BYS: readonly ScreenerGroupBy[] = ['none', 'sector', 'group'];
 
+/** Results as a table, a heatmap or a scatter of the first two numeric conditions. */
+export type ScreenerView = ViewMode | 'plot';
+
 /** Narrowest / widest a dragged column may get, in px. */
 export const MIN_COL_WIDTH = 44;
 export const MAX_COL_WIDTH = 600;
@@ -103,8 +106,8 @@ export interface ScreenerPrefs {
   serverColumns: ServerColumn[];
   /** User-given names of formula columns (id -> name); unnamed ones show the formula. */
   formulaLabels: Record<string, string>;
-  /** Results as a table or as a heatmap (both engines). */
-  view: ViewMode;
+  /** How the results are shown (both engines). */
+  view: ScreenerView;
   /** Grouping of the table's rows and the heatmap's tiles. */
   groupBy: ScreenerGroupBy;
   /** Dragged column widths in px by column id (`symbol` included); absent = default fluid width. */
@@ -247,7 +250,7 @@ export function parseScreenerPrefs(v: unknown): Partial<ScreenerPrefs> {
         labels[id] = name.trim().slice(0, MAX_FORMULA_LABEL);
     out.formulaLabels = labels;
   }
-  if (isViewMode(v.view)) out.view = v.view;
+  if (v.view === 'plot' || isViewMode(v.view)) out.view = v.view;
   if (
     typeof v.groupBy === 'string' &&
     (SCREENER_GROUP_BYS as readonly string[]).includes(v.groupBy)
@@ -294,7 +297,7 @@ interface ScreenerPrefsState extends ScreenerPrefs {
   /** Add a formula column (no-op when present or at the limit); `label` names it. */
   addFormulaColumn: (formula: string, label?: string) => void;
   removeFormulaColumn: (id: FormulaColumnId) => void;
-  setView: (view: ViewMode) => void;
+  setView: (view: ScreenerView) => void;
   setGroupBy: (groupBy: ScreenerGroupBy) => void;
   /** Pin a column to `width` px; `null` returns it to its default width. */
   setColumnWidth: (id: string, width: number | null) => void;
@@ -305,7 +308,7 @@ interface ScreenerPrefsState extends ScreenerPrefs {
  * Version 3: the stored `preset` is gone (derived from the sort), sort keys
  * and columns grew.
  * Version 4: server screener draft (`draft`, `activeScreenId`, `serverColumns`).
- * Also additive, without a bump: `view` (table | heatmap), `groupBy`, formula columns in
+ * Also additive, without a bump: `view` (table | heatmap | plot), `groupBy`, formula columns in
  * `serverColumns` and their `formulaLabels`, script columns (`script:<id>`) in
  * `serverColumns`.
  * Purely additive: older data parses unchanged and the new keys take their defaults.

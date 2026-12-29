@@ -18,6 +18,7 @@ import { useChartView } from '../../store/chartView';
 import { IconButton } from '../../ui/IconButton';
 import { DropdownMenu } from '../../ui/Menu';
 import { PanelEmpty } from '../../ui/PanelEmpty';
+import { useWidth } from '../../ui/useWidth';
 import { useVirtualRows } from '../../ui/virtualRows';
 import { justAddedKey, useJustAdded } from '../../watchlist/justAdded';
 import { buildRows, flagRows, isFlagRef } from '../../watchlist/model';
@@ -28,7 +29,7 @@ import { COLUMN_DEFS } from '../../watchlist/columns/registry';
 import { useSnapshotColumns } from '../../watchlist/columns/useSnapshotColumns';
 import { columnsMenu } from '../../watchlist/columns/columnsMenu';
 import { deleteColumnPreset, saveColumnPreset } from '../../watchlist/columns/presetActions';
-import { useWatchlistPagePrefs } from '../../watchlist/page/pagePrefs';
+import { ROW_H, useWatchlistPagePrefs } from '../../watchlist/page/pagePrefs';
 import {
   FLAG_COLORS,
   type ColumnId,
@@ -50,9 +51,10 @@ import { useDragEndSafety, windowSegments } from './windowSegments';
 
 const NO_DND: HTMLAttributes<HTMLDivElement> = {};
 const NAV_DEBOUNCE_MS = 150;
-/** Row heights in px; keep in sync with `--wl-row-h` (watchlist.css). Fixed so rows can be windowed. */
-const ROW_H = 32;
+/** Touch rows; otherwise the row height follows the density setting. Fixed so rows can be windowed. */
 const ROW_H_COARSE = 48;
+/** Content width below which the Trend column steps aside. */
+const TREND_MIN_WIDTH = 312;
 const TYPE_AHEAD_MS = 500;
 
 /** End (exclusive) of the block that moves with the item at `from`. */
@@ -80,7 +82,14 @@ export function WatchlistTable({ listRef }: Props) {
   const isFlag = isFlagRef(listRef);
   const entry = useWatchlistStore((s) => (isFlag ? undefined : s.lists[listRef]));
   const flags = useWatchlistStore((s) => s.flags);
-  const columns = useWatchlistPrefs((s) => s.columns);
+  const chosen = useWatchlistPrefs((s) => s.columns);
+  const [tableRef, tableWidth] = useWidth();
+  // A narrow panel gives the sparkline's room to the tickers, so none is cut off.
+  const narrow = tableWidth > 0 && tableWidth < TREND_MIN_WIDTH;
+  const columns = useMemo(
+    () => (narrow && chosen.length > 1 ? chosen.filter((c) => c !== 'trend') : chosen),
+    [narrow, chosen],
+  );
   const sort = useWatchlistPrefs((s) => s.sort);
   const collapsed = useWatchlistPrefs((s) => s.collapsed);
   const setSort = useWatchlistPrefs((s) => s.setSort);
@@ -146,7 +155,8 @@ export function WatchlistTable({ listRef }: Props) {
   const justAdded = useJustAdded();
 
   const coarse = useIsCoarsePointer();
-  const rowH = coarse ? ROW_H_COARSE : ROW_H;
+  const density = useWatchlistPagePrefs((s) => s.density);
+  const rowH = coarse ? ROW_H_COARSE : ROW_H[density];
   const { scrollerRef, range, scrollToRow } = useVirtualRows(rows.length, rowH);
 
   // Selection follows the chart symbol when it changes elsewhere.
@@ -315,16 +325,16 @@ export function WatchlistTable({ listRef }: Props) {
 
   const menuItems = columnsMenu({
     surface: 'sidebar',
-    columns,
+    columns: chosen,
     presets,
     onToggle: toggleColumn,
     onApply: (cols) => setColumns(cols),
-    onSavePreset: () => void saveColumnPreset(columns, {}, 'sidebar'),
+    onSavePreset: () => void saveColumnPreset(chosen, {}, 'sidebar'),
     onDeletePreset: deleteColumnPreset,
     clearSort: { disabled: !sort, onSelect: () => setSort(null) },
   });
 
-  const template = `minmax(64px, 1.4fr) ${columns.map((c) => COLUMNS[c].width).join(' ')} 28px`;
+  const template = `minmax(72px, 1.4fr) ${columns.map((c) => COLUMNS[c].width).join(' ')} 14px`;
   const hint = sort && !isFlag ? 'Clear sorting to reorder' : undefined;
 
   const headCell = (key: SortKey, label: string, title: string, align: 'left' | 'right') => {
@@ -373,7 +383,7 @@ export function WatchlistTable({ listRef }: Props) {
     selAt >= range.start && selAt < range.end ? rowDomId('wl-r', selected!) : undefined;
 
   return (
-    <div className="wl-table" style={{ '--wl-row-h': `${rowH}px` } as CSSProperties}>
+    <div ref={tableRef} className="wl-table" style={{ '--wl-row-h': `${rowH}px` } as CSSProperties}>
       <div
         role="grid"
         aria-label="Watchlist"

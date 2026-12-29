@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useMemo, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { commands } from '../../commands/registry';
 import { useT } from '../../i18n';
 import { flagLabel } from '../../sidebar/watchlist/rowMenu';
@@ -22,7 +22,29 @@ interface Props {
   onPick: (ref: ListRef) => void;
 }
 
-/** Horizontal strip of all lists and used flag lists, with per-list symbol counts. */
+/** Which sides of a sideways scroller still hide something. */
+function useOverflow(el: HTMLElement | null, key: string): { left: boolean; right: boolean } {
+  const [more, setMore] = useState({ left: false, right: false });
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      observer?.disconnect();
+    };
+  }, [el, key]);
+  return more;
+}
+
+/** All lists and used flag lists as plain text tabs, with per-list symbol counts. */
 export function ListTabs({ active, onPick }: Props) {
   const t = useT();
   const lists = useWatchlistStore((s) => s.lists);
@@ -46,6 +68,11 @@ export function ListTabs({ active, onPick }: Props) {
   // Roving tabindex: one tab stop (the active tab, else the first); arrows move within.
   const els = useRef(new Map<ListRef, HTMLButtonElement>());
   const stop = tabs.some((tab) => tab.ref === active) ? active : (tabs[0]?.ref ?? null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const more = useOverflow(scroller, tabs.map((tab) => `${tab.name}${tab.count}`).join());
+  useEffect(() => {
+    if (active) els.current.get(active)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [active, scroller]);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const from = (e.target as HTMLElement).closest('[role="tab"]')?.getAttribute('data-ref');
     const nav = tabKeyTarget(
@@ -62,7 +89,13 @@ export function ListTabs({ active, onPick }: Props) {
   };
 
   return (
-    <div className="wlp-tabs" data-testid="wlp-tabs">
+    <div
+      ref={setScroller}
+      className="wlp-tabs"
+      data-testid="wlp-tabs"
+      data-more-left={more.left || undefined}
+      data-more-right={more.right || undefined}
+    >
       <div
         role="tablist"
         className="wlp-tablist"
@@ -97,7 +130,7 @@ export function ListTabs({ active, onPick }: Props) {
               />
             ) : null}
             <span className="wlp-tab-name">{tab.name}</span>
-            {/* A symbol was just added: the pill settles in (position and opacity only). */}
+            {/* A symbol was just added: the count settles in (position and opacity only). */}
             {[...justAdded].some((k) => k.startsWith(justAddedKey(tab.ref, ''))) ? (
               <span key="tick" className="wlp-tab-count wlp-tab-tick rs-num">
                 {tab.count}
@@ -112,12 +145,12 @@ export function ListTabs({ active, onPick }: Props) {
       </div>
       <button
         type="button"
-        className="wlp-tab wlp-tab-new"
+        className="wlp-tab-new"
         aria-label={t('wlp.newList')}
         title={t('wlp.newList')}
         onClick={() => commands.execute('watchlist.create')}
       >
-        <Plus size={13} />
+        <Plus size={14} />
       </button>
     </div>
   );

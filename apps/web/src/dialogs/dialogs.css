@@ -40,7 +40,7 @@
   border-color: var(--accent);
 }
 .dlg-search-boxed .dlg-search-input {
-  height: 36px;
+  height: calc(var(--control-h) - 2px);
   font-size: 14px;
 }
 .dlg-clear {
@@ -72,7 +72,7 @@
 }
 .dlg-tab {
   flex: none;
-  height: 28px;
+  height: var(--control-h);
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -356,7 +356,7 @@
 .dlg-palette-example {
   padding: 2px 8px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text);
   font-size: var(--font-size-sm);
@@ -566,7 +566,7 @@
 }
 .dlg-select {
   min-width: 220px;
-  height: 32px;
+  height: var(--control-h);
   cursor: pointer;
 }
 .dlg-check {
@@ -599,7 +599,7 @@
   flex: 1;
 }
 .dlg-segmented button {
-  height: 26px;
+  height: calc(var(--control-h) - 6px);
   white-space: nowrap;
   padding: 0 12px;
   border: 0;
@@ -777,7 +777,7 @@
 }
 .dlg-number .io-input {
   width: 110px;
-  height: 32px;
+  height: var(--control-h);
 }
 .dlg-number-suffix {
   color: var(--text-muted);
@@ -795,7 +795,7 @@
   align-items: center;
   justify-content: center;
   width: 30px;
-  height: 26px;
+  height: calc(var(--control-h) - 6px);
   border: 0;
   border-radius: calc(var(--radius-control) - 2px);
   background: transparent;
@@ -821,8 +821,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--control-h);
+  height: var(--control-h);
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -848,7 +848,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--radius-tag);
   background-color: var(--panel);
   background-image:
     linear-gradient(45deg, var(--border) 25%, transparent 25%, transparent 75%, var(--border) 75%),
@@ -873,7 +873,7 @@
   width: 100%;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--radius-tag);
   cursor: pointer;
 }
 .cp-cell:hover {
@@ -892,8 +892,8 @@
 }
 .cp-preview {
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: var(--control-h);
+  height: var(--control-h);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
 }
@@ -905,7 +905,7 @@
 .cp-hex {
   flex: 1;
   min-width: 0;
-  height: 32px;
+  height: var(--control-h);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   text-transform: uppercase;
 }
@@ -971,9 +971,6 @@
 @media (pointer: coarse) {
   .dlg-side-item {
     height: 44px;
-  }
-  .dlg-tab {
-    height: 36px;
   }
   .dlg-segmented button {
     height: 36px;
@@ -1265,7 +1262,7 @@
 .usr-tag {
   padding: 1px 6px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-tag);
   color: var(--muted);
   font-size: 11px;
   font-weight: 400;
@@ -1330,7 +1327,7 @@
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--hover);
 }
 .mcp-warning {
@@ -1365,7 +1362,7 @@
   margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   background: var(--input-bg);
   color: var(--text-strong);
   font-family: var(--font-num);
@@ -1391,7 +1388,7 @@
   padding: 12px 14px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   color: var(--muted);
   overflow-wrap: anywhere;
   white-space: pre-wrap;

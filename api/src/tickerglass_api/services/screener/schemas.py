@@ -144,6 +144,28 @@ class ScanRequest(StrictCamel):
     fields: list[str] | None = Field(default=None, max_length=MAX_FIELDS)
 
 
+class DistributionRequest(StrictCamel):
+    universe: Universe
+    filter: Group | None = None
+    #: Numeric field ids to draw a histogram of.
+    fields: list[str] = Field(default_factory=list, max_length=MAX_FIELDS)
+
+
+class FieldDistribution(Camel):
+    #: Ends of the binned domain; values outside it count in the edge bins.
+    min: float
+    max: float
+    log: bool
+    bins: list[int]
+
+
+class DistributionResponse(Camel):
+    universe: int
+    #: Symbols left after each top-level rule, in order.
+    counts: list[int]
+    fields: dict[str, FieldDistribution]
+
+
 # ---------------------------------------------------------------- response
 
 

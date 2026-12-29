@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { openInChart } from '../screener/page/actions';
 import { fmtInt, fmtPrice, fmtSigned } from '../sidebar/format';
 import { ErrorBox } from '../ui/ErrorBox';
+import { LineChart } from '../ui/LineChart';
 import { PanelEmpty } from '../ui/PanelEmpty';
 import { Reveal } from '../ui/Reveal';
 import { Skeleton } from '../ui/Skeleton';
@@ -22,6 +23,9 @@ import {
   type OverviewUniverse,
   type SeriesBars,
 } from './model';
+
+const dayLabel = (t: number | undefined): string =>
+  t === undefined ? '' : new Date(t * 1000).toISOString().slice(5, 10);
 
 /** Closes as a small polyline (neutral colour: breadth is not a price). */
 function Trace({ closes }: { closes: readonly number[] }) {
@@ -193,13 +197,22 @@ function Split({
 }
 
 /** Breadth gauges of one universe: % above MAs, advancers / decliners, highs / lows, McClellan. */
-export function BreadthSection({ universe }: { universe: OverviewUniverse }) {
+export function BreadthSection({
+  universe,
+  sector,
+}: {
+  universe: OverviewUniverse;
+  /** Breadth is stored per universe only: with a sector picked, say so. */
+  sector: string | null;
+}) {
   const t = useT();
   const list = useBreadthUniverses();
   const u = findBreadth(list.data, universe.breadth);
   const symbols = useMemo(() => breadthSeriesSymbols(u), [u]);
   const series = useBreadthSeries(symbols);
   const bars = series.data ?? {};
+  const trend = bars.ABOVE50;
+  const trendValues = seriesCloses(trend);
 
   let body;
   if (list.error && !list.data) {
@@ -225,9 +238,6 @@ export function BreadthSection({ universe }: { universe: OverviewUniverse }) {
     body = (
       <>
         <div className="ov-breadth-grid io-enter">
-          <Meter metric="ABOVE20" title={t('ov.breadth.above20')} u={u} bars={bars.ABOVE20} />
-          <Meter metric="ABOVE50" title={t('ov.breadth.above50')} u={u} bars={bars.ABOVE50} />
-          <Meter metric="ABOVE200" title={t('ov.breadth.above200')} u={u} bars={bars.ABOVE200} />
           <Split
             testId="ov-breadth-advdec"
             title={t('ov.breadth.advDec')}
@@ -239,6 +249,21 @@ export function BreadthSection({ universe }: { universe: OverviewUniverse }) {
             symbolMetric="NETADV"
             signed
           />
+          {trend && trendValues.length === trend.t.length && trendValues.length > 1 ? (
+            <div className="ov-trend">
+              <span className="sx-hint">{t('mkt.breadth.trend')}</span>
+              <LineChart
+                series={[{ name: t('ov.breadth.above50'), values: trendValues }]}
+                height={120}
+                labelAt={(k) => dayLabel(trend.t[k])}
+                format={(v) => `${fmtPrice(v, 0)}%`}
+                label={t('mkt.breadth.trend')}
+              />
+            </div>
+          ) : null}
+          <Meter metric="ABOVE20" title={t('ov.breadth.above20')} u={u} bars={bars.ABOVE20} />
+          <Meter metric="ABOVE50" title={t('ov.breadth.above50')} u={u} bars={bars.ABOVE50} />
+          <Meter metric="ABOVE200" title={t('ov.breadth.above200')} u={u} bars={bars.ABOVE200} />
           <Split
             testId="ov-breadth-hilo"
             title={t('ov.breadth.hiLo')}
@@ -279,17 +304,20 @@ export function BreadthSection({ universe }: { universe: OverviewUniverse }) {
   }
 
   return (
-    <section className="ov-card" aria-labelledby="ov-h-breadth" data-testid="ov-breadth">
-      <div className="ov-card-head">
-        <h2 className="ov-label" id="ov-h-breadth">
-          {t('ov.breadth')}
-        </h2>
+    <section className="sx-block" aria-labelledby="ov-h-breadth" data-testid="ov-breadth">
+      <div className="sx-head">
+        <h3 id="ov-h-breadth">{t('mkt.breadth')}</h3>
         {u ? (
-          <span className="ov-head-note" data-testid="ov-breadth-asof">
+          <span className="sx-hint" data-testid="ov-breadth-asof">
             {t('ov.breadth.asOf', { date: u.to })}
           </span>
         ) : null}
       </div>
+      {sector ? (
+        <p className="sx-hint ov-note ov-scope-note" data-testid="ov-breadth-scope">
+          {t('mkt.breadth.scope', { sector })}
+        </p>
+      ) : null}
       {body}
     </section>
   );

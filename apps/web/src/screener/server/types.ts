@@ -83,6 +83,28 @@ export interface ScanRequest {
   fields?: string[];
 }
 
+export interface DistributionRequest {
+  universe: Universe;
+  filter: Group | null;
+  /** Numeric field ids to draw a histogram of. */
+  fields: string[];
+}
+
+export interface Histogram {
+  /** Ends of the binned domain; values outside it count in the edge bins. */
+  min: number;
+  max: number;
+  log: boolean;
+  bins: number[];
+}
+
+export interface DistributionResponse {
+  universe: number;
+  /** Symbols left after each top-level rule, in order (empty for an OR root). */
+  counts: number[];
+  fields: Record<string, Histogram | undefined>;
+}
+
 export type FieldValue = number | string | boolean | null;
 
 export interface ScanRow {

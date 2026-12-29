@@ -35,6 +35,12 @@ async function boot(
 }
 
 const symbols = (page: Page) => page.locator('.scr-body .scr-sym-text');
+const openMore = (page: Page) => page.getByTestId('scr-more').click();
+const summary = (page: Page) => page.getByTestId('scr-rules-btn');
+const pickUniverse = async (page: Page, name: string | RegExp) => {
+  await page.getByTestId('scr-universe-btn').click();
+  await page.getByRole('menuitem', { name }).click();
+};
 const lastScan = (m: Awaited<ReturnType<typeof mockMarket>>) =>
   m.screener.scanRequests[m.screener.scanRequests.length - 1];
 
@@ -45,8 +51,12 @@ test('server mode: banner, rows from the scan, live quotes only for the visible 
 
   await expect(page.getByTestId('scr-root')).toHaveAttribute('data-mode', 'server');
   await expect(page.getByTestId('scr-banner')).toHaveAttribute('data-kind', 'ready');
-  await expect(page.getByTestId('scr-banner-text')).toContainText('Data as of 2026-11-05 (3h ago)');
-  await expect(page.getByTestId('scr-asof')).toHaveText('2026-11-05');
+  // The date is said once; the full status is in the menu.
+  await expect(page.getByTestId('scr-asof')).toHaveText('Nov 5 close');
+  await expect(page.getByTestId('scr-banner')).toHaveText('');
+  await openMore(page);
+  await expect(page.getByText('Data as of 2026-11-05 (3h ago)')).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // The scan is the single source of rows (fixture order: default sort on a field the rows lack).
   await expect(symbols(page)).toHaveText(['NVDA', 'MSFT', 'AAPL', 'TSLA']);
@@ -57,7 +67,7 @@ test('server mode: banner, rows from the scan, live quotes only for the visible 
     limit: 20,
     offset: 0,
   });
-  await expect(page.getByTestId('scr-universe-info')).toContainText('4 matches of 4');
+  await expect(page.getByTestId('scr-count')).toHaveText('4 of 4 match');
   // Snapshot fields render: RSI 28.0 and market cap $3.0T for NVDA, live last overlays the snapshot.
   await expect(page.getByTestId('scr-row-NVDA')).toContainText('28.0');
   await expect(page.getByTestId('scr-row-NVDA')).toContainText('$3.0T');
@@ -101,8 +111,8 @@ test('rule builder: an RSI < 30 rule becomes the contract filter of the next sca
     offset: 0,
   });
   await expect(symbols(page)).toHaveText(['NVDA', 'MSFT']);
-  await expect(page.getByTestId('scr-rule-summary')).toHaveText('RSI(14) < 30');
-  await expect(page.getByTestId('scr-universe-info')).toContainText('2 matches');
+  await expect(summary(page)).toHaveAttribute('title', 'RSI(14) < 30');
+  await expect(page.getByTestId('scr-count')).toHaveText('2 of 4 match');
 
   // A second rule with money shorthand; rules combine with AND.
   await page.getByTestId('rb-add-rule').first().click();
@@ -118,7 +128,7 @@ test('rule builder: an RSI < 30 rule becomes the contract filter of the next sca
         { field: 'mcap', op: '>', value: 1e10 },
       ],
     });
-  await expect(page.getByTestId('scr-rule-summary')).toHaveText('RSI(14) < 30 AND Mkt cap > $10B');
+  await expect(summary(page)).toHaveAttribute('title', 'RSI(14) < 30 AND Mkt cap > $10B');
 
   // OR flips the group op; removing a rule is keyboard reachable.
   await page.getByTestId('rb-op-or').first().click();
@@ -131,7 +141,7 @@ test('rule builder: an RSI < 30 rule becomes the contract filter of the next sca
   await page.reload();
   await page.waitForFunction(() => window.chart?.getState() != null);
   await openScreen(page);
-  await expect(page.getByTestId('scr-rule-summary')).toHaveText('RSI(14) < 30');
+  await expect(summary(page)).toHaveAttribute('title', 'RSI(14) < 30');
 });
 
 test('rule builder: unavailable fields are not offered and invalid input blocks the scan', async ({
@@ -169,7 +179,7 @@ test('saving a screen persists the draft and marks it active; built-in presets a
   });
   const m = await boot(page, { screener: { mode: 'server' } });
   await page.getByTestId('scr-preset-oversold-large-caps').click();
-  await expect(page.getByTestId('scr-rule-summary')).toHaveText('RSI(14) < 30 AND Mkt cap > $10B');
+  await expect(summary(page)).toHaveAttribute('title', 'RSI(14) < 30 AND Mkt cap > $10B');
   await expect(symbols(page)).toHaveText(['MSFT', 'NVDA']); // sorted by rsi14 ascending
 
   await page.getByTestId('scr-screens-btn').click();
@@ -199,12 +209,13 @@ test('saving a screen persists the draft and marks it active; built-in presets a
   await expect(page.getByTestId('scr-screens-btn')).toContainText('Oversold giants');
 
   // Clearing the rules and loading the screen restores them.
+  await page.getByTestId('scr-rules-btn').click();
   await page.getByTestId('rb-remove').first().click();
   await page.getByTestId('rb-remove').first().click();
-  await expect(page.getByTestId('scr-rule-summary')).toHaveText('No rules');
+  await expect(page.getByTestId('scr-rule-count')).toHaveCount(0);
   await page.getByTestId('scr-screens-btn').click();
   await page.getByTestId('scr-screen-load').click();
-  await expect(page.getByTestId('scr-rule-summary')).toHaveText('RSI(14) < 30 AND Mkt cap > $10B');
+  await expect(summary(page)).toHaveAttribute('title', 'RSI(14) < 30 AND Mkt cap > $10B');
 
   // The alert toggle saves with revision and goes to the connected channels.
   await page.getByTestId('scr-screens-btn').click();
@@ -260,20 +271,18 @@ test('a slow screens list that predates a save does not wipe the new screen', as
 
 test('universe picker: lists and pasted symbols go to the server', async ({ page }) => {
   const m = await boot(page, { screener: { mode: 'server' } });
-  await page.getByTestId('scr-universe-btn').click();
-  await page.getByRole('menuitem', { name: /S&P 500/ }).click();
+  await pickUniverse(page, /S&P 500/);
   await expect.poll(() => lastScan(m)?.universe).toEqual({ kind: 'list', id: 'sp500' });
-  await expect(page.getByTestId('scr-tab-stocks')).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByTestId('scr-universe-btn')).toContainText('S&P 500');
 
-  await page.getByTestId('scr-universe-btn').click();
-  await page.getByRole('menuitem', { name: 'Symbols…' }).click();
+  await pickUniverse(page, 'Symbols…');
   await page.getByTestId('scr-symbols-text').fill('nvda, msft\naapl');
   await page.getByTestId('scr-symbols-apply').click();
   await expect
     .poll(() => lastScan(m)?.universe)
     .toEqual({ kind: 'symbols', symbols: ['NVDA', 'MSFT', 'AAPL'] });
 
-  await page.getByTestId('scr-tab-crypto').click();
+  await pickUniverse(page, /^Crypto \(/);
   await expect.poll(() => lastScan(m)?.universe).toEqual({ kind: 'class', cls: 'crypto' });
 });
 
@@ -283,9 +292,11 @@ test('first run: the banner explains and the live-only screener runs meanwhile',
   await boot(page, { screener: { mode: 'first_run' } });
 
   await expect(page.getByTestId('scr-banner')).toHaveAttribute('data-kind', 'first_run');
-  await expect(page.getByTestId('scr-banner-text')).toContainText('Building first snapshot… 2/4');
-  await expect(page.getByTestId('scr-banner-fallback')).toContainText('live-only screener');
-  await expect(page.getByTestId('scr-refresh')).toBeDisabled();
+  await expect(page.getByTestId('scr-banner')).toHaveText('Building first snapshot… 2/4');
+  await openMore(page);
+  await expect(page.getByText(/Using the live-only screener meanwhile/)).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Refresh now' })).toBeDisabled();
+  await page.keyboard.press('Escape');
 
   // Client mode: the API's class universe in rank order, no server scan.
   await expect(page.getByTestId('scr-root')).not.toHaveAttribute('data-mode', 'server');
@@ -295,7 +306,9 @@ test('first run: the banner explains and the live-only screener runs meanwhile',
 
 test('Refresh now starts a run; a run already in progress is reported', async ({ page }) => {
   const m = await boot(page, { screener: { mode: 'server' } });
-  await page.getByTestId('scr-refresh').click();
+  const refresh = page.getByRole('menuitem', { name: 'Refresh now' });
+  await openMore(page);
+  await refresh.click();
   await expect.poll(() => m.screener.runRequests).toEqual([{ kind: 'snapshot' }]);
   await expect(page.getByText('Snapshot refresh started')).toBeVisible();
 
@@ -311,10 +324,12 @@ test('Refresh now starts a run; a run already in progress is reported', async ({
       etaS: 30,
     },
   });
-  await page.getByTestId('scr-refresh').click();
+  await openMore(page);
+  await refresh.click();
   await expect(page.getByText('A snapshot run is already in progress')).toBeVisible();
-  await expect(page.getByTestId('scr-banner-run')).toContainText('Updating 1/4');
-  await expect(page.getByTestId('scr-refresh')).toBeDisabled();
+  await expect(page.getByTestId('scr-banner')).toHaveText('Updating 1/4');
+  await openMore(page);
+  await expect(refresh).toBeDisabled();
 });
 
 test('the server screener off: the live-only page needs no scan endpoint', async ({ page }) => {
@@ -380,13 +395,13 @@ test('rule builder: a formula rule validates as typed and becomes a formula filt
   await expect
     .poll(() => lastScan(m)?.filter)
     .toEqual({ op: 'and', rules: [{ formula: 'last / sma200 - 1', op: '<', value: 0.05 }] });
-  await expect(page.getByTestId('scr-rule-summary')).toHaveText('{last / sma200 - 1} < 0.05');
+  await expect(summary(page)).toHaveAttribute('title', '{last / sma200 - 1} < 0.05');
 
   // The formula survives a reload (prefs draft).
   await page.reload();
   await page.waitForFunction(() => window.chart?.getState() != null);
   await openScreen(page);
-  await expect(page.getByTestId('scr-rule-summary')).toHaveText('{last / sma200 - 1} < 0.05');
+  await expect(summary(page)).toHaveAttribute('title', '{last / sma200 - 1} < 0.05');
 });
 
 test('formula columns: added from the column menu, requested, exported, removable', async ({
@@ -395,7 +410,7 @@ test('formula columns: added from the column menu, requested, exported, removabl
   const m = await boot(page, { screener: { mode: 'server' } });
   await expect(symbols(page)).toHaveCount(4);
   const openColumns = async () => {
-    await page.getByTestId('scr-options-btn').click();
+    await page.getByTestId('scr-more').click();
     await page.getByRole('menuitem', { name: 'Columns' }).click();
   };
   await openColumns();
@@ -432,4 +447,61 @@ test('formula columns: added from the column menu, requested, exported, removabl
   await openColumns();
   await page.getByRole('menuitem', { name: 'Dist 200' }).click();
   await expect(page.getByRole('columnheader', { name: 'Dist 200' })).toHaveCount(0);
+});
+
+test('recipe: a typed condition becomes a card with a histogram, counts and a column', async ({
+  page,
+}) => {
+  const m = await boot(page, { screener: { mode: 'server' } });
+  await expect(symbols(page)).toHaveCount(4);
+  const ask = page.getByTestId('scr-ask');
+  await ask.fill('sunshine above 3');
+  await ask.press('Enter');
+  await expect(page.getByTestId('scr-ask-error')).toContainText('Name a field');
+
+  await ask.fill('RSI below 50');
+  await ask.press('Enter');
+  await expect
+    .poll(() => lastScan(m)?.filter)
+    .toEqual({ op: 'and', rules: [{ field: 'rsi14', op: '<', value: 50 }] });
+  await ask.fill('market cap over 2950B');
+  await ask.press('Enter');
+  const cards = page.getByTestId('scr-card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0).getByTestId('scr-card-words')).toHaveText('below 50');
+  await expect(cards.nth(0).getByTestId('scr-card-left')).toHaveText('2 left');
+  await expect(cards.nth(1).getByTestId('scr-card-left')).toHaveText('1 left');
+  await expect(symbols(page)).toHaveText(['NVDA']);
+  await expect(page.getByTestId('scr-count')).toHaveText('1 of 4 match');
+
+  // The handles work from the keyboard and end up in the scan filter.
+  const low = cards.nth(0).getByTestId('scr-range-lo');
+  await low.focus();
+  await low.press('ArrowRight');
+  await expect
+    .poll(() => (lastScan(m)?.filter as { rules: { op: string }[] }).rules[0]?.op)
+    .toBe('between');
+
+  // "More options" holds the full editor of that rule.
+  await cards.nth(0).getByTestId('scr-card-more').click();
+  await expect(cards.nth(0).getByTestId('rb-field')).toHaveValue('rsi14');
+
+  await page.getByTestId('scr-view-plot').click();
+  await expect(page.getByTestId('scr-dot-NVDA')).toBeVisible();
+  await expect.poll(() => lastScan(m)?.limit).toBe(500);
+});
+
+test('recipe: an API without distributions still shows the cards, without counts', async ({
+  page,
+}) => {
+  const m = await boot(page, { screener: { mode: 'server', noDistribution: true } });
+  const ask = page.getByTestId('scr-ask');
+  await ask.fill('rsi below 50');
+  await ask.press('Enter');
+  await expect(symbols(page)).toHaveText(['NVDA', 'MSFT']);
+  await expect.poll(() => m.screener.distributionRequests.length).toBeGreaterThan(0);
+  const card = page.getByTestId('scr-card');
+  await expect(card.getByTestId('scr-card-words')).toHaveText('below 50');
+  await expect(card.getByTestId('scr-range-lo')).toHaveCount(0);
+  await expect(card.getByTestId('scr-card-left')).toHaveCount(0);
 });

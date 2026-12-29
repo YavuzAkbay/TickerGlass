@@ -16,9 +16,10 @@
   right: 0;
   transform: none;
 }
+/* The kit's icon buttons are 32px; in this row they match everything else. */
 .top-bar .io-icon-btn {
-  height: 32px;
-  min-width: 32px;
+  height: var(--control-h);
+  min-width: var(--control-h);
   padding: 0 7px;
   color: var(--muted);
 }
@@ -71,7 +72,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
+  height: var(--control-h);
   min-width: 28px;
   padding: 0 7px;
   border: 0;
@@ -410,11 +411,11 @@
   align-items: center;
   gap: 8px;
   min-width: 180px;
-  height: 32px;
+  height: var(--control-h);
   margin: 0 8px;
   padding: 0 6px 0 11px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--raised);
   color: var(--faint);
   font-size: var(--font-size);
@@ -441,7 +442,7 @@
   flex: none;
   padding: 2px 6px;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-tag);
   font: inherit;
   font-size: 11px;
   color: var(--muted);
@@ -454,10 +455,10 @@
   align-items: center;
   /* useFitLevel reads this as the least the deck needs. */
   min-width: 316px;
-  height: 34px;
+  height: var(--control-h);
   margin: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   background: var(--raised);
   transition: border-color var(--dur-1) var(--ease-out);
 }
@@ -479,11 +480,11 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 26px;
-  margin-right: 3px;
+  height: calc(var(--control-h) - 6px);
+  margin-right: 2px;
   padding: 0 9px 0 7px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: var(--surface);
   color: var(--text);
   font-size: 13px;
@@ -501,7 +502,7 @@
 .tb-ind-count {
   min-width: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-tag);
   background: var(--hover);
   color: var(--muted);
   font: 500 11px/18px var(--font-num);
@@ -615,11 +616,11 @@
   align-items: center;
   gap: 6px;
   max-width: 460px;
-  height: 26px;
+  height: var(--control-h);
   padding: 0 8px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--down) 40%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--down-soft);
   color: var(--down);
   white-space: nowrap;

@@ -1,6 +1,7 @@
 /** Chain cell → strategy leg (roadmap v4 D7a). */
 import type { OptionContract } from '../api';
 import { MIN_IV } from '../chain';
+import { useStrategies } from './store';
 import type { Leg } from './types';
 
 export type QuoteSide = 'bid' | 'ask';
@@ -29,4 +30,23 @@ export function legFromCell(
   };
   if (c.iv !== null && c.iv >= MIN_IV) leg.iv = c.iv;
   return leg;
+}
+
+/**
+ * Add a picked quote to the symbol's strategy: picking the same contract on the same side again
+ * raises its quantity (the entry price stays). Null at the leg cap.
+ */
+export function addPick(symbol: string, leg: Omit<Leg, 'id'>): Leg | null {
+  const store = useStrategies.getState();
+  const same = store.drafts[symbol.toUpperCase()]?.legs.find(
+    (l) =>
+      l.kind === leg.kind &&
+      l.strike === leg.strike &&
+      l.expiry === leg.expiry &&
+      Math.sign(l.qty) === Math.sign(leg.qty),
+  );
+  if (!same) return store.addLeg(symbol, leg);
+  const qty = same.qty + leg.qty;
+  store.updateLeg(symbol, same.id, { qty });
+  return { ...same, qty };
 }

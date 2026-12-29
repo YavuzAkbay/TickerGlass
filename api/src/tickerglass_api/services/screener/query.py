@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfoNotFoundError
 
-from sqlalchemy import ColumnElement, Select, and_, case, func, null, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, null, or_, select, true
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
@@ -63,6 +63,9 @@ from .schemas import (
     MAX_DEPTH,
     MAX_RULES,
     Coverage,
+    DistributionRequest,
+    DistributionResponse,
+    FieldDistribution,
     FormulaRule,
     Group,
     Rule,
@@ -532,7 +535,9 @@ def _watchlist_symbols(session: Session, wid: str) -> list[str]:
     return list(out)
 
 
-def _universe_clause(session: Session, req: ScanRequest) -> ColumnElement[bool]:
+def _universe_clause(
+    session: Session, req: ScanRequest | DistributionRequest
+) -> ColumnElement[bool]:
     u = req.universe
     if u.kind == "class":
         return _sym.c.symbol.in_(uv.class_symbols(u.cls))
@@ -655,6 +660,108 @@ def _guarded(session: Session, paths: list[str], run: Callable[[], _T]) -> _T:
         ) from None
 
 
+def _recent(tgt: date | None, settings: Settings) -> ColumnElement[bool] | None:
+    """Keeps a symbol without a snapshot and one whose snapshot is recent (None: no target)."""
+    if tgt is None:
+        return None
+    cutoff = tgt - timedelta(days=settings.screener_stale_days)
+    return or_(_snap.c.as_of_date.is_(None), _snap.c.as_of_date >= cutoff)
+
+
+#: Bars of one histogram.
+HISTOGRAM_BINS = 26
+#: A domain spanning more than this ratio (all values positive) is binned logarithmically.
+_LOG_SPAN = 50.0
+
+
+def histogram(values: list[float]) -> FieldDistribution | None:
+    """Bins of a field's values. The domain is the 1st to 99th percentile (outliers would
+    flatten everything else); values outside it count in the edge bins."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    last = len(ordered) - 1
+    lo, hi = ordered[round(last * 0.01)], ordered[round(last * 0.99)]
+    if hi <= lo:
+        lo, hi = ordered[0], ordered[last]
+    if hi <= lo:
+        hi = lo + (abs(lo) or 1.0)
+    log = lo > 0 and hi / lo > _LOG_SPAN
+    bins = [0] * HISTOGRAM_BINS
+    for v in ordered:
+        x = min(max(v, lo), hi)
+        pos = math.log(x / lo) / math.log(hi / lo) if log else (x - lo) / (hi - lo)
+        bins[min(HISTOGRAM_BINS - 1, int(pos * HISTOGRAM_BINS))] += 1
+    return FieldDistribution(min=lo, max=hi, log=log, bins=bins)
+
+
+def run_distribution(
+    session: Session,
+    req: DistributionRequest,
+    *,
+    settings: Settings,
+    now: datetime,
+    fundamentals: bool = True,
+    target: date | None = None,
+) -> DistributionResponse:
+    """How the universe is spread over `req.fields`, and how many symbols are left after each
+    top-level rule of the filter, in order (empty when the root is an OR of several rules:
+    there is no order to narrow by). Same scope and same compiled rules as a scan."""
+    refs = script_refs(req.filter, None, req.fields)
+    scripts = ScriptScope(session, refs)
+    compile_filter(req.filter, fundamentals=fundamentals, fields=scripts.fields)  # limits
+    specs: list[FieldSpec] = []
+    for i, fid in enumerate(dict.fromkeys(req.fields)):
+        spec = _lookup(fid, f"fields[{i}]", fundamentals, scripts.fields)
+        if spec.type not in ("number", "percent", "money", "int"):
+            raise ScanError("bad_value", f"{spec.id} has no histogram", f"fields[{i}]")
+        specs.append(spec)
+    where = [_sym.c.tombstoned_at.is_(None), _universe_clause(session, req)]
+    recent = _recent(target if target is not None else target_date(session), settings)
+    if recent is not None:
+        where.append(recent)
+
+    steps: list[ColumnElement[bool]] = []
+    group = req.filter
+    if group is not None and (group.op == "and" or len(group.rules) == 1):
+        passed: list[ColumnElement[bool]] = []
+        for node in group.rules:
+            clause = compile_filter(
+                Group(op="and", rules=[node]), fundamentals=fundamentals, fields=scripts.fields
+            )
+            if clause is not None:
+                passed.append(clause)
+            steps.append(and_(true(), *passed))
+
+    params = {NOW_PARAM: int(now.timestamp())}
+    paths = formula_paths(ScanRequest(universe=req.universe, filter=req.filter))
+    totals = _guarded(
+        session,
+        paths,
+        lambda: session.execute(
+            select(
+                func.count(ScreenerSymbol.symbol),
+                *(func.count(case((step, 1))) for step in steps),
+            )
+            .select_from(_joined(scripts))
+            .where(*where),
+            params,
+        ).one(),
+    )
+    columns = (spec.column.label(f"f{i}") for i, spec in enumerate(specs))
+    rows = session.execute(
+        select(ScreenerSymbol.symbol, *columns).select_from(_joined(scripts)).where(*where), params
+    ).all()
+    fields: dict[str, FieldDistribution] = {}
+    for i, spec in enumerate(specs):
+        found = histogram(
+            [v for r in rows if (v := convert_formula(r[1 + i])) is not None],
+        )
+        if found is not None:
+            fields[spec.id] = found
+    return DistributionResponse(universe=totals[0], counts=list(totals[1:]), fields=fields)
+
+
 def run_scan(
     session: Session,
     req: ScanRequest,
@@ -675,12 +782,7 @@ def run_scan(
     scope = [_sym.c.tombstoned_at.is_(None), _universe_clause(session, req)]
 
     tgt = target if target is not None else target_date(session)
-    cutoff = tgt - timedelta(days=settings.screener_stale_days) if tgt is not None else None
-    recent = (
-        or_(_snap.c.as_of_date.is_(None), _snap.c.as_of_date >= cutoff)
-        if cutoff is not None
-        else None
-    )
+    recent = _recent(tgt, settings)
     where = [*scope]
     if recent is not None:
         where.append(recent)

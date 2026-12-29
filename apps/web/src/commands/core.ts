@@ -1,3 +1,4 @@
+import { toggleSectionSize } from '../navigator/size';
 import type { Chart } from '@tickerglass/engine';
 import {
   Camera,
@@ -126,7 +127,6 @@ export async function exportChartData(format: 'csv' | 'xlsx'): Promise<void> {
 
 const PANELS: [NavSection | 'details', string][] = [
   ['watchlist', 'Watchlist'],
-  ['hotlists', 'Hotlists'],
   ['alerts', 'Alerts'],
   ['digest', 'Digest'],
   ['timeline', 'Timeline'],
@@ -403,10 +403,17 @@ export function registerCoreCommands(): () => void {
       },
     },
     {
-      id: 'view.hotlists',
-      title: 'Show Hotlists',
+      id: 'view.toggleWide',
+      title: 'Expand or dock the open section',
       category: 'Panels',
-      run: () => useUiStore.getState().showNav('hotlists'),
+      shortcut: 'Alt+Shift+E',
+      run: toggleSectionSize,
+    },
+    {
+      id: 'view.hotlists',
+      title: 'Show movers and hotlists',
+      category: 'Panels',
+      run: () => useUiStore.getState().openScreen('overview'),
     },
     {
       id: 'portfolio.open',

@@ -90,7 +90,15 @@
   --dur-2: 200ms;
   --dur-3: 280ms;
   --dur-exit: 90ms;
+  /* One control kit: every button, field, switch and select shares this height and radius.
+     Inner: parts inside a control. Tag: small labels. Fully round is for dots, on/off switches and
+     progress bars only. */
+  --control-h: 30px;
   --radius-control: 8px;
+  --radius-inner: 6px;
+  --radius-tag: 4px;
+  /* Side padding of every panel and section, headers included. */
+  --gutter: 16px;
   --radius-float: 12px;
   --radius-island: 14px;
   --row-h: 26px;

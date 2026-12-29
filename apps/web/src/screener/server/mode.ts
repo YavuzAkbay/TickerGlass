@@ -28,6 +28,19 @@ export function bannerKind(status: StatusResponse): BannerKind {
   return 'first_run';
 }
 
+/** Every tracked symbol is behind the latest session: the one state worth a warning. */
+export function isOutOfDate({ coverage }: StatusResponse): boolean {
+  return coverage.stale > 0 && coverage.fresh === 0;
+}
+
+/** "Nov 5" of a snapshot date (`YYYY-MM-DD`); the text itself when it is not a date. */
+export function shortDay(asOf: string): string {
+  const ms = Date.parse(asOf);
+  return Number.isFinite(ms)
+    ? new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    : asOf;
+}
+
 export type AgeKey = 'si.agoNow' | 'si.agoMin' | 'si.agoHour' | 'si.agoDay';
 
 /** Age of an ISO timestamp relative to `now` (ms) as an i18n key + count; null when unparsable. */

@@ -2,9 +2,8 @@
 import { nyDay } from './macroDays';
 import { createRequestCache, type Query } from './requestCache';
 
-/** Minimum impact level asked for; `low` is everything. */
-export const MACRO_IMPACTS = ['low', 'medium', 'high'] as const;
-export type MacroImpact = (typeof MACRO_IMPACTS)[number];
+/** A release's level, and the minimum level asked for (`low` is everything). */
+export type MacroImpact = 'low' | 'medium' | 'high';
 
 export interface MacroParams {
   /** 1..90. */

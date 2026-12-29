@@ -1,5 +1,4 @@
-import { Search, X } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useT } from '../i18n';
 import { useLiveQuotes } from '../quotes/hooks';
 import { useSnapshots } from '../screener/server/snapshot';
@@ -56,8 +55,8 @@ interface Props {
   listRef: ListRef;
   /** The list's items after the page filter (collapsed sections are ignored on the map). */
   items: readonly WatchlistItem[];
+  /** Set in the page header; only names what matched nothing. */
   filter: string;
-  onFilterChange: (value: string) => void;
   focus: string | null;
   onFocus: (symbol: string | null) => void;
   onOpen: (symbol: string) => void;
@@ -69,7 +68,6 @@ export function WatchlistHeatmap({
   listRef,
   items,
   filter,
-  onFilterChange,
   focus,
   onFocus,
   onOpen,
@@ -78,7 +76,6 @@ export function WatchlistHeatmap({
   const t = useT();
   const group = useHeatmapPrefs((s) => s.watchlistGroup);
   const chartSymbol = useChartView((s) => s.symbol);
-  const filterRef = useRef<HTMLInputElement>(null);
   const metaVersion = useSymbolMetaVersion();
 
   const tiles = useMemo(() => tilesOf(items), [items]);
@@ -132,39 +129,12 @@ export function WatchlistHeatmap({
         quotes={quotes}
         grouped={group !== 'none'}
         leading={
-          <>
-            <div className="wlp-filter">
-              <Search size={13} aria-hidden="true" />
-              <input
-                ref={filterRef}
-                value={filter}
-                onChange={(e) => onFilterChange(e.target.value)}
-                placeholder={t('wlp.filter')}
-                aria-label={t('wlp.filter')}
-                spellCheck={false}
-                data-testid="wlp-filter"
-              />
-              {filter ? (
-                <button
-                  type="button"
-                  className="wlp-filter-clear"
-                  aria-label={t('wlp.clearFilter')}
-                  onClick={() => {
-                    onFilterChange('');
-                    filterRef.current?.focus();
-                  }}
-                >
-                  <X size={12} />
-                </button>
-              ) : null}
-            </div>
-            <GroupSelect
-              testId="hm-group"
-              value={group}
-              options={WATCHLIST_HEAT_GROUPS.map((g) => ({ value: g, label: t(GROUP_LABEL[g]) }))}
-              onChange={(g) => useHeatmapPrefs.getState().setWatchlistGroup(g)}
-            />
-          </>
+          <GroupSelect
+            testId="hm-group"
+            value={group}
+            options={WATCHLIST_HEAT_GROUPS.map((g) => ({ value: g, label: t(GROUP_LABEL[g]) }))}
+            onChange={(g) => useHeatmapPrefs.getState().setWatchlistGroup(g)}
+          />
         }
         focus={focus}
         onFocus={onFocus}

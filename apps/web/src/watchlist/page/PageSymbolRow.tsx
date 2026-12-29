@@ -7,8 +7,6 @@ import { useFlash } from '../../sidebar/watchlist/columns';
 import { RowBadges } from '../badges';
 import { ColumnCell } from '../columns/ColumnCell';
 import { heatStyle } from '../columns/heat';
-import { RangeBar } from '../columns/RangeBar';
-import { COLUMN_DEFS } from '../columns/registry';
 import { rowMenu } from '../../sidebar/watchlist/rowMenu';
 import { rowDomId } from '../../sidebar/watchlist/rowId';
 import { Sparkline } from '../../sidebar/watchlist/Sparkline';
@@ -46,12 +44,6 @@ interface Props {
   /** First-appearance stagger position (set only while the list is first appearing). */
   stg?: number | undefined;
 }
-
-/** Day-range bar for `q` (the page's detail pane draws it too). */
-export const DayRangeBar = memo(function DayRangeBar({ q }: { q: LiveQuote | undefined }) {
-  const cell = COLUMN_DEFS.dayRange.cell({ q, meta: undefined, surface: 'page' });
-  return cell.bar ? <RangeBar bar={cell.bar} title={cell.title} /> : null;
-});
 
 /** Company name cell; mounts trigger the (throttled) background name lookup. */
 const NameCell = memo(function NameCell({ symbol }: { symbol: string }) {

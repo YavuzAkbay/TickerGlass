@@ -1,9 +1,7 @@
 import type { Valuation } from '@tickerglass/portfolio';
 import { MIN_RETURNS, closesSince, correlationMatrix, monthsBefore } from '@tickerglass/portfolio';
-import { ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { useT } from '../i18n';
-import { Reveal } from '../ui/Reveal';
 import { Skeleton } from '../ui/Skeleton';
 import { CORR_LOOKBACKS, usePortfolio, type CorrLookback } from './store';
 import { useCorrelationCloses } from './useCorrelationCloses';
@@ -53,14 +51,13 @@ const cellText = (v: number): string => v.toFixed(2).replace(/^(-?)0\./, '$1.');
 
 export function Correlation({ valuation }: { valuation: Pick<Valuation, 'rows'> }) {
   const t = useT();
-  const open = usePortfolio((s) => s.corrOpen);
   const lookback = usePortfolio((s) => s.corrLookback);
   const top = useMemo(() => topHoldings(valuation), [valuation]);
   // Quote ticks rebuild the valuation; only a changed list (or order) should recompute below.
   const listKey = top.symbols.join('|');
   const symbols = useMemo(() => (listKey ? listKey.split('|') : []), [listKey]);
   const total = top.total;
-  const { loading, closes, failed } = useCorrelationCloses(symbols, open);
+  const { loading, closes, failed } = useCorrelationCloses(symbols, true);
 
   const result = useMemo(() => {
     // While a changed set loads, the previous result stays up for the symbols both share.
@@ -76,107 +73,89 @@ export function Correlation({ valuation }: { valuation: Pick<Valuation, 'rows'> 
   }, [symbols, closes, lookback]);
 
   return (
-    <>
-      <button
-        type="button"
-        className="pf-section pf-disclosure"
-        aria-expanded={open}
-        onClick={() => usePortfolio.getState().set({ corrOpen: !open })}
-      >
-        <ChevronRight size={13} aria-hidden="true" />
-        {t('portfolio.corr.title')}
-      </button>
-      <Reveal open={open}>
-        <div className="pf-corr">
-          {symbols.length < 2 ? (
-            <p className="pf-muted pf-note">{t('portfolio.corr.needTwo')}</p>
-          ) : (
-            <>
-              <div className="pf-corr-bar">
-                <div
-                  className="wl-seg pf-sort"
-                  role="group"
-                  aria-label={t('portfolio.corr.lookback')}
+    <div className="pf-corr">
+      {symbols.length < 2 ? (
+        <p className="pf-muted pf-note">{t('portfolio.corr.needTwo')}</p>
+      ) : (
+        <>
+          <div className="pf-corr-bar">
+            <div className="wl-seg pf-sort" role="group" aria-label={t('portfolio.corr.lookback')}>
+              {CORR_LOOKBACKS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  aria-pressed={lookback === l}
+                  onClick={() => usePortfolio.getState().set({ corrLookback: l })}
                 >
-                  {CORR_LOOKBACKS.map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      aria-pressed={lookback === l}
-                      onClick={() => usePortfolio.getState().set({ corrLookback: l })}
-                    >
-                      {l}
-                    </button>
+                  {l}
+                </button>
+              ))}
+            </div>
+            {result?.average != null ? (
+              <span className="pf-corr-avg" title={t('portfolio.corr.average')}>
+                {t('portfolio.corr.average')} <b className="rs-num">{result.average.toFixed(2)}</b>
+              </span>
+            ) : null}
+          </div>
+          {loading && !result ? <Skeleton /> : null}
+          {result ? (
+            <table className="pf-corr-table" aria-label={t('portfolio.corr.matrix')}>
+              <thead>
+                <tr>
+                  <td />
+                  {result.symbols.map((s) => (
+                    <th key={s} scope="col" title={s}>
+                      {shortSymbol(s)}
+                    </th>
                   ))}
-                </div>
-                {result?.average != null ? (
-                  <span className="pf-corr-avg" title={t('portfolio.corr.average')}>
-                    {t('portfolio.corr.average')}{' '}
-                    <b className="rs-num">{result.average.toFixed(2)}</b>
-                  </span>
-                ) : null}
-              </div>
-              {loading && !result ? <Skeleton /> : null}
-              {result ? (
-                <table className="pf-corr-table" aria-label={t('portfolio.corr.matrix')}>
-                  <thead>
-                    <tr>
-                      <td />
-                      {result.symbols.map((s) => (
-                        <th key={s} scope="col" title={s}>
-                          {shortSymbol(s)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.symbols.map((row, i) => (
-                      <tr key={row}>
-                        <th scope="row" title={row}>
-                          {shortSymbol(row)}
-                        </th>
-                        {result.matrix[i]!.map((v, j) => {
-                          const col = result.symbols[j]!;
-                          if (i === j)
-                            return (
-                              <td key={col} className="rs-num pf-corr-self" title={row}>
-                                —
-                              </td>
-                            );
-                          const value = v === null ? t('portfolio.corr.noData') : v.toFixed(2);
-                          return (
-                            <td
-                              key={col}
-                              className="rs-num"
-                              style={v === null ? undefined : { background: corrColor(v) }}
-                              title={t('portfolio.corr.cell', { a: row, b: col, v: value })}
-                            >
-                              {v === null ? '–' : cellText(v)}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
-              {total > symbols.length ? (
-                <p className="pf-muted pf-note">
-                  {t('portfolio.corr.topN', { n: String(symbols.length), total: String(total) })}
-                </p>
-              ) : null}
-              {failed.length ? (
-                <div className="pf-warn" role="status">
-                  {t('portfolio.corr.failed', { symbols: failed.join(', ') })}
-                </div>
-              ) : null}
-              <p className="pf-muted pf-note">
-                {t('portfolio.corr.hint', { min: String(MIN_RETURNS) })}
-              </p>
-            </>
-          )}
-        </div>
-      </Reveal>
-    </>
+                </tr>
+              </thead>
+              <tbody>
+                {result.symbols.map((row, i) => (
+                  <tr key={row}>
+                    <th scope="row" title={row}>
+                      {shortSymbol(row)}
+                    </th>
+                    {result.matrix[i]!.map((v, j) => {
+                      const col = result.symbols[j]!;
+                      if (i === j)
+                        return (
+                          <td key={col} className="rs-num pf-corr-self" title={row}>
+                            —
+                          </td>
+                        );
+                      const value = v === null ? t('portfolio.corr.noData') : v.toFixed(2);
+                      return (
+                        <td
+                          key={col}
+                          className="rs-num"
+                          style={v === null ? undefined : { background: corrColor(v) }}
+                          title={t('portfolio.corr.cell', { a: row, b: col, v: value })}
+                        >
+                          {v === null ? '–' : cellText(v)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          {total > symbols.length ? (
+            <p className="pf-muted pf-note">
+              {t('portfolio.corr.topN', { n: String(symbols.length), total: String(total) })}
+            </p>
+          ) : null}
+          {failed.length ? (
+            <div className="pf-warn" role="status">
+              {t('portfolio.corr.failed', { symbols: failed.join(', ') })}
+            </div>
+          ) : null}
+          <p className="pf-muted pf-note">
+            {t('portfolio.corr.hint', { min: String(MIN_RETURNS) })}
+          </p>
+        </>
+      )}
+    </div>
   );
 }

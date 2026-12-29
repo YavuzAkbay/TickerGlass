@@ -1,14 +1,20 @@
 # Options
 
-The Options section of the navigator shows the option chain of the active chart symbol.
+The Options section of the navigator shows the option chain of the active chart symbol beside a strategy
+payoff. Expanded, the two sit side by side; docked beside the chart or on a phone, the payoff is below the
+chain and a bar ("2 legs, you pay $90") jumps to it.
 
-- **Chain**: calls on the left, strikes in the middle, puts on the right, with bid, ask, last, implied
-  volatility, volume and open interest. In-the-money rows are shaded and the strike nearest the spot price is
-  marked.
-- **IV smile**: implied volatility against strike for calls and puts, with the spot price marked. Quotes with
-  an implied volatility under 1 % are placeholders of dead quotes and are left out.
-- **Summary** for the selected expiry: at-the-money implied volatility, the expected move, the straddle price
-  and the put/call ratios (by volume and by open interest).
+- **Expiries**: one button per expiry with the days left. An expiry also shows its expected move once its chain
+  has been loaded; no chain is requested just for that.
+- **Chain**: calls left, puts right of the strike column. The **View** menu picks calls, puts or both, and
+  the columns: **Quotes** (bid and ask, plus open interest when expanded), **Volume and OI** or **IV and last**. In-the-money
+  cells are shaded, a line marks the spot price, strikes inside the expected move are tinted and strikes used
+  by the strategy carry a dot. The chain opens scrolled to the money.
+- **IV smile** (a collapsible block under the chain): implied volatility against strike for calls and puts, with
+  the spot price marked. Quotes with an implied volatility under 1 % are placeholders of dead quotes and are
+  left out.
+- **Summary** for the selected expiry: at-the-money implied volatility, the expected move and its range, the
+  straddle price and the put/call ratios (by volume and by open interest).
 - **Expected move on the chart**: a switch draws the upper and lower bound of the expected move as horizontal
   lines on the chart.
 
@@ -85,23 +91,24 @@ the already known expiry list (`known_expiries`) so a chain fetch skips the list
 
 ## Strategy builder
 
-The Options panel has a third tab, **Strategy**, a multi-leg builder with a payoff diagram. It runs in the web
-app only (no backend change) on top of the chain endpoint.
+The payoff side is a multi-leg builder. It runs in the web app only (no backend change) on top of the chain
+endpoint.
 
-- **Adding legs.** In the Chain tab click a bid (sells one contract at the bid) or an ask (buys one at the ask);
-  the cell is a button, so Tab, Enter and Space work. A toast offers "Open builder". Or pick a **template**
-  (long call, spreads, straddle, strangle, iron condor, butterflies, calendar and more; the strike spacing is
-  the "width" in strikes), or add a stock leg. A template replaces the current legs and says so when the chain
-  has too few strikes. Each leg can change side, quantity, expiry (its chain is fetched for the strike list),
-  strike and price; "mid" resets the price to the current mid. A contract without a quote gets price 0 and a
+- **Adding legs.** Click a bid (sells one contract at the bid) or an ask (buys one at the ask); the cell is a
+  button, so Tab, Enter and Space work, and picking the same one again raises the quantity. A missing quote is
+  a dash and cannot be clicked. Or pick from the **strategy** menu (long call, spreads, straddle, iron condor,
+  strangle, butterflies, calendar and others; the strike spacing is the "Width" setting), or add
+  a stock leg. A strategy replaces the current legs and says so when the chain has too few strikes. Each leg has
+  quantity steppers and an editor for side, quantity, type, expiry (its chain is fetched for the strike list),
+  strike, price and IV; "mid" resets the price to the current mid. A contract without a quote gets price 0 and a
   "no quote" mark.
-- **The numbers.** Net debit/credit, max profit and max loss ("Unlimited" when a side has no bound),
-  breakevens and the net delta, gamma, theta per day and vega are computed from Black-Scholes with each leg's
-  implied volatility, the rate (default 4%, no dividends) and the contract size (default 100). Max profit, max
-  loss and breakevens are evaluated at the first expiry; with several expiries they are numeric and marked
-  "approx.". **Probability of profit** is approximate: a lognormal distribution with the at-the-money IV of the
-  first expiry, drift equal to the rate. The chart shows the P&L at the first expiry, today (dashed) and at a
-  date picked with the slider.
+- **The numbers.** What you pay or receive, the most you can make and lose ("Unlimited" when a side has no
+  bound), breakevens and the net delta, gamma, theta per day and vega are computed from Black-Scholes with each
+  leg's implied volatility, the rate (default 4%, no dividends) and the contract size (default 100). Most to
+  make, most to lose and breakevens are evaluated at the first expiry; with several expiries they are numeric
+  and marked "approx.". **Chance of profit** is approximate: a lognormal distribution with the at-the-money IV
+  of the first expiry, drift equal to the rate. The chart shows the P&L at the first expiry, the expected-move
+  band, the spot price and a dashed line for the value on the date picked with the slider (today at the start).
 - **Refresh prices** re-pulls every leg's mid and IV from fresh chains and replaces hand-edited prices.
 - **Saved strategies** (up to 50, the oldest is dropped past that) live in this browser only (local storage key
   `tickerglass-options-strategies`): no server sync and no backup. Loading one for another symbol opens that

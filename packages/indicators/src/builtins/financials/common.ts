@@ -277,6 +277,22 @@ export function splitAdjusted(
   return { ...s, values };
 }
 
+/**
+ * Diluted earnings per share on the bars' split-adjusted basis: the reported row, else net income
+ * over diluted shares, else over the balance sheet's share count (some provider answers leave the
+ * per-share rows out). Throws `missingData` when none of them is there.
+ */
+export function earningsPerShare(fund: FundamentalsData | undefined, basis: PeriodBasis): Series {
+  const stmts = statementsOf(fund, basis);
+  const netIncome = requireSeries(fund, basis, 'income', ROW.netIncome, 'net income');
+  const reported = series(stmts?.income, ROW.dilutedEps, basis);
+  const raw =
+    series(stmts?.income, ROW.dilutedShares, basis) ?? series(stmts?.balance, ROW.shares, basis);
+  if (reported) return splitAdjusted(reported, raw, fund?.splits, 'perShare');
+  if (!raw) throwMissing(basis, 'diluted EPS');
+  return divideBy(netIncome, splitAdjusted(raw, raw, fund?.splits, 'count'));
+}
+
 /** `s * k` per period (for percent-of-revenue style series). */
 export function scaled(s: Series, k: number): Series {
   return { ...s, values: s.values.map((v) => v * k) };

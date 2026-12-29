@@ -1,5 +1,5 @@
-import { Compass } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Compass } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useT } from '../i18n';
 import { QUADRANT_LABEL, RrgChart, type ChartSeries } from '../rrg/RrgChart';
 import { computeRrg, quadrantOf, WINDOW, type RrgFrame, type RrgPoint } from '../rrg/math';
@@ -21,6 +21,8 @@ import { useRrgCloses } from '../rrg/useRrgCloses';
 import { openInChart } from '../screener/page/actions';
 import { ErrorBox } from '../ui/ErrorBox';
 import { PanelEmpty } from '../ui/PanelEmpty';
+import { Popover } from '../ui/Popover';
+import '../ui/section.css';
 import { Skeleton } from '../ui/Skeleton';
 import { useWatchlistStore } from '../watchlist/store';
 import { sortedLists } from '../watchlist/model';
@@ -40,7 +42,7 @@ const fmt2 = (v: number) => v.toFixed(2);
 const isPreset = (v: string) => (BENCHMARKS as readonly string[]).includes(v);
 
 /**
- * Benchmark pills (SPY, QQQ, ^GSPC) and a custom symbol field. The active benchmark stays pressed
+ * Benchmark switch (SPY, QQQ, ^GSPC) and a custom symbol field. The active benchmark stays pressed
  * until a valid custom symbol is committed (Enter or blur); an empty blur closes the field.
  */
 function BenchmarkPicker({
@@ -77,32 +79,35 @@ function BenchmarkPicker({
   };
 
   return (
-    <div className="rrg-bench">
-      <div className="wl-seg ov-seg" role="group" aria-label={t('rrg.benchmark')}>
-        {BENCHMARKS.map((b) => (
+    <>
+      <div className="sx-row">
+        <span>{t('rrg.benchmark')}</span>
+        <div className="sx-seg" role="group" aria-label={t('rrg.benchmark')}>
+          {BENCHMARKS.map((b) => (
+            <button
+              key={b}
+              type="button"
+              aria-pressed={value === b}
+              data-testid={`rrg-bench-${b}`}
+              onClick={() => {
+                setEditing(false);
+                setInvalid(false);
+                setText('');
+                onChange(b);
+              }}
+            >
+              {b}
+            </button>
+          ))}
           <button
-            key={b}
             type="button"
-            aria-pressed={value === b}
-            data-testid={`rrg-bench-${b}`}
-            onClick={() => {
-              setEditing(false);
-              setInvalid(false);
-              setText('');
-              onChange(b);
-            }}
+            aria-pressed={custom}
+            data-testid="rrg-bench-custom"
+            onClick={() => setEditing(true)}
           >
-            {b}
+            {t('rrg.benchmark.custom')}
           </button>
-        ))}
-        <button
-          type="button"
-          aria-pressed={custom}
-          data-testid="rrg-bench-custom"
-          onClick={() => setEditing(true)}
-        >
-          {t('rrg.benchmark.custom')}
-        </button>
+        </div>
       </div>
       {open ? (
         <input
@@ -130,7 +135,7 @@ function BenchmarkPicker({
           }}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -138,7 +143,7 @@ function BenchmarkPicker({
  * Relative Rotation Graph of the 11 sector ETFs or a watchlist against a benchmark. Loads once
  * scrolled into view. docs/overview.md.
  */
-export function RotationSection() {
+export function RotationSection({ highlight }: { highlight: string | null }) {
   const t = useT();
   const ref = useRef<HTMLElement>(null);
   const seen = useSeen(ref);
@@ -146,6 +151,8 @@ export function RotationSection() {
   const lists = useWatchlistStore((s) => s.lists);
   const listsSorted = useMemo(() => sortedLists(lists), [lists]);
   const [focus, setFocus] = useState<string | null>(null);
+  const [optionsBtn, setOptionsBtn] = useState<HTMLButtonElement | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const loaded = useWatchlistStore((s) => s.loaded);
   // Rotation state of watchlists that were deleted goes away (once the lists have loaded).
   useEffect(() => {
@@ -216,6 +223,11 @@ export function RotationSection() {
     ...listsSorted.map((l) => ({ id: listSource(l.id), name: l.name })),
   ];
 
+  // The sector picked on the page stands out until another series is hovered.
+  const shown =
+    focus ??
+    (source === SOURCE_SECTORS && series.some((s) => s.symbol === highlight) ? highlight : null);
+
   let body;
   if (data.loading || !seen)
     body = (
@@ -246,7 +258,7 @@ export function RotationSection() {
         <div className="rrg-body">
           <div className="rrg-plot">
             {series.length > 0 ? (
-              <RrgChart series={series} focus={focus} onFocus={setFocus} onOpen={openInChart} />
+              <RrgChart series={series} focus={shown} onFocus={setFocus} onOpen={openInChart} />
             ) : (
               <PanelEmpty
                 icon={Compass}
@@ -342,11 +354,14 @@ export function RotationSection() {
     );
 
   return (
-    <section ref={ref} className="ov-card rrg" aria-labelledby="ov-h-rrg" data-testid="ov-rotation">
-      <div className="ov-card-head">
-        <h2 className="ov-label" id="ov-h-rrg">
-          {t('rrg.title')}
-        </h2>
+    <section
+      ref={ref}
+      className="sx-block rrg"
+      aria-labelledby="ov-h-rrg"
+      data-testid="ov-rotation"
+    >
+      <div className="sx-head">
+        <h3 id="ov-h-rrg">{t('rrg.title')}</h3>
       </div>
       <div className="rrg-controls">
         <select
@@ -362,40 +377,74 @@ export function RotationSection() {
             </option>
           ))}
         </select>
-        <BenchmarkPicker
-          value={bench}
-          onChange={(s) => useOverviewPrefs.getState().setRrgBenchmark(s)}
-        />
-        <div className="wl-seg ov-seg" role="group" aria-label={t('rrg.frame')}>
-          {RRG_FRAMES.map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={frame === f}
-              data-testid={`rrg-frame-${f}`}
-              onClick={() => useOverviewPrefs.getState().setRrgFrame(f)}
-            >
-              {t(`rrg.frame.${f}`)}
-            </button>
-          ))}
-        </div>
-        <label className="rrg-tail">
-          <span>{t('rrg.tail')}</span>
-          <input
-            type="range"
-            min={MIN_TAIL}
-            max={MAX_TAIL}
-            step={1}
-            value={tail}
-            aria-label={t('rrg.tail')}
-            aria-valuetext={t('rrg.tailLength', { n: tail })}
-            data-testid="rrg-tail"
-            onChange={(e) => useOverviewPrefs.getState().setRrgTail(Number(e.target.value))}
-          />
-          <span className="ov-num rrg-tail-n" data-testid="rrg-tail-n">
-            {tail}
-          </span>
-        </label>
+        <button
+          ref={setOptionsBtn}
+          type="button"
+          className="fm-btn"
+          aria-haspopup="dialog"
+          aria-expanded={optionsOpen}
+          data-testid="rrg-options"
+          onClick={() => setOptionsOpen((o) => !o)}
+        >
+          <span>{t('mkt.rrg.options')}</span>
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+        <Popover
+          anchor={optionsBtn}
+          open={optionsOpen}
+          onClose={() => setOptionsOpen(false)}
+          ignore={[optionsBtn]}
+          placement="bottom-start"
+          sheet
+        >
+          <div className="rrg-options" role="group" aria-label={t('mkt.rrg.options')}>
+            <BenchmarkPicker
+              value={bench}
+              onChange={(s) => useOverviewPrefs.getState().setRrgBenchmark(s)}
+            />
+            <div className="sx-row">
+              <span>{t('rrg.frame')}</span>
+              <div className="sx-seg" role="group" aria-label={t('rrg.frame')}>
+                {RRG_FRAMES.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={frame === f}
+                    data-testid={`rrg-frame-${f}`}
+                    onClick={() => useOverviewPrefs.getState().setRrgFrame(f)}
+                  >
+                    {t(`rrg.frame.${f}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="sx-row">
+              <span>{t('rrg.tail')}</span>
+              <span className="rrg-tail">
+                <input
+                  type="range"
+                  className="sx-range"
+                  style={
+                    {
+                      '--at': `${((tail - MIN_TAIL) / (MAX_TAIL - MIN_TAIL)) * 100}%`,
+                    } as CSSProperties
+                  }
+                  min={MIN_TAIL}
+                  max={MAX_TAIL}
+                  step={1}
+                  value={tail}
+                  aria-label={t('rrg.tail')}
+                  aria-valuetext={t('rrg.tailLength', { n: tail })}
+                  data-testid="rrg-tail"
+                  onChange={(e) => useOverviewPrefs.getState().setRrgTail(Number(e.target.value))}
+                />
+                <span className="ov-num rrg-tail-n" data-testid="rrg-tail-n">
+                  {tail}
+                </span>
+              </span>
+            </label>
+          </div>
+        </Popover>
       </div>
       {body}
     </section>

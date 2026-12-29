@@ -25,7 +25,7 @@ import { DialogHost } from './dialogs/DialogHost';
 import { Inspector } from './inspector/Inspector';
 import { Navigator } from './navigator/Navigator';
 import { useAppStore } from './store/app';
-import { useUiStore } from './store/ui';
+import { useUiStore, WIDE_SECTIONS } from './store/ui';
 import { QuickTools, ToolRail } from './toolbar/ToolRail';
 import { ChartIsland, TopBar } from './topbar/TopBar';
 import { ContextMenuHost } from './ui/ContextMenu';
@@ -55,11 +55,13 @@ const OverviewPage = retryableLazy(() =>
 const SCREEN_NAMES: Partial<Record<string, string>> = {
   watchlists: 'watchlists',
   screener: 'screener',
-  overview: 'market overview',
+  overview: 'market',
 };
 
-/** Direct children of `.app` that belong to the chart shell (hidden while a screen is open). */
-const SHELL_PARTS = ['.app-top', '.navigator', '.center', '.inspector', '.app-rail'];
+/** Parts of the shell a screen covers. On phones it covers everything; on desktops the top bar
+ * and the rail stay in reach. */
+const CHART_PARTS = ['.center', '.inspector', '.app-rail'];
+const PHONE_PARTS = ['.app-top', '.navigator'];
 
 /** Auth gate: nothing of the shell (persistence, provider, quotes) boots until the
  * server says this browser may run the app. */
@@ -81,6 +83,11 @@ function Shell() {
   const inspectorDocked = useUiStore((s) => s.inspector?.view === 'symbol');
   const screen = useUiStore((s) => s.screen);
   const screenOpen = screen !== 'charts';
+  const screenDocked = useUiStore((s) => s.screenDocked) && screenOpen && !mobile;
+  const navWide = useUiStore(
+    (s) => s.navWide && s.navOpen && WIDE_SECTIONS.includes(s.navSection) && !mobile,
+  );
+  const chartCovered = (screenOpen && !screenDocked) || navWide;
   useBackStackSync();
   useBackLayer(screenOpen, () => useUiStore.getState().closeScreen());
   const appRef = useRef<HTMLDivElement>(null);
@@ -102,17 +109,21 @@ function Shell() {
     if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
   }, [theme]);
 
-  // A full-window screen covers the shell: untab and unlabel its parts. They stay mounted,
+  // A screen or an expanded section covers the chart: untab and unlabel it. They stay mounted,
   // so charts keep their data and switching back is instant. A layout effect, so inert is
   // settled before child effects (e.g. the notes editor focusing itself) run.
   useLayoutEffect(() => {
     const root = appRef.current;
     if (!root) return;
-    for (const sel of SHELL_PARTS) {
-      const el = root.querySelector(sel);
-      if (el instanceof HTMLElement) el.inert = screenOpen;
-    }
-  }, [screenOpen, inspectorOpen]);
+    const setInert = (parts: string[], inert: boolean) => {
+      for (const sel of parts) {
+        const el = root.querySelector(sel);
+        if (el instanceof HTMLElement) el.inert = inert;
+      }
+    };
+    setInert(CHART_PARTS, chartCovered);
+    setInert(PHONE_PARTS, screenOpen && mobile);
+  }, [chartCovered, screenOpen, mobile, inspectorOpen]);
 
   // Phones: the Navigator and Inspector are both sheets over the chart; opening one closes the other.
   useEffect(
@@ -196,7 +207,7 @@ function Shell() {
   return (
     <div
       ref={appRef}
-      className={`app${inspectorDocked ? '' : ' no-inspector'}${screenOpen ? ' has-screen' : ''}`}
+      className={`app${inspectorDocked ? '' : ' no-inspector'}${screenOpen ? ' has-screen' : ''}${screenDocked ? ' screen-docked' : ''}${chartCovered ? ' chart-covered' : ''}`}
     >
       <header className="app-top">
         <TopBar />

@@ -15,6 +15,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { GroupSelect } from '../../heatmap/GroupSelect';
@@ -104,6 +105,8 @@ interface Props {
   onMenu: (symbol: string, x: number, y: number) => void;
   searchRef: RefObject<HTMLInputElement | null>;
   onClearFilters: () => void;
+  /** The results' summary, at the start of the footer. */
+  summary?: ReactNode;
   /** Group the (page of) rows; omit for a flat table. */
   groupBy?: ScreenerGroupBy;
   onGroupBy?: (by: ScreenerGroupBy) => void;
@@ -130,6 +133,7 @@ export function ResultsTable({
   onMenu,
   searchRef,
   onClearFilters,
+  summary,
   groupBy = 'none',
   onGroupBy,
 }: Props) {
@@ -257,7 +261,7 @@ export function ResultsTable({
     widths[id] !== undefined ? `${widths[id]}px` : fallback;
   const template = `${track('symbol', phone ? PHONE_SYMBOL_TRACK : 'minmax(76px, 1.2fr)')} ${shownColumns
     .map((c) => track(c, columnDefs[c]!.width))
-    .join(' ')} 24px`;
+    .join(' ')} 8px`;
 
   /** Drag the right edge of a header cell to resize its column; double-click resets it. */
   const resizeHandle = (id: string, label: string) => (
@@ -351,9 +355,6 @@ export function ResultsTable({
     checked: n === pageSize,
     onSelect: () => useScreenerPrefs.getState().setPageSize(n),
   }));
-  const from = total === 0 ? 0 : page * (pageSize ?? 0) + 1;
-  const to = pageSize === null ? total : Math.min(total, (page + 1) * pageSize);
-
   return (
     <div className={`scr-table ${density}`} style={{ '--scr-row-h': `${rowH}px` } as CSSProperties}>
       <div
@@ -366,7 +367,7 @@ export function ResultsTable({
         style={
           {
             '--scr-cols': template,
-            '--scr-min-w': `${minRowWidth(template, 20)}px`,
+            '--scr-min-w': `${minRowWidth(template, 16)}px`,
           } as CSSProperties
         }
         onKeyDown={onKeyDown}
@@ -527,12 +528,7 @@ export function ResultsTable({
         </div>
       ) : (
         <div className="scr-foot" data-testid="scr-foot">
-          <span className="scr-foot-count rs-num" data-testid="scr-foot-count">
-            {t('scr.showingRange')
-              .replace('{from}', String(from))
-              .replace('{to}', String(to))
-              .replace('{total}', String(total))}
-          </span>
+          {summary}
           <span className="scr-foot-spacer" />
           {onGroupBy ? (
             <GroupSelect

@@ -312,6 +312,15 @@ describe('financials built-ins', () => {
     expect(r.values.eps![43]).toBeCloseTo(4, 10); // net income 40 over 10 shares
   });
 
+  it('EPS and P/E use the balance sheet share count when the income statement has none', () => {
+    const fund = fundamentals();
+    const rows = fund.quarterly!.income!.rows as Record<string, number[]>;
+    delete rows['Diluted EPS'];
+    delete rows['Diluted Average Shares'];
+    expect(compute(EPS, { ttm: false }, fund).values.eps![43]).toBeCloseTo(4, 10);
+    expect(compute(PRICE_EARNINGS, {}, fund).values.pe![43]).toBeCloseTo(100, 10);
+  });
+
   it('Gross Margin plots the ratio in percent', () => {
     const r = compute(GROSS_MARGIN, {});
     expect(r.values.margin![17]).toBeCloseTo(40, 10);

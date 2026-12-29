@@ -4,7 +4,33 @@ The sidebar panel and the full-screen Watchlists page share one column registry,
 the symbol detail sections. This page covers the table features; the plain-text format is described
 [further down](#watchlist-plain-text-format).
 
+## Layout
+
+The sidebar panel has one header row, `[list name ▾] … [⋯]` followed by add, expand and collapse; the table starts
+right under it. The Watchlists page also has one row: back, the lists as tabs (+ creates one), filter,
+Table/Heatmap, Add symbol, detail pane, dock button and ⋯. As the row narrows the filter folds to an icon, then
+the switch and Add symbol to icons, then the tabs to the list switcher. The page's ⋯ menu holds Columns, Row
+density, Show chart, export and the list actions.
+
+## Today, best to worst
+
+Above the page's table (and heatmap) every symbol of the shown list has one column, sorted by the day's change,
+growing up or down from a zero line. Tickers are shortened by rule, never cut (`BTC-USD` → `BTC`, `=F`, `=X` and `^`
+are dropped); the tooltip has the full symbol, name, price and change. Click a column, or walk the columns with the
+arrow keys and press Enter, to select that row. As the list grows the columns get thinner and drop first their
+values, then their tickers, down to a histogram of 2px lines. A move far beyond the rest is cut short with a break.
+The order updates at most every 2 seconds and never while the pointer or focus is on the chart. A line above it
+counts the symbols that rose and fell, with the average. "Show chart" in the ⋯ menu hides it (remembered in this
+browser).
+
 ## Columns
+
+The first-run columns are Name, Last, Change %, Trend, Rel vol and 52-week range on the page, and Last, Change % and
+Trend in the sidebar. Choose others, or a saved preset, in the Columns menu (page: ⋯ → Columns; sidebar: the button at
+the end of the table header). Row height follows the page's row density (comfortable 36 px, compact 28 px) on both
+tables.
+
+The 1M, YTD and 1Y columns need the server screener (see below).
 
 Every column is defined once (`apps/web/src/watchlist/columns/registry.ts`): header, width, sort value, cell
 formatting and CSV values. The page offers every column; the sidebar offers all but Company name and Day range.
@@ -13,13 +39,13 @@ formatting and CSV values. The page offers every column; the sidebar offers all 
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Company name (page), Last, Change, Change %, Volume | From every provider.                                                                                                       |
 | Pre/post-market price and change %                  | Only while a pre/post session has data.                                                                                    |
-| Day range (page only), 30-day trend                 | Range bar and sparkline.                                                                                                   |
+| Day range (page only), 30-day trend                 | Range gauge and sparkline.                                                                                                 |
 | Open                                                | Needs the provider's open price.                                                                                           |
 | Gap %                                               | Open vs previous close.                                                                                                    |
 | Rel vol                                             | Today's volume over the average volume; highlighted at 2x or more.                                                         |
 | Avg vol                                             | Average daily volume.                                                                                                      |
 | Mkt cap                                             | Market cap in USD.                                                                                                         |
-| 52W range                                           | Range bar of the last price between the 52-week low and high.                                                              |
+| 52W range                                           | Gauge of the last price between the 52-week low and high.                                                                  |
 | % from 52W high                                     | Distance below the 52-week high.                                                                                           |
 | 1M %, YTD %, 1Y %                                   | Performance over one month, year to date and one year. Snapshot column.                                                    |
 | RSI                                                 | 14-day RSI; `↓` below 30 (oversold) and `↑` above 70 (overbought) mark the extremes, not only the colour. Snapshot column. |
@@ -116,8 +142,11 @@ the filter box; collapsed sections are ignored, every symbol is a tile.
 
 ## Detail pane
 
-Click a row to preview it on the right (Enter opens the chart). Below the quote header, the pane shows the
-sections shared with the screener (`apps/web/src/symbolInfo`), fetched only once the selection rests:
+Click a row to preview it on the right (Enter opens the chart). The pane shows the price, a daily-close chart (1M to
+1Y), the 52-week and day ranges, market cap, volume, relative and average volume, previous close and open, then
+four jumps: **Chart**, **Fundamentals**, **Options** (both set the chart symbol, close the screen and open that
+section) and **Set alert**. Copy, Move to list and Remove sit under them. Below come the sections shared with the
+screener (`apps/web/src/symbolInfo`), fetched only once the selection rests:
 
 - **Performance**: returns for 1W, 1M, 3M, 6M, YTD and 1Y.
 - **Key stats**: from the live quote at no cost; "More stats" lazily fetches the fundamentals (hidden when the

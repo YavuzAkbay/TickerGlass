@@ -6,7 +6,7 @@
   height: 28px;
   padding: 0 8px 0 10px;
   border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface) 60%, transparent);
   color: var(--text);
   font: inherit;

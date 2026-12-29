@@ -49,7 +49,7 @@ export function useActiveName(): { ref: ListRef | null; name: string } {
   };
 }
 
-export function ListSwitcher() {
+export function ListSwitcher({ testId = 'wl-switcher' }: { testId?: string }) {
   const [btn, setBtn] = useState<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
@@ -129,7 +129,7 @@ export function ListSwitcher() {
         ref={setBtn}
         type="button"
         className="wl-switcher"
-        data-testid="wl-switcher"
+        data-testid={testId}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Switch watchlist"

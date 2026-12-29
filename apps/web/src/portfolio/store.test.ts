@@ -266,6 +266,9 @@ describe('restoreTab', () => {
     expect(restoreTab('journal')).toBe('journal');
     expect(restoreTab('nope')).toBe('holdings');
     expect(restoreTab(undefined)).toBe('holdings');
+    expect(restoreTab('analysis', 'income')).toBe('income');
+    expect(restoreTab('holdings', 'income')).toBe('holdings');
+    expect(restoreTab('analysis', 'gains')).toBe('analysis');
   });
 });
 
@@ -383,27 +386,25 @@ describe('restoreAllocation', () => {
 
 describe('restoreRisk', () => {
   it('falls back to defaults for invalid values', () => {
-    const d = { riskFreePct: 0, corrLookback: '1Y', corrOpen: false };
+    const d = { riskFreePct: 0, corrLookback: '1Y' };
     expect(restoreRisk({})).toEqual(d);
-    expect(restoreRisk({ riskFreePct: -1, corrLookback: '5Y', corrOpen: 'yes' })).toEqual(d);
+    expect(restoreRisk({ riskFreePct: -1, corrLookback: '5Y' })).toEqual(d);
     expect(restoreRisk({ riskFreePct: Number.NaN }).riskFreePct).toBe(0);
     expect(restoreRisk({ riskFreePct: 101 }).riskFreePct).toBe(0);
   });
 
   it('keeps valid values', () => {
-    expect(restoreRisk({ riskFreePct: 4.25, corrLookback: '3M', corrOpen: true })).toEqual({
+    expect(restoreRisk({ riskFreePct: 4.25, corrLookback: '3M' })).toEqual({
       riskFreePct: 4.25,
       corrLookback: '3M',
-      corrOpen: true,
     });
   });
 
   it('is reset with the store', () => {
-    usePortfolio.setState({ riskFreePct: 3, corrOpen: true, corrLookback: '6M' });
+    usePortfolio.setState({ riskFreePct: 3, corrLookback: '6M' });
     resetPortfolioStore();
     expect(usePortfolio.getState()).toMatchObject({
       riskFreePct: 0,
-      corrOpen: false,
       corrLookback: '1Y',
     });
   });

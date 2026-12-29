@@ -1,4 +1,4 @@
-import { rebalance, type RebalanceLine, type RebalanceTrade } from '@tickerglass/portfolio';
+import { rebalance, type RebalanceLine } from '@tickerglass/portfolio';
 import type { Valuation } from '@tickerglass/portfolio';
 import { Loader2, Plus, X } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
@@ -23,7 +23,8 @@ import {
   weightsToText,
   type RebalanceDraft,
 } from './rebalanceInputs';
-import { loadPortfolios, openComposer, savePortfolio, usePortfolio } from './store';
+import { loadPortfolios, savePortfolio, usePortfolio } from './store';
+import { draftTrade } from './targets';
 import { useClassification } from './useClassification';
 
 const LEVELS = ['holding', 'sector'] as const;
@@ -182,15 +183,6 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
     [result],
   );
   const set = usePortfolio.getState().set;
-
-  const openDraft = (tr: RebalanceTrade) => {
-    const row = valuation.rows.find((r) => r.symbol === tr.symbol);
-    openComposer(tr.side, {
-      symbol: tr.symbol,
-      ...(tr.shares !== null ? { quantity: String(tr.shares) } : {}),
-      ...(row?.last != null ? { price: String(row.last), currency: row.currency } : {}),
-    });
-  };
 
   const statusText = (l: RebalanceLine): string | null => {
     if (l.status === 'band') return t('portfolio.rebal.inBand');
@@ -497,7 +489,7 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
                           className="io-btn pf-rb-small"
                           title={t('portfolio.rebal.draftTitle')}
                           aria-label={`${t('portfolio.rebal.draft')} ${t(tr.side === 'buy' ? 'portfolio.rebal.buy' : 'portfolio.rebal.sell')} ${tr.symbol}`}
-                          onClick={() => openDraft(tr)}
+                          onClick={() => draftTrade(tr, valuation.rows)}
                         >
                           {t('portfolio.rebal.draft')}
                         </button>

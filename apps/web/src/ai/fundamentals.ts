@@ -111,7 +111,9 @@ export function linesOf(data: FundamentalsData, basis: Basis): Lines | null {
   const st = fm.statementsOf(data, basis);
   if (!st) return null;
   const { income, balance, cashflow } = st;
-  const rawShares = fm.series(income, fm.ROW.dilutedShares, basis);
+  // Some answers leave out the per-share lines; the balance sheet's count stands in.
+  const rawShares =
+    fm.series(income, fm.ROW.dilutedShares, basis) ?? fm.series(balance, fm.ROW.shares, basis);
   const shares = rawShares && fm.splitAdjusted(rawShares, rawShares, data.splits, 'count');
   const netIncome = fm.series(income, fm.ROW.netIncome, basis);
   const reported = fm.series(income, fm.ROW.dilutedEps, basis);

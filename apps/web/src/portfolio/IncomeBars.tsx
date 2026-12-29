@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useWidth } from '../ui/useWidth';
 
 export interface IncomeBar {
   key: string;
@@ -15,10 +16,8 @@ export interface IncomeBar {
   current: boolean;
 }
 
-const W = 300;
-const H = 88;
-const AXIS = 14;
-const TOP = 12;
+const AXIS = 20;
+const TOP = 18;
 const GAP = 2;
 
 /**
@@ -48,6 +47,10 @@ export function IncomeBars({
   periodLabel: string;
 }) {
   const id = useId();
+  const [measure, width] = useWidth();
+  // Drawn at its real width, so the lettering keeps its size. 300 until measured.
+  const W = width || 300;
+  const H = W > 600 ? 180 : 120;
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(0, ...bars.map((b) => b.received + b.forecast));
   const bw = bars.length ? (W - GAP * (bars.length - 1)) / bars.length : 0;
@@ -56,7 +59,7 @@ export function IncomeBars({
   const nowAt = bars.findIndex((b) => b.current);
   const divider = nowAt >= 0 && nowAt < bars.length - 1 ? (nowAt + 1) * (bw + GAP) - GAP / 2 : null;
   return (
-    <div className="pf-inc-chart io-enter">
+    <div ref={measure} className="pf-inc-chart io-enter">
       <svg
         className="pf-inc-svg"
         viewBox={`0 0 ${W} ${H + AXIS}`}
@@ -80,7 +83,7 @@ export function IncomeBars({
           {max > 0 ? (
             <>
               <line x1="0" x2={W} y1={TOP} y2={TOP} className="pf-inc-grid" />
-              <text x="0" y={TOP - 3} className="pf-inc-axis">
+              <text x="0" y={TOP - 5} className="pf-inc-axis">
                 {maxLabel}
               </text>
             </>
@@ -128,7 +131,7 @@ export function IncomeBars({
             <text
               key={b.key}
               x={i * (bw + GAP) + bw / 2}
-              y={H + AXIS - 3}
+              y={H + AXIS - 4}
               textAnchor={i === 0 ? 'start' : i === bars.length - 1 ? 'end' : 'middle'}
               className={b.major ? 'pf-inc-axis pf-inc-axis-major' : 'pf-inc-axis'}
             >

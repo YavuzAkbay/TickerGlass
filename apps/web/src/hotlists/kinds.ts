@@ -25,8 +25,6 @@ export type HotlistKind = (typeof HOTLIST_KINDS)[number];
 export const isHotlistKind = (v: unknown): v is HotlistKind =>
   typeof v === 'string' && (HOTLIST_KINDS as readonly string[]).includes(v);
 
-export const DEFAULT_KIND: HotlistKind = 'gainers';
-
 /** Rows asked for, and the most that get live quote subscriptions. */
 export const HOTLIST_LIMIT = 25;
 export const LIVE_ROWS = 25;
@@ -117,14 +115,13 @@ export function universeOptions(lists: readonly ListInfo[]): UniverseOption[] {
   ];
 }
 
-/** S&P 500 when the server has that list, else the stocks class. */
-export function defaultUniverse(options: readonly UniverseOption[]): string {
-  return options.some((o) => o.id === 'list:sp500') ? 'list:sp500' : 'stocks';
-}
-
-/** The saved choice when it is still offered, else the default. */
-export function resolveUniverse(saved: string | null, options: readonly UniverseOption[]): string {
-  return saved !== null && options.some((o) => o.id === saved) ? saved : defaultUniverse(options);
+/** The saved choice when it is still offered, else the page's own universe. */
+export function resolveUniverse(
+  saved: string | null,
+  options: readonly UniverseOption[],
+  page: string,
+): string {
+  return saved !== null && options.some((o) => o.id === saved) ? saved : page;
 }
 
 // ----------------------------------------------------------------- requests

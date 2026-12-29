@@ -143,7 +143,8 @@ for (const [name, width, height] of [
       await tab(page, 'Watchlist').tap();
       await expect(sheet(page)).toBeVisible();
       await page.waitForTimeout(250);
-      const head = await middle(page, '.nav-panel.sheet .nav-title');
+      // The list switcher fills the left of this header; the free space beside it is the handle.
+      const head = await middle(page, '.nav-panel.sheet .wl-toolbar-spacer');
       const body = await middle(page, '.nav-panel.sheet .nav-body');
       await finger(page, body, [body[0], body[1] + 150]);
       await finger(page, head, [head[0], head[1] + 15], 120);

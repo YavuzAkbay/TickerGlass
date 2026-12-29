@@ -2,6 +2,7 @@ import {
   ChevronRight,
   Copy,
   MoreHorizontal,
+  NotebookPen,
   Pencil,
   ReceiptText,
   Search,
@@ -9,9 +10,11 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../api/client';
-import type { Portfolio, Transaction } from '../api/portfolio';
+import { getNote } from '../api/persistence';
+import type { JournalEntry, Portfolio, Transaction } from '../api/portfolio';
+import { useT } from '../i18n';
 import { formatLocale } from '../sidebar/format';
 import { openContextMenu } from '../ui/ContextMenu';
 import { PanelEmpty } from '../ui/PanelEmpty';
@@ -27,6 +30,7 @@ import {
   newestFirst,
   type MonthGroup,
 } from './model';
+import { journalForTrade, openJournalEntry } from './positionActions';
 import {
   openComposer,
   openEditor,
@@ -37,6 +41,7 @@ import {
 import { formFromTransaction, KIND_LABEL, toLocalInput } from './txForm';
 
 const PAGE = 200;
+const NONE: readonly JournalEntry[] = [];
 
 /** One-line description of a row's economics. */
 function describe(t: Transaction): string {
@@ -80,8 +85,20 @@ async function remove(t: Transaction): Promise<void> {
   }
 }
 
-function rowMenu(t: Transaction, x: number, y: number): void {
+/** Journal entries belong to a trade, so only buys and sells offer one. */
+const isTrade = (t: Transaction): boolean => t.kind === 'buy' || t.kind === 'sell';
+
+function rowMenu(t: Transaction, entry: JournalEntry | undefined, x: number, y: number): void {
   openContextMenu(x, y, [
+    ...(isTrade(t)
+      ? [
+          {
+            label: entry ? 'Open journal entry' : 'New journal entry',
+            icon: NotebookPen,
+            onSelect: () => (entry ? openJournalEntry(entry.id) : void journalForTrade(t)),
+          },
+        ]
+      : []),
     { label: 'Edit', icon: Pencil, onSelect: () => openEditor(t) },
     { label: 'Duplicate', icon: Copy, onSelect: () => duplicate(t) },
     { type: 'separator' },
@@ -89,14 +106,51 @@ function rowMenu(t: Transaction, x: number, y: number): void {
   ]);
 }
 
-function TxRow({ t }: { t: Transaction }) {
-  const long = useLongPress((x, y) => rowMenu(t, x, y));
+/** The journal entry of a trade, with the start of its note. Opens the entry. */
+function TradeNote({ entry }: { entry: JournalEntry }) {
+  const t = useT();
+  const id = entry.noteId;
+  const [note, setNote] = useState<{ text: string } | 'error' | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    const ac = new AbortController();
+    getNote(id, { signal: ac.signal })
+      .then((n) => setNote({ text: n.text }))
+      .catch(() => {
+        if (!ac.signal.aborted) setNote('error');
+      });
+    return () => ac.abort();
+  }, [id]);
+  const text = note && note !== 'error' ? note.text.trim() : '';
+  const facts = [entry.setup, ...entry.tags].filter(Boolean).join(', ');
+  return (
+    <button
+      type="button"
+      className="pf-txnote"
+      aria-label={t('pfx.openNote', { symbol: entry.symbol ?? '' })}
+      onClick={() => openJournalEntry(entry.id)}
+    >
+      <NotebookPen size={12} aria-hidden="true" />
+      {/* Free text may name amounts: blurred with the rest. */}
+      <span className="pf-money">
+        {note === 'error'
+          ? t('pfx.noteFailed')
+          : text || facts || (id && !note ? t('pfx.noteLoading') : t('pfx.noteEmpty'))}
+      </span>
+    </button>
+  );
+}
+
+function TxRow({ t, entries }: { t: Transaction; entries: readonly JournalEntry[] }) {
+  const tr = useT();
+  const entry = entries[0];
+  const long = useLongPress((x, y) => rowMenu(t, entry, x, y));
   return (
     <li
       className="pf-tx"
       onContextMenu={(e) => {
         e.preventDefault();
-        rowMenu(t, e.clientX, e.clientY);
+        rowMenu(t, entry, e.clientX, e.clientY);
       }}
       {...long}
     >
@@ -121,11 +175,27 @@ function TxRow({ t }: { t: Transaction }) {
         aria-haspopup="menu"
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
-          rowMenu(t, r.right, r.bottom);
+          rowMenu(t, entry, r.right, r.bottom);
         }}
       >
         <MoreHorizontal size={16} />
       </button>
+      {entries.map((e) => (
+        <TradeNote key={e.id} entry={e} />
+      ))}
+      {!entry && isTrade(t) ? (
+        <button
+          type="button"
+          className="pf-tx-addnote"
+          aria-label={tr('pfx.addNoteFor', {
+            symbol: t.symbol ?? '',
+            date: fmtDateTime(t.time),
+          })}
+          onClick={() => void journalForTrade(t)}
+        >
+          {tr('pfx.addNote')}
+        </button>
+      ) : null}
     </li>
   );
 }
@@ -167,6 +237,17 @@ export function Activity({ portfolio, transactions }: Props) {
   );
   const months = useMemo(() => groupByMonth(rows.slice(0, shown)), [rows, shown]);
   const batches = useMemo(() => importBatches(transactions), [transactions]);
+  const journal = usePortfolio((s) => s.journal);
+  const entriesByTx = useMemo(() => {
+    const out = new Map<string, JournalEntry[]>();
+    for (const e of journal) {
+      if (!e.transactionId) continue;
+      const list = out.get(e.transactionId);
+      if (list) list.push(e);
+      else out.set(e.transactionId, [e]);
+    }
+    return out;
+  }, [journal]);
 
   const setSymbol = (v: string) => {
     usePortfolio.getState().set({ activitySymbol: v });
@@ -294,7 +375,7 @@ export function Activity({ portfolio, transactions }: Props) {
             <MonthHeader g={g} />
             <ul className="pf-rows">
               {g.rows.map((t) => (
-                <TxRow key={t.id} t={t} />
+                <TxRow key={t.id} t={t} entries={entriesByTx.get(t.id) ?? NONE} />
               ))}
             </ul>
           </section>
