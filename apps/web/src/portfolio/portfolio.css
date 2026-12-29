@@ -1826,7 +1826,7 @@ select.pf-ccy {
 /* Plain text tabs: they keep their size and scroll when the panel is too narrow. */
 .pf-tabs {
   display: flex;
-  gap: 14px;
+  gap: 11px;
   margin-top: 8px;
   padding: 0 var(--gutter);
   overflow-x: auto;
