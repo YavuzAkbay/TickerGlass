@@ -52,9 +52,18 @@ test('popover: reopening mid-exit keeps one element, open', async ({ page }) => 
   const btn = more(page);
   await btn.click();
   await expect(popovers(page)).toHaveAttribute('data-state', 'open');
-  await page.keyboard.press('Escape');
-  await expect(popovers(page)).toHaveAttribute('data-state', 'closed');
-  await btn.click();
+  // Close, look and reopen inside the page: the exit is too short to catch from out here.
+  const midExit = await btn.evaluate((el: HTMLElement) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return new Promise<string | null>((res) =>
+      requestAnimationFrame(() => {
+        const state = document.querySelector('.io-popover')?.getAttribute('data-state') ?? null;
+        el.click();
+        res(state);
+      }),
+    );
+  });
+  expect(midExit).toBe('closed');
   await expect(popovers(page)).toHaveCount(1);
   await expect(popovers(page)).toHaveAttribute('data-state', 'open');
   await page.waitForTimeout(300); // past the exit fallback: must not unmount
