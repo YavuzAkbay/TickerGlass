@@ -36,6 +36,12 @@ def webhook_allow_private(settings: Settings, per_alert: str | None) -> bool:
     return channel_allow_private(settings, "webhook")
 
 
+def webhook_secret(settings: Settings, per_alert: str | None) -> str | None:
+    """The signing secret, for the operator's own URL only: signing what a user sends to a URL of
+    theirs would give them messages the operator's receiver takes for genuine."""
+    return None if per_alert else channel_settings(settings).alerts_webhook_secret
+
+
 def webhook_configured(settings: Settings, per_alert: str | None = None) -> bool:
     return effective_webhook_url(settings, per_alert) is not None
 

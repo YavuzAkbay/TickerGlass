@@ -39,6 +39,7 @@ from ..notifications import (
     telegram,
     webhook,
     webhook_allow_private,
+    webhook_secret,
 )
 from ..notifications import effective_webhook_url as effective_url
 from ..notifications.channel_config import (
@@ -641,7 +642,7 @@ def test_channel(
                 url,
                 body_bytes,
                 content_type,
-                secret=settings.alerts_webhook_secret,
+                secret=webhook_secret(settings, override),
                 allow_private=webhook_allow_private(settings, override),
             )
         elif channel == "telegram":

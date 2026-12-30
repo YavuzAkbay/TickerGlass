@@ -33,6 +33,7 @@ from . import (
     telegram,
     webhook,
     webhook_allow_private,
+    webhook_secret,
 )
 from .channel_config import channel_settings
 
@@ -245,7 +246,7 @@ class Dispatcher:
                 url,
                 body,
                 content_type,
-                secret=s.alerts_webhook_secret,
+                secret=webhook_secret(s, target),
                 allow_private=webhook_allow_private(s, target),
             )
         elif channel == "telegram":
@@ -277,7 +278,7 @@ class Dispatcher:
                 url,
                 body,
                 "application/json",
-                secret=s.alerts_webhook_secret,
+                secret=webhook_secret(s, target),
                 allow_private=webhook_allow_private(s, target),
             )
         elif channel == "email":

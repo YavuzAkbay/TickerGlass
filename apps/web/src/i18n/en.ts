@@ -2124,7 +2124,8 @@ export const en = {
   'chan.webhook.how': 'Each message is sent as JSON with a POST request.',
   'chan.webhook.url': 'Address',
   'chan.webhook.secret': 'Signing secret',
-  'chan.webhook.secret.help': 'Lets the receiver check that messages come from TickerGlass.',
+  'chan.webhook.secret.help':
+    'Lets the receiver at this address check that messages come from TickerGlass. Webhook addresses set on single alerts are not signed.',
   'chan.webhook.own': 'Webhook address',
   'chan.webhook.needUrl': 'Enter an address, or connect a webhook in Channels.',
   // Digest settings tab

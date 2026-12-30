@@ -256,6 +256,25 @@ def test_webhook_per_alert_target_overrides_default_and_no_secret(
     assert net.last.get_header("X-tickerglass-signature") is None
 
 
+def test_webhook_of_a_user_is_not_signed_with_the_operators_secret(
+    maker: sessionmaker[Session], net: FakeNet
+) -> None:
+    seed(maker, [("webhook", "https://mine.example/h")], raw=True)
+    cfg = settings(alerts_webhook_url="https://default.example/", alerts_webhook_secret="k")
+    d = Dispatcher(maker, cfg)
+    assert run(d, T0) == 1
+    assert net.last.full_url == "https://mine.example/h"
+    assert net.last.get_header("X-tickerglass-signature") is None
+
+    digest = m.Digest(edition="close", day=T0.date(), subject="S", body="B", created_at=T0)
+    d._send_digest("webhook", "https://mine.example/d", digest)
+    assert net.last.full_url == "https://mine.example/d"
+    assert net.last.get_header("X-tickerglass-signature") is None
+    d._send_digest("webhook", None, digest)
+    assert net.last.full_url == "https://default.example/"
+    assert net.last.get_header("X-tickerglass-signature", "").startswith("sha256=")
+
+
 @pytest.mark.parametrize(
     ("message", "content_type"),
     [('{"a": 1}', "application/json"), ("buy AAPL now", "text/plain; charset=utf-8")],
