@@ -155,9 +155,10 @@ pub async fn open_mode_chooser(window: WebviewWindow, app: AppHandle) -> Result<
     window::show_chooser(&app, focused).map_err(|e| e.to_string())
 }
 
-/// Splash: "Change server…".
+/// Splash: "Change server…". Async: a sync command runs on the main thread, where building the
+/// window deadlocks on Windows.
 #[tauri::command]
-pub fn open_chooser(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+pub async fn open_chooser(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
     label_is(&window, SPLASH)?;
     window::show_chooser(&app, true).map_err(|e| e.to_string())
 }

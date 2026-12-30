@@ -271,11 +271,11 @@ pub fn handle(app: &AppHandle, id: &str) {
         }
         ID_UPDATES => crate::updater::menu_check(app),
         ID_QUIT | crate::tray::ID_QUIT => quit(app),
-        ID_CHANGE_SERVER => {
-            if let Err(e) = window::show_chooser(app, true) {
+        ID_CHANGE_SERVER => window::off_main_thread(app, "show-chooser", |app| {
+            if let Err(e) = window::show_chooser(&app, true) {
                 log::warn!("cannot show the chooser: {e}");
             }
-        }
+        }),
         ID_USE_LOCAL => {
             // Off the main thread, like the chooser's own answer: it builds windows and waits.
             let app = app.clone();

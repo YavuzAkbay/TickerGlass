@@ -18,7 +18,7 @@ use crate::orphans::{self, SysOps};
 use crate::process::{Launch, ProcSpawner, SystemClock};
 use crate::server::{self, Reply, ServerAddr};
 use crate::sidecar::{Policy, State, Supervisor};
-use crate::window::{self, NavScope};
+use crate::window::{self, MainWindow, NavScope};
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const TICK: Duration = Duration::from_millis(200);
@@ -569,7 +569,7 @@ fn boot(app: &AppHandle, paths: &Paths, gen: u64) -> Result<(), String> {
         token: desktop_token,
         cfg,
         paths,
-        main_opened: false,
+        main_port: None,
         starting_msg,
         wanted_port,
     };
@@ -611,7 +611,8 @@ struct Ctx<'a> {
     token: String,
     cfg: AppConfig,
     paths: &'a Paths,
-    main_opened: bool,
+    /// The port the main window was opened on; none while there is no main window.
+    main_port: Option<u16>,
     starting_msg: &'static str,
     wanted_port: u16,
 }
@@ -640,7 +641,7 @@ fn handle_changes(app: &AppHandle, sup: &Arc<Mutex<Sup>>, changes: Vec<State>, c
                     return;
                 }
                 // Also after a hidden login start: nothing else would show the error.
-                ctx.main_opened = false;
+                ctx.main_port = None;
                 window::back_to_splash(app);
             }
             State::Ready => {
@@ -668,14 +669,20 @@ fn handle_changes(app: &AppHandle, sup: &Arc<Mutex<Sup>>, changes: Vec<State>, c
                     port,
                     token: ctx.token.clone(),
                 });
-                if !ctx.main_opened {
+                let step = window::main_window_step(ctx.main_port, port);
+                if step == MainWindow::Reopen {
+                    log::warn!("the service moved to port {port}: reopening the app window");
+                    ctx.main_port = None;
+                    window::drop_main_for_reopen(app);
+                }
+                if step != MainWindow::Keep {
                     match window::boot_url(port, &ctx.token)
                         .map_err(|e| e.to_string())
                         .and_then(|url| {
                             window::open_main(app, url, NavScope::Local { port })
                                 .map_err(|e| e.to_string())
                         }) {
-                        Ok(()) => ctx.main_opened = true,
+                        Ok(()) => ctx.main_port = Some(port),
                         Err(e) => {
                             log::error!("cannot open the main window: {e}");
                             if state.set_status_gen(

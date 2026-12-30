@@ -8,6 +8,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use std::sync::atomic::Ordering;
+use std::sync::Mutex;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
@@ -69,30 +70,99 @@ pub fn wait_for(mut done: impl FnMut() -> bool, step: Duration, timeout: Duratio
     }
 }
 
-/// Creates the splash window (or shows the existing one).
-pub fn show_splash(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(w) = app.get_webview_window(SPLASH) {
-        w.show()?;
-        return w.set_focus();
+/// Held while a splash or chooser window is built, so two threads cannot both find it missing
+/// and build it. A build off the main thread waits for the main thread, so the main thread must
+/// never wait for this: handlers running there go through [`off_main_thread`].
+static BUILDING: Mutex<()> = Mutex::new(());
+
+/// The existing window, or `None` after building it. Looking again and building happen under
+/// `gate`.
+fn find_or_build<W, E>(
+    gate: &Mutex<()>,
+    find: impl Fn() -> Option<W>,
+    build: impl FnOnce() -> Result<(), E>,
+) -> Result<Option<W>, E> {
+    if let Some(found) = find() {
+        return Ok(Some(found));
     }
+    let _building = lock(gate);
+    match find() {
+        Some(found) => Ok(Some(found)),
+        None => build().map(|()| None),
+    }
+}
+
+/// Runs `work` on a thread of its own. For menu, tray, second-launch and Dock handlers: they run
+/// on the main thread, where building a window deadlocks on Windows.
+pub fn off_main_thread(app: &AppHandle, name: &str, work: impl FnOnce(AppHandle) + Send + 'static) {
+    let handle = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name(name.into())
+        .spawn(move || work(handle));
+    if let Err(e) = spawned {
+        log::error!("cannot start the {name} thread: {e}");
+    }
+}
+
+fn splash_builder(app: &AppHandle) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
     WebviewWindowBuilder::new(app, SPLASH, WebviewUrl::App("splash/index.html".into()))
         .title("TickerGlass")
         .inner_size(440.0, 400.0)
         .resizable(false)
         .maximizable(false)
         .center()
-        .build()?;
+}
+
+/// Creates the splash window (or shows the existing one). Not for main-thread handlers.
+pub fn show_splash(app: &AppHandle) -> tauri::Result<()> {
+    let existing = find_or_build(
+        &BUILDING,
+        || app.get_webview_window(SPLASH),
+        || splash_builder(app).build().map(drop),
+    )?;
+    if let Some(w) = existing {
+        w.show()?;
+        w.set_focus()?;
+    }
     Ok(())
+}
+
+/// The splash that keeps the app running while the main window is replaced (the app ends with
+/// its last window). `visible` false creates it unseen; an existing one is left as it is.
+pub fn stand_in_splash(app: &AppHandle, visible: bool) -> tauri::Result<()> {
+    find_or_build(
+        &BUILDING,
+        || app.get_webview_window(SPLASH),
+        || {
+            splash_builder(app)
+                .visible(visible)
+                .focused(visible)
+                .build()
+                .map(drop)
+        },
+    )
+    .map(drop)
 }
 
 /// Creates the chooser window (or shows the existing one). The page is bundled and offline; its
 /// commands answer it only (`mode.rs`). `focus` false (a request from the page while the app is
-/// in the background) shows it without taking the keyboard focus.
+/// in the background) shows it without taking the keyboard focus. Not for main-thread handlers.
 pub fn show_chooser(app: &AppHandle, focus: bool) -> tauri::Result<()> {
-    if let Some(w) = app.get_webview_window(CHOOSER) {
+    let existing = find_or_build(
+        &BUILDING,
+        || app.get_webview_window(CHOOSER),
+        || build_chooser(app, focus),
+    )?;
+    if let Some(w) = existing {
         w.show()?;
-        return if focus { w.set_focus() } else { Ok(()) };
+        if focus {
+            w.set_focus()?;
+        }
     }
+    Ok(())
+}
+
+fn build_chooser(app: &AppHandle, focus: bool) -> tauri::Result<()> {
     app.state::<AppState>()
         .start_hidden
         .store(false, Ordering::SeqCst);
@@ -485,6 +555,10 @@ pub fn open_main(app: &AppHandle, url: Url, scope: NavScope) -> Result<(), Strin
             }
             NewWindowResponse::Deny
         })
+        // The native file-drop handler swallows HTML5 drag and drop on Windows (reordering rows,
+        // columns, tree items). A file dropped on the window is now a navigation to a `file:`
+        // URL, which `on_navigation` blocks.
+        .disable_drag_drop_handler()
         .title("TickerGlass")
         .inner_size(1440.0, 900.0)
         .min_inner_size(900.0, 600.0)
@@ -615,6 +689,47 @@ fn reveal_main(app: &AppHandle) {
     }
 }
 
+/// What a `Ready` on `port` means for the main window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MainWindow {
+    /// It is open on that port.
+    Keep,
+    Open,
+    /// It is open on a port the service left: replace it.
+    Reopen,
+}
+
+pub fn main_window_step(opened_on: Option<u16>, port: u16) -> MainWindow {
+    match opened_on {
+        None => MainWindow::Open,
+        Some(p) if p == port => MainWindow::Keep,
+        Some(_) => MainWindow::Reopen,
+    }
+}
+
+/// Whether the replacement should stay out of sight: the user has the app hidden in the menu bar
+/// (no window showing) and has a tray icon to bring it back.
+pub fn reopen_hidden(tray_ok: bool, main_visible: bool, splash_exists: bool) -> bool {
+    tray_ok && !main_visible && !splash_exists
+}
+
+/// The service came back on another port: removes the main window, which shows the old one, so
+/// that `open_main` can follow. A splash (unseen if the app was hidden) stays up meanwhile.
+pub fn drop_main_for_reopen(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let hidden = reopen_hidden(
+        state.tray_ok.load(Ordering::SeqCst),
+        app.get_webview_window(MAIN)
+            .is_some_and(|w| w.is_visible().unwrap_or(true)),
+        app.get_webview_window(SPLASH).is_some(),
+    );
+    state.start_hidden.store(hidden, Ordering::SeqCst);
+    if let Err(e) = stand_in_splash(app, !hidden) {
+        log::error!("cannot show the splash window: {e}");
+    }
+    destroy_main(app);
+}
+
 /// The background service failed after the app was open: swap back to the splash (which shows
 /// the error and the "Show logs" button).
 pub fn back_to_splash(app: &AppHandle) {
@@ -685,17 +800,20 @@ pub fn show_main(app: &AppHandle) {
     focus_any(app);
 }
 
-/// A second launch asked us to come forward.
+/// Raises whatever window there is; without one, the splash (built off the calling thread).
 pub fn focus_any(app: &AppHandle) {
     let chooser = app.get_webview_window(CHOOSER);
     let main = app.get_webview_window(MAIN);
     let splash = app.get_webview_window(SPLASH);
     match front_choice(chooser.is_some(), main.is_some(), splash.is_some()) {
-        Front::NewSplash => {
-            if let Err(e) = show_splash(app) {
+        Front::NewSplash => off_main_thread(app, "show-splash", |app| {
+            // `show_splash` looks again, so a second click does not build a second one.
+            if app.get_webview_window(CHOOSER).is_some() || app.get_webview_window(MAIN).is_some() {
+                focus_any(&app);
+            } else if let Err(e) = show_splash(&app) {
                 log::error!("cannot show the splash window: {e}");
             }
-        }
+        }),
         Front::Chooser | Front::Main | Front::Splash => {
             let window: Option<WebviewWindow> = chooser.or(main).or(splash);
             if let Some(w) = window {
@@ -769,6 +887,49 @@ mod tests {
         assert_eq!(front_choice(false, true, false), Front::Main);
         assert_eq!(front_choice(false, false, true), Front::Splash);
         assert_eq!(front_choice(false, false, false), Front::NewSplash);
+    }
+
+    #[test]
+    fn racing_threads_build_one_window() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize};
+        let gate = Mutex::new(());
+        let exists = AtomicBool::new(false);
+        let builds = AtomicUsize::new(0);
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    start.wait();
+                    find_or_build(
+                        &gate,
+                        || exists.load(Ordering::SeqCst).then_some(()),
+                        || {
+                            std::thread::sleep(Duration::from_millis(20));
+                            builds.fetch_add(1, Ordering::SeqCst);
+                            exists.store(true, Ordering::SeqCst);
+                            Ok::<(), ()>(())
+                        },
+                    )
+                    .unwrap();
+                });
+            }
+        });
+        assert_eq!(builds.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_new_port_replaces_the_main_window() {
+        assert_eq!(main_window_step(None, 47821), MainWindow::Open);
+        assert_eq!(main_window_step(Some(47821), 47821), MainWindow::Keep);
+        assert_eq!(main_window_step(Some(47821), 50000), MainWindow::Reopen);
+    }
+
+    #[test]
+    fn only_an_app_hidden_in_the_tray_is_reopened_unseen() {
+        assert!(reopen_hidden(true, false, false));
+        assert!(!reopen_hidden(true, true, false), "on screen");
+        assert!(!reopen_hidden(true, false, true), "still loading");
+        assert!(!reopen_hidden(false, false, false), "no way back");
     }
 
     #[test]

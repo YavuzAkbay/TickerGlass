@@ -2,9 +2,10 @@
 //! at startup and there is no downgrade). Uses SQLite's online backup API, which is consistent
 //! even for a database in WAL mode, and verifies the copy with `PRAGMA quick_check`.
 //!
-//! The copy for a given `from -> to` pair is made once: if the new version fails to start and
-//! the user retries, the existing copy (taken before any migration touched the database) is
-//! kept instead of being replaced by a copy of a half-migrated file. Pruning only compares
+//! If the new version fails to start and the user retries, the recent copy for the same
+//! `from -> to` pair (taken before any migration touched the database) is kept instead of adding
+//! copies of a half-migrated file. The same update later (after a downgrade, or
+//! [`RETRY_WINDOW`] on) gets a new copy: the database may hold weeks of new data. Pruning only compares
 //! backups with the same from-version and never deletes the oldest of them.
 
 use std::fs;
@@ -18,12 +19,14 @@ use rusqlite::{backup::Backup, Connection, OpenFlags};
 const KEEP_PER_FROM: usize = 3;
 /// Cap over all from-versions; unprotected (non-oldest) copies go first.
 const KEEP_TOTAL: usize = 10;
+/// How long a copy counts as belonging to the update that is being retried.
+const RETRY_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
 const PREFIX: &str = "pre-update-";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackupOutcome {
     Created(PathBuf),
-    /// A copy for the same from/to versions was made earlier: it is kept as is.
+    /// A recent copy for the same from/to versions is there: it is kept as is.
     AlreadyExists(PathBuf),
 }
 
@@ -33,7 +36,7 @@ pub fn needs_backup(last_version: Option<&str>, current: &str, db_exists: bool) 
 }
 
 /// Copies `db` to `<backups_dir>/pre-update-<from>-to-<to>-<unix ts>.db` (unless that pair has a
-/// copy already), checks it, and prunes old copies.
+/// copy that is still current, see [`current_copy`]), checks it, and prunes old copies.
 pub fn backup_database(
     db: &Path,
     backups_dir: &Path,
@@ -45,15 +48,22 @@ pub fn backup_database(
     let from = sanitize(from.unwrap_or("unknown"));
     let to = sanitize(to);
     let entries = list(backups_dir).map_err(|e| format!("cannot list the backups: {e}"))?;
-    if let Some(existing) = entries.iter().find(|b| b.from == from && b.to == to) {
+    if let Some(existing) = current_copy(&entries, &from, &to, SystemTime::now()) {
         return Ok(BackupOutcome::AlreadyExists(existing.path.clone()));
     }
-    let ts = SystemTime::now()
+    let mut ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let name = format!("{PREFIX}{from}-to-{to}-{ts}.db");
-    let dest = backups_dir.join(&name);
+    // Never write over a copy made within the same second.
+    let (name, dest) = loop {
+        let name = format!("{PREFIX}{from}-to-{to}-{ts}.db");
+        let dest = backups_dir.join(&name);
+        if !dest.exists() {
+            break (name, dest);
+        }
+        ts += 1;
+    };
     let tmp = backups_dir.join(format!("{name}.part"));
     let made = copy_with_backup_api(db, &tmp)
         .and_then(|()| quick_check(&tmp))
@@ -72,6 +82,30 @@ pub fn backup_database(
         log::warn!("cannot prune old backups: {e}");
     }
     Ok(BackupOutcome::Created(dest))
+}
+
+/// The newest copy of the `from -> to` pair, if it still stands for an immediate retry: made
+/// less than [`RETRY_WINDOW`] ago, with no copy of another pair since (that would mean another
+/// version, e.g. the downgraded one, has run and started an update of its own).
+fn current_copy<'a>(
+    entries: &'a [Entry],
+    from: &str,
+    to: &str,
+    now: SystemTime,
+) -> Option<&'a Entry> {
+    let same_pair = |b: &&Entry| b.from == from && b.to == to;
+    let newest = entries
+        .iter()
+        .filter(same_pair)
+        .max_by_key(|b| b.modified)?;
+    // A time slightly ahead of the clock (coarse file times) is recent too.
+    let age = now
+        .duration_since(newest.modified)
+        .unwrap_or_else(|ahead| ahead.duration());
+    let overtaken = entries
+        .iter()
+        .any(|b| !same_pair(&b) && b.modified > newest.modified);
+    (age < RETRY_WINDOW && !overtaken).then_some(newest)
 }
 
 fn sanitize(v: &str) -> String {
@@ -318,6 +352,79 @@ mod tests {
             backup_database(&db, &backups, Some("0.4.1"), "0.4.2").unwrap(),
             BackupOutcome::Created(_)
         ));
+    }
+
+    #[test]
+    fn the_same_update_weeks_later_makes_a_fresh_backup() {
+        let dir = TempDir::new("bak");
+        let db = dir.0.join("tickerglass.db");
+        make_db(&db);
+        let backups = backups_dir(&dir.0.join("backups"));
+        // The copy of the first time this update ran; then a downgrade and weeks of use.
+        let weeks_ago = SystemTime::now() - Duration::from_secs(21 * 24 * 60 * 60);
+        let old = "pre-update-0.4.1-to-0.4.2-111.db";
+        touch(&backups, old, 0);
+        set_time(&backups.join(old), weeks_ago);
+        let fresh = created(backup_database(&db, &backups, Some("0.4.1"), "0.4.2").unwrap());
+        assert_eq!(names(&backups).len(), 2);
+        assert!(backups.join(old).exists());
+        // An immediate retry keeps the fresh one.
+        assert_eq!(
+            backup_database(&db, &backups, Some("0.4.1"), "0.4.2").unwrap(),
+            BackupOutcome::AlreadyExists(fresh)
+        );
+    }
+
+    #[test]
+    fn a_downgrade_in_between_makes_the_copy_stale_at_once() {
+        let dir = TempDir::new("bak");
+        let db = dir.0.join("tickerglass.db");
+        make_db(&db);
+        let backups = backups_dir(&dir.0.join("backups"));
+        let now = SystemTime::now();
+        for (name, age) in [
+            ("pre-update-0.4.1-to-0.4.2-111.db", 120),
+            // Made when 0.4.1 was started again after 0.4.2.
+            ("pre-update-0.4.2-to-0.4.1-222.db", 60),
+        ] {
+            touch(&backups, name, 0);
+            set_time(&backups.join(name), now - Duration::from_secs(age));
+        }
+        created(backup_database(&db, &backups, Some("0.4.1"), "0.4.2").unwrap());
+        assert_eq!(names(&backups).len(), 3);
+    }
+
+    #[test]
+    fn a_crash_loop_neither_piles_up_copies_nor_loses_the_good_ones() {
+        let dir = TempDir::new("bak");
+        let db = dir.0.join("tickerglass.db");
+        make_db(&db);
+        let backups = backups_dir(&dir.0.join("backups"));
+        let original = "pre-update-0.4.1-to-0.4.2-111.db";
+        touch(&backups, original, 1_000);
+        let fresh = created(backup_database(&db, &backups, Some("0.4.1"), "0.4.2").unwrap());
+        for i in 0..10 {
+            // Each failed launch leaves the database different.
+            Connection::open(&db)
+                .unwrap()
+                .execute("INSERT INTO t VALUES (?1)", [i])
+                .unwrap();
+            assert_eq!(
+                backup_database(&db, &backups, Some("0.4.1"), "0.4.2").unwrap(),
+                BackupOutcome::AlreadyExists(fresh.clone())
+            );
+        }
+        assert_eq!(names(&backups).len(), 2);
+        assert!(backups.join(original).exists() && fresh.exists());
+    }
+
+    fn set_time(path: &Path, to: SystemTime) {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(to)
+            .unwrap();
     }
 
     fn backups_dir(p: &Path) -> PathBuf {

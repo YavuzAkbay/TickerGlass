@@ -65,9 +65,10 @@ Signing, notarization, the updater key, the Homebrew cask and the CI workflow
 - **Backup before migration**: when the app version differs from `lastVersion` in `desktop.json`
   and a database exists, it is copied with SQLite's online backup API to
   `<data>/backups/pre-update-<from>-to-<to>-<ts>.db` before the API migrates it, and checked with
-  `PRAGMA quick_check`. One copy per from/to pair (a retry keeps the first); pruning keeps the
-  oldest plus the newest of a from-version (3 in all, 10 overall). If the copy cannot be made the
-  API is not started and the splash says so.
+  `PRAGMA quick_check`. A retry within 24 h keeps the existing copy of that from/to pair; the
+  same update later, or after another version's copy, makes a new one. Pruning keeps the oldest
+  plus the newest of a from-version (3 in all, 10 overall). If the copy cannot be made the API is
+  not started and the splash says so.
 - **Logs**: `~/Library/Logs/com.yavuzakbay.tickerglass/` (`tickerglass.log`, `api.log`, `alerts.log`;
   size-capped with one rotated generation). The splash's "Show logs" button opens that folder.
 - **Updates** (`updater.rs`): disabled while `plugins.updater.pubkey` is empty. Enabled: the app
