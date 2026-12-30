@@ -10,3 +10,6 @@
 **/.DS_Store
 .zcode
 test-results
+# Desktop build output: gigabytes the images do not need.
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/resources
