@@ -148,6 +148,9 @@ export function runBacktest(
     if (!p) return;
     const comm = commissionOf(settings, p.qty, price);
     cash += p.side === 'long' ? p.qty * price - comm : -p.qty * price - comm;
+    // The fill is an excursion too: a bar stopped out on is never `track`ed.
+    p.hi = Math.max(p.hi, price);
+    p.lo = Math.min(p.lo, price);
     const t = toTrade(p, i, price, reason, comm);
     t.n = ++tradeNo;
     trades.push(t);

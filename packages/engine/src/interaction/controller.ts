@@ -49,9 +49,9 @@ type Drag =
   /** Touch long-press on a pane: the finger drives the crosshair; released in place, the menu opens. */
   | { kind: 'inspect'; moved: boolean }
   /** Touch long-press on a drawing: its menu opens on release. */
-  | { kind: 'held' }
-  /** A drawing gesture owns the pointer (creation, select press, drag). */
-  | { kind: 'drawing' };
+  | { kind: 'held'; id: number }
+  /** A drawing gesture owns the pointer `id` (creation, select press, drag). */
+  | { kind: 'drawing'; id: number };
 
 /** A built-in chart-navigation key (handled by the chart when it has focus). */
 export interface KeyBinding {
@@ -129,6 +129,8 @@ export const KEY_BINDINGS: readonly KeyBinding[] = NAV_KEYS.map(({ key, descript
 export class InteractionController {
   private drag: Drag | null = null;
   private pointers = new Map<number, { x: number; y: number }>();
+  /** Pointers pressed while a drawing gesture had another one: ignored until released. */
+  private ignored = new Set<number>();
   private kineticFrame = 0;
   /** Wheel zoom still to apply (log of the factor) around `x`, eased in over a few frames. */
   private zoomEase: { x: number; rest: number; frame: number } | null = null;
@@ -203,7 +205,7 @@ export class InteractionController {
     if (!pr || this.pointers.size !== 1) return;
     if (d?.kind === 'drawing') {
       if (!this.chart.drawingInput.holdPress()) return;
-      this.drag = { kind: 'held' };
+      this.drag = { kind: 'held', id: d.id };
     } else if (d?.kind === 'pan') {
       this.drag = { kind: 'inspect', moved: false };
       const hit = this.chart.hitTest(pr.x, pr.y);
@@ -239,6 +241,13 @@ export class InteractionController {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     // App-owned legend rows (buttons) keep their own pointer handling.
     if (inLegendSlot(e)) return;
+    this.ignored.delete(e.pointerId);
+    if (this.ownedByOther(e.pointerId)) {
+      this.ignored.add(e.pointerId);
+      // Captured so that its release reaches us.
+      this.el.setPointerCapture(e.pointerId);
+      return;
+    }
     this.el.focus({ preventScroll: true });
     this.stopKinetic();
     this.lastPointerType = e.pointerType;
@@ -275,7 +284,7 @@ export class InteractionController {
     this.chart.drawingInput.setPointerType(e.pointerType);
     const hit = this.chart.hitTest(p.x, p.y);
     if (this.chart.drawingInput.pointerDown(this.chart.drawingTarget(hit), p.x, p.y, mods(e))) {
-      this.drag = { kind: 'drawing' };
+      this.drag = { kind: 'drawing', id: e.pointerId };
       this.updateCursor(hit);
       if (this.press) this.holdTimer = setTimeout(() => this.onHold(), LONG_PRESS_MS);
       return;
@@ -303,7 +312,14 @@ export class InteractionController {
     this.updateCursor(hit);
   }
 
+  /** A drawing gesture (or its long-press) belongs to a pointer other than `id`. */
+  private ownedByOther(id: number): boolean {
+    const d = this.drag;
+    return (d?.kind === 'drawing' || d?.kind === 'held') && d.id !== id;
+  }
+
   private onMove(e: PointerEvent): void {
+    if (this.ignored.has(e.pointerId) || this.ownedByOther(e.pointerId)) return;
     const p = this.local(e);
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, p);
     const pr = this.press;
@@ -396,6 +412,7 @@ export class InteractionController {
   private onUp(e: PointerEvent): void {
     this.pointers.delete(e.pointerId);
     if (this.el.hasPointerCapture(e.pointerId)) this.el.releasePointerCapture(e.pointerId);
+    if (this.ignored.delete(e.pointerId) || this.ownedByOther(e.pointerId)) return;
     const pr = this.press?.id === e.pointerId ? this.press : null;
     if (pr) this.press = null;
     this.cancelHold();
@@ -456,7 +473,8 @@ export class InteractionController {
    * After a normal pointerup the pointer is already gone, so this is a no-op.
    */
   private onCancel(e: PointerEvent): void {
-    if (!this.pointers.delete(e.pointerId)) return;
+    if (this.ignored.delete(e.pointerId) || !this.pointers.delete(e.pointerId)) return;
+    if (this.ownedByOther(e.pointerId)) return;
     this.cancelHold();
     this.press = null;
     this.lastTap = null;
@@ -469,6 +487,7 @@ export class InteractionController {
   }
 
   private onLeave(e: PointerEvent): void {
+    if (this.ignored.has(e.pointerId)) return;
     this.chart.hoverStudy(null);
     if (!this.drag) this.chart.drawingInput.hover(null, 0, 0, NO_MODS);
     // Touch: a crosshair from a long-press stays after the finger lifts (the next touch clears it).

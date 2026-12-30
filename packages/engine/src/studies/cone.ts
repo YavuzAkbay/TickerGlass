@@ -132,7 +132,8 @@ export function coneCurves(dc: StudyGeometry, data: StudyConeData): ConeCurve[] 
 
 /**
  * Price bounds of the cone's start and the points within the drawn slots
- * (logical <= `pTo`), for autoscale; null without any.
+ * (logical <= `pTo`), for autoscale; null without any, or when the cone starts
+ * right of them.
  */
 export function coneRange(
   data: StudyConeData,
@@ -141,7 +142,7 @@ export function coneRange(
   pTo: number,
 ): { min: number; max: number } | null {
   const { logical, index } = conePositions(data, logicalOfTime, origin);
-  if (!logical.length || !Number.isFinite(data.spot)) return null;
+  if (origin > pTo || !logical.length || !Number.isFinite(data.spot)) return null;
   let min = data.spot;
   let max = data.spot;
   for (let k = 0; k < logical.length; k++) {

@@ -21,6 +21,7 @@ import {
 } from '../ai/api';
 import { useAiStatus } from '../ai/store';
 import { Row, Section } from '../dialogs/controls';
+import { confirmDialog } from '../ui/Prompt';
 import { toast } from '../ui/Toast';
 
 interface Draft {
@@ -139,7 +140,14 @@ export function AiConnections({
   };
 
   const remove = async (c: AiConnection) => {
-    if (!window.confirm(`Remove the ${c.name} connection and its key?`)) return;
+    // Not window.confirm: the desktop app's dialog plugin makes it async, which reads as "yes".
+    const ok = await confirmDialog({
+      title: `Remove ${c.name}?`,
+      message: 'The connection and its key are deleted.',
+      okLabel: 'Remove',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       onChange(await deleteConnection(c.id));
       await useAiStatus.getState().refresh();

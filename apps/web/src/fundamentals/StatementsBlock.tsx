@@ -189,7 +189,7 @@ export function StatementsBlock({ res, basis }: { res: Fundamentals; basis: Basi
   const grid = useMemo(() => statementGrid(res, basis, showAll), [res, basis, showAll]);
   const [open, setOpen] = useState<string | null>(null);
   const counts = periodCounts(res);
-  const currency = res.info?.currency;
+  const currency = res.info?.financialCurrency ?? res.info?.currency;
   return (
     <div className="fv-statements">
       <div className="sx-block sx-head">

@@ -20,22 +20,28 @@ export const PARABOLIC_SAR = defineIndicator({
   setup({ inputs, ta }) {
     const { start, increment, max } = inputs;
     // below: 1 when the SAR is below price (uptrend).
-    const st = ta.vars({ result: NaN, maxMin: NaN, acc: NaN, below: 0 });
+    // seed: index of the first bar with a finite high and low (-1 until there is one).
+    const st = ta.vars({ result: NaN, maxMin: NaN, acc: NaN, below: 0, seed: -1 });
     return (c) => {
       const i = c.i;
-      if (i === 0) return; // NaN on the first bar, no state change.
       const high = c.high[i]!;
       const low = c.low[i]!;
+      // A bar without a range would turn `result` into NaN for good: leave the state alone.
+      if (!Number.isFinite(high) || !Number.isFinite(low)) return;
+      if (st.seed < 0) {
+        st.seed = i; // NaN on the first bar.
+        return;
+      }
       let first = false;
-      if (i === 1) {
-        if (c.close[1]! > c.close[0]!) {
+      if (Number.isNaN(st.result)) {
+        if (c.close[i]! > c.close[st.seed]!) {
           st.below = 1;
           st.maxMin = high;
-          st.result = c.low[0]!;
+          st.result = c.low[st.seed]!;
         } else {
           st.below = 0;
           st.maxMin = low;
-          st.result = c.high[0]!;
+          st.result = c.high[st.seed]!;
         }
         first = true;
         st.acc = start;
@@ -67,12 +73,11 @@ export const PARABOLIC_SAR = defineIndicator({
           st.acc = Math.min(st.acc + increment, max);
         }
       }
-      if (st.below) {
-        st.result = Math.min(st.result, c.low[i - 1]!);
-        if (i > 1) st.result = Math.min(st.result, c.low[i - 2]!);
-      } else {
-        st.result = Math.max(st.result, c.high[i - 1]!);
-        if (i > 1) st.result = Math.max(st.result, c.high[i - 2]!);
+      // The SAR stays outside the range of the two previous bars (those that have one).
+      for (let k = i - 1; k >= 0 && k >= i - 2; k--) {
+        const bound = st.below ? c.low[k]! : c.high[k]!;
+        if (Number.isFinite(bound))
+          st.result = st.below ? Math.min(st.result, bound) : Math.max(st.result, bound);
       }
       c.set('sar', st.result);
     };

@@ -10,10 +10,11 @@ import { STORAGE_KEY as DRAWINGS_CACHE_KEY } from '../drawings/store';
 import type { Persistence } from './bootstrap';
 import { DRAWING_SYNC_KEY } from './drawingSync';
 import { DRAWING_TEMPLATES_SYNC_KEY } from './drawingTemplatesSync';
-import { LAYOUT_CACHE_KEY, useLayoutStatus } from './layouts';
+import { LAYOUT_CACHE_KEY } from './layouts';
 import { LOCAL_BUNDLE_KEY, LOCAL_MIGRATION_KEY, MIGRATION_SETTING } from './migration';
 import type { SafeStorage } from './net';
 import { SETTINGS_SYNC_KEY } from './settingsSync';
+import { saveEverything } from './signOut';
 
 export type ImportBundle = Partial<Bundle> & Pick<Bundle, 'version' | 'app'>;
 
@@ -62,7 +63,10 @@ export type TransferApi = Pick<typeof persistence, 'importAll' | 'putSetting'>;
 export interface ImportDeps {
   api?: TransferApi;
   storage: SafeStorage;
-  persistence: Pick<Persistence, 'flushAll' | 'halt' | 'drawings' | 'layouts'> | null;
+  persistence: Pick<
+    Persistence,
+    'flushAll' | 'halt' | 'drawings' | 'watchlists' | 'settings' | 'drawingTemplates'
+  > | null;
   reload: () => void;
   now?: number;
 }
@@ -82,8 +86,7 @@ export async function importBundle(
   const api = deps.api ?? persistence;
   const p = deps.persistence;
   if (p) {
-    await p.flushAll();
-    if (p.drawings.hasPending || useLayoutStatus.getState().dirty)
+    if (!(await saveEverything(p)))
       throw new Error('Local changes could not be saved first; nothing was imported');
     await p.halt();
   }

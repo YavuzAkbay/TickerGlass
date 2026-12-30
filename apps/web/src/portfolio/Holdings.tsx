@@ -49,6 +49,7 @@ const NOTE_KEY = {
   inBand: 'portfolio.rebal.inBand',
   noSells: 'portfolio.rebal.noSells',
   tooSmall: 'portfolio.rebal.tooSmall',
+  unpriced: 'portfolio.rebal.lineUnpriced',
 } as const;
 
 const refOf = (row: ValuationRow): PositionRef => ({

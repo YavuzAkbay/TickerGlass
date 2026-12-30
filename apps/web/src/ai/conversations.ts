@@ -234,6 +234,18 @@ export function ensureThread(chartId: string, symbol: string): void {
     .update(chartId, (c) => (c.id && c.symbol ? c : { ...c, id: c.id ?? newId(), symbol }));
 }
 
+/**
+ * The model's `set_chart` moved the chart: its thread goes along, so it is not taken for a switch
+ * away from it. A symbol the user picks never comes through here.
+ */
+export function followChartSwitch(chartId: string, symbol: string): void {
+  const { byChart, update } = useAiChat.getState();
+  const from = byChart[chartId]?.symbol;
+  if (!from || from === symbol) return;
+  update(chartId, (c) => ({ ...c, symbol }));
+  invalidateSaved(from);
+}
+
 /** A fresh, empty thread (the old one is saved in the background). */
 export function newChat(chartId: string): void {
   void saveNow(chartId);

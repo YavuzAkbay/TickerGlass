@@ -99,7 +99,8 @@ export function AlertRow({
       data-alert-id={alert.id}
       onClick={open}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') open();
+        // Not from the "⋯" button inside the row.
+        if (e.key === 'Enter' && e.target === e.currentTarget) open();
       }}
       onContextMenu={menuAt}
     >

@@ -2048,6 +2048,12 @@ export class Chart implements StudyApi, DrawingApi {
 
   private async doLoad(): Promise<void> {
     const gen = ++this.loadGen;
+    // The old series stays on screen until the new bars arrive: no history
+    // paging or queued resync may run against it under the new generation.
+    this.hasMore = false;
+    this.loadingMore = false;
+    this.loadMorePromise = null;
+    this.resyncAgain = false;
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.setStatus('Loading…');
@@ -2282,8 +2288,11 @@ export class Chart implements StudyApi, DrawingApi {
         this.events.emit('error', chartErrorInfo(err));
         return 0;
       } finally {
-        this.loadingMore = false;
-        this.loadMorePromise = null;
+        // A newer load has already dropped this request (and may have its own).
+        if (gen === this.loadGen) {
+          this.loadingMore = false;
+          this.loadMorePromise = null;
+        }
       }
     })();
     return this.loadMorePromise;

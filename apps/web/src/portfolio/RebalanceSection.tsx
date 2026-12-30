@@ -187,6 +187,7 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
   const statusText = (l: RebalanceLine): string | null => {
     if (l.status === 'band') return t('portfolio.rebal.inBand');
     if (l.status === 'nothing') return t('portfolio.rebal.nothing');
+    if (l.status === 'unpriced') return t('portfolio.rebal.lineUnpriced');
     if (l.status === 'hold')
       return mode === 'cash' && l.driftPct > 0.05
         ? t('portfolio.rebal.noSells')
@@ -211,7 +212,13 @@ export function RebalanceSection({ portfolio, valuation }: Props) {
             </button>
           ))}
         </div>
-        <button type="button" className="io-btn pf-rb-small" onClick={useCurrent}>
+        <button
+          type="button"
+          className="io-btn pf-rb-small"
+          // Without every price the weights would leave a holding out, and later sell it.
+          disabled={holdings.some((h) => h.quantity > 0 && h.value === null)}
+          onClick={useCurrent}
+        >
           {t('portfolio.rebal.useCurrent')}
         </button>
       </div>

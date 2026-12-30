@@ -6,6 +6,16 @@ import { ApiError, isRetryable } from '../api/client';
  */
 export const isTransient = isRetryable;
 
+/**
+ * The session is gone (401), or the desktop shell no longer accepts its token (403): the
+ * request was not judged, so it can succeed after the next sign-in.
+ */
+export const isSignedOut = (err: unknown): boolean =>
+  err instanceof ApiError && (err.status === 401 || err.status === 403);
+
+/** Keep unsent work: unreachable or failing server, or signed out. */
+export const keepsPending = (err: unknown): boolean => isTransient(err) || isSignedOut(err);
+
 export const isNotFound = (err: unknown): boolean => err instanceof ApiError && err.status === 404;
 
 /** Storage that never throws (quota, disabled storage, node tests). */

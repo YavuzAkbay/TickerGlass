@@ -252,7 +252,9 @@ export const en = {
   'portfolio.rebal.nothing': 'Nothing to buy: no holding in this sector',
   'portfolio.rebal.noShares': 'Not held: no price to size the order',
   'portfolio.rebal.tooSmall': 'Less than one share',
-  'portfolio.rebal.unpriced': '{n} holding(s) left out: no price or exchange rate ({symbols}).',
+  'portfolio.rebal.lineUnpriced': 'Not planned: missing price or exchange rate',
+  'portfolio.rebal.unpriced':
+    '{n} holding(s) left out: no price or exchange rate ({symbols}). Nothing is sold until then.',
   'portfolio.rebal.untargeted': 'Not in the targets',
   'portfolio.rebal.hint':
     'Weights are percents of positions + cash + the deposit; the cash target is what the weights leave. Whole shares by default (buys round down, sells up), crypto in fractions. Sector targets split a sector\u2019s trade over its holdings by their current size. Nothing is executed: Draft opens the transaction form.',
@@ -662,6 +664,10 @@ export const en = {
   'srv.checkReason.unknown': 'unexpected answer',
   'srv.logout': 'Log out',
   'srv.logoutHint': 'End the session in this browser.',
+  'srv.logoutUnsavedTitle': 'Unsaved changes',
+  'srv.logoutUnsavedText':
+    'Some changes are not saved to the server yet. Logging out deletes them from this browser.',
+  'srv.logoutAnyway': 'Log out anyway',
   'srv.signedInAs': 'Signed in as {name} · {method}',
   'srv.method.password': 'password',
   'srv.method.oidc': 'single sign-on',

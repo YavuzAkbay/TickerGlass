@@ -10,7 +10,15 @@ import { errorMessage } from '../api/client';
 import * as persistence from '../api/persistence';
 import type { DrawingTemplate } from '../api/types';
 import { useDrawingTemplates } from '../drawings/store';
-import { isNotFound, isObj, isTransient, readJson, safeStorage, type SafeStorage } from './net';
+import {
+  isNotFound,
+  isObj,
+  isSignedOut,
+  isTransient,
+  readJson,
+  safeStorage,
+  type SafeStorage,
+} from './net';
 
 export const DRAWING_TEMPLATES_SYNC_KEY = 'tickerglass-drawing-templates-sync';
 /** Server name of a tool's default style (reserved: user templates can't use it). */
@@ -55,6 +63,12 @@ export function localEntries(): Map<string, Entry> {
 
 const entryJson = (e: Entry) => JSON.stringify([e.style, e.isDefault]);
 
+/** Rows under the current tool id first: they win over rows under an old id. */
+const currentIdFirst = (rows: DrawingTemplate<DrawingStyle>[]) => [
+  ...rows.filter((r) => resolveDrawingType(r.toolType) === r.toolType),
+  ...rows.filter((r) => resolveDrawingType(r.toolType) !== r.toolType),
+];
+
 export interface DrawingTemplatesSyncOptions {
   api?: DrawingTemplateApi;
   storage?: SafeStorage;
@@ -70,6 +84,11 @@ export class DrawingTemplatesSync {
   /** Server row ids and contents by key, as last known. */
   private ids = new Map<string, string>();
   private synced = new Map<string, string>();
+  /**
+   * Keys of the server rows this browser's store has held (persisted). Only these can
+   * have been deleted here; any other server row was made on another device.
+   */
+  private known: Set<string>;
   dirty: boolean;
   private loaded = false;
   private applying = false;
@@ -82,8 +101,14 @@ export class DrawingTemplatesSync {
     this.opts = opts;
     this.api = opts.api ?? persistence;
     this.storage = opts.storage ?? safeStorage();
-    this.dirty =
-      readJson<{ dirty?: unknown }>(this.storage.get(DRAWING_TEMPLATES_SYNC_KEY))?.dirty === true;
+    const stored = readJson<{ dirty?: unknown; known?: unknown }>(
+      this.storage.get(DRAWING_TEMPLATES_SYNC_KEY),
+    );
+    this.dirty = stored?.dirty === true;
+    // Absent in older state: nothing is known, so nothing is deleted.
+    this.known = new Set(
+      Array.isArray(stored?.known) ? stored.known.filter((k) => typeof k === 'string') : [],
+    );
     this.saver = createAutosaver<void>(() => this.flushOnce(), {
       delay: opts.delay ?? 500,
       retryDelay: opts.retryDelay ?? 5000,
@@ -101,7 +126,14 @@ export class DrawingTemplatesSync {
 
   private setDirty(dirty: boolean): void {
     this.dirty = dirty;
-    this.storage.set(DRAWING_TEMPLATES_SYNC_KEY, JSON.stringify({ dirty }));
+    this.persist();
+  }
+
+  private persist(): void {
+    this.storage.set(
+      DRAWING_TEMPLATES_SYNC_KEY,
+      JSON.stringify({ dirty: this.dirty, known: [...this.known] }),
+    );
   }
 
   /** Adopt the server's templates, or push local ones edited offline. Throws if unreachable. */
@@ -121,6 +153,7 @@ export class DrawingTemplatesSync {
     }
     this.loaded = true;
     if (this.dirty) {
+      this.mergeUnseen(rows);
       this.saver.schedule();
       return;
     }
@@ -131,11 +164,10 @@ export class DrawingTemplatesSync {
     const byType: Record<string, { name: string; style: DrawingStyle }[]> = {};
     const defaults: Record<string, DrawingStyle> = {};
     let renamed = false;
-    // Rows under the current id first: they win over rows under an old id.
-    const ordered = rows.filter((r) => resolveDrawingType(r.toolType) === r.toolType);
-    ordered.push(...rows.filter((r) => resolveDrawingType(r.toolType) !== r.toolType));
-    for (const r of ordered) {
+    const known = new Set<string>();
+    for (const r of currentIdFirst(rows)) {
       if (!isObj(r.style)) continue;
+      known.add(keyOf(r));
       const toolType = resolveDrawingType(r.toolType);
       if (toolType !== r.toolType) renamed = true;
       if (r.isDefault) {
@@ -152,11 +184,43 @@ export class DrawingTemplatesSync {
     } finally {
       this.applying = false;
     }
+    this.known = known;
+    this.persist();
     // Old rows are replaced by rows under the current ids.
     if (renamed) {
       this.setDirty(true);
       this.saver.schedule();
     }
+  }
+
+  /**
+   * Local edits are pending: add the server rows this browser never held (made on another
+   * device) to the store, without counting them as local edits. A local row of the same
+   * name wins.
+   */
+  private mergeUnseen(rows: DrawingTemplate<DrawingStyle>[]): void {
+    const s = useDrawingTemplates.getState();
+    const byType = { ...s.byType };
+    const defaults = { ...s.defaults };
+    for (const r of currentIdFirst(rows)) {
+      const key = keyOf(r);
+      if (this.known.has(key) || !isObj(r.style)) continue;
+      this.known.add(key);
+      const toolType = resolveDrawingType(r.toolType);
+      if (r.isDefault) defaults[toolType] ??= r.style;
+      else {
+        const list = byType[toolType] ?? [];
+        if (!list.some((t) => t.name === r.name))
+          byType[toolType] = [...list, { name: r.name, style: r.style }];
+      }
+    }
+    this.applying = true;
+    try {
+      useDrawingTemplates.setState({ byType, defaults });
+    } finally {
+      this.applying = false;
+    }
+    this.persist();
   }
 
   private async flushOnce(): Promise<void> {
@@ -170,9 +234,12 @@ export class DrawingTemplatesSync {
         const row = await this.api.saveDrawingTemplate<DrawingStyle>(e);
         this.ids.set(key, row.id);
         this.synced.set(key, json);
+        this.known.add(key);
       }
+      // The store as it is now: a load may have merged rows in while saving.
+      const kept = localEntries();
       for (const key of [...this.synced.keys()]) {
-        if (local.has(key)) continue;
+        if (kept.has(key) || !this.known.has(key)) continue;
         const id = this.ids.get(key);
         if (id)
           try {
@@ -182,9 +249,12 @@ export class DrawingTemplatesSync {
           }
         this.synced.delete(key);
         this.ids.delete(key);
+        this.known.delete(key);
       }
     } catch (err) {
       if (isTransient(err)) throw err;
+      // Signed out: stays dirty, pushed by the next start (sign-in reloads) or edit.
+      if (isSignedOut(err)) return this.persist();
       this.opts.onError(`Drawing templates could not be saved: ${errorMessage(err)}`);
     }
     this.setDirty(gen !== this.gen);

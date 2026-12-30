@@ -35,6 +35,8 @@ export const fundamentalsMessages = {
   'fdx.past.title': 'Price against its own past',
   'fdx.past.hint':
     'The bar is the range over the last {count} periods, the tick is the median. Open a multiple to see each period.',
+  'fdx.past.mixed':
+    'Statements are in {financial}, the price is in {currency}, so no multiples of our own.',
   'fdx.past.dearer': 'dearer than usual',
   'fdx.past.cheaper': 'cheaper than usual',
   'fdx.past.none': 'Not available',

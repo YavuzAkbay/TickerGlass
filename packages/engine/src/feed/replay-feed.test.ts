@@ -616,6 +616,39 @@ describe('ReplayFeed review fixes', () => {
     await expect(feed.step()).rejects.toThrow('adjusted down');
   });
 
+  it('retries an interval change that failed, without revealing later bars', async () => {
+    let down = false;
+    class Flaky extends FakeFeed {
+      override async getBars(req: GetBarsRequest): Promise<GetBarsResult> {
+        if (down) throw new Error('offline');
+        return super.getBars(req);
+      }
+    }
+    const feed = new ReplayFeed(new Flaky({ 'AAA|1D': DAILY, 'AAA|1W': WEEKLY }), {
+      now: FAR_FUTURE,
+    });
+    await feed.start({
+      symbol: 'AAA',
+      interval: D1,
+      lastVisible: DAYS[12] as number,
+      update: 'bars',
+      prepost: false,
+    });
+    down = true;
+    await expect(feed.setPrimary('AAA', W1)).rejects.toThrow('offline');
+    await expect(feed.step()).rejects.toThrow('not ready');
+    down = false;
+    await feed.setPrimary('AAA', W1);
+    expect(feed.clock).toEqual({ last: MON + 7 * DAY, next: MON + 14 * DAY });
+    const res = await feed.getBars({ symbol: 'AAA', interval: W1, limit: 10 });
+    expect(times(res.bars)).toEqual([MON, MON + 7 * DAY]);
+    expect(await feed.step()).toBe('ok');
+    // Loaded now: the same pair is a no-op again.
+    const clock = feed.clock;
+    await feed.setPrimary('AAA', W1);
+    expect(feed.clock).toEqual(clock);
+  });
+
   it('reports the revealed chart bar in bar mode and after an interval change', async () => {
     const feed = new ReplayFeed(dailyFeed(), { now: FAR_FUTURE });
     expect(feed.revealedBar('AAA')).toBeNull();

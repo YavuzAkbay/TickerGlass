@@ -200,6 +200,7 @@ describe('InteractionController touch gestures', () => {
       viewChanged: vi.fn(),
       viewSettled: vi.fn(),
       setCrosshair: vi.fn(),
+      setAxisHover: vi.fn(),
     };
     new InteractionController(chart as unknown as Chart);
     let t = 0;
@@ -295,6 +296,51 @@ describe('InteractionController touch gestures', () => {
     native('contextmenu');
     expect(chart.resetView).toHaveBeenCalledTimes(1);
     expect(chart.events.emit).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second finger during a drawing drag, also after the first lifts', () => {
+    const { chart, fire } = touchSetup('pane', true);
+    const down = vi.spyOn(chart.drawingInput, 'pointerDown');
+    const input = chart.drawingInput as typeof chart.drawingInput & { hover: () => void };
+    input.hover = vi.fn();
+    fire('pointerdown', 1, 100, 100);
+    fire('pointerdown', 2, 300, 100);
+    fire('pointermove', 2, 320, 100);
+    fire('pointercancel', 2, 320, 100);
+    fire('pointerdown', 3, 300, 100);
+    fire('pointerup', 3, 300, 100);
+    expect(down).toHaveBeenCalledTimes(1);
+    expect(input.pointerMove).not.toHaveBeenCalled();
+    expect(input.pointerUp).not.toHaveBeenCalled();
+    fire('pointerdown', 4, 300, 100);
+    fire('pointermove', 1, 140, 100);
+    expect(input.pointerMove).toHaveBeenLastCalledWith(140, 100, expect.anything());
+    fire('pointerup', 1, 140, 100);
+    expect(input.pointerUp).toHaveBeenCalledTimes(1);
+    // The other finger is still down: it neither hovers (which moves a draft) nor clicks.
+    fire('pointermove', 4, 320, 100);
+    fire('pointerleave', 4, 320, 100);
+    fire('pointerup', 4, 320, 100);
+    expect(input.hover).not.toHaveBeenCalled();
+    expect(input.pointerUp).toHaveBeenCalledTimes(1);
+    expect(chart.timeScale.pan).not.toHaveBeenCalled();
+    // The next touch works normally.
+    fire('pointerdown', 5, 100, 100);
+    expect(down).toHaveBeenCalledTimes(2);
+    fire('pointerup', 5, 100, 100);
+  });
+
+  it('a second finger does not disturb a long-press on a drawing', () => {
+    const { chart, fire } = touchSetup('pane', true);
+    const down = vi.spyOn(chart.drawingInput, 'pointerDown');
+    fire('pointerdown', 1, 100, 100);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    fire('pointerdown', 2, 300, 100);
+    fire('pointerup', 2, 300, 100);
+    expect(down).toHaveBeenCalledTimes(1);
+    expect(chart.drawingInput.contextMenu).not.toHaveBeenCalled();
+    fire('pointerup', 1, 100, 100);
+    expect(chart.drawingInput.contextMenu).toHaveBeenCalledWith(null, 100, 100);
   });
 
   it('mouse keeps native dblclick and contextmenu and has no long-press', () => {

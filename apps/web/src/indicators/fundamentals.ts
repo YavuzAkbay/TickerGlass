@@ -110,9 +110,13 @@ export function fundamentalsOf(
   const has = (s: Record<string, unknown>) => Object.values(s).some(Boolean);
   if (!has(quarterly) && !has(annual)) return null;
   const splits = splitsOf(events);
+  const { currency: price, financialCurrency: statements } = res.info ?? {};
   return {
     ...(has(quarterly) ? { quarterly } : {}),
     ...(has(annual) ? { annual } : {}),
     ...(splits.length ? { splits } : {}),
+    ...(price && statements && price !== statements
+      ? { mixedCurrencies: { statements, price } }
+      : {}),
   } as FundamentalsData;
 }

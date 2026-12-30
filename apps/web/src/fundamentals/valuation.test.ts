@@ -157,3 +157,26 @@ describe('verdictOf', () => {
     expect(verdictOf('pe', 20, spread)).toBeNull();
   });
 });
+
+describe('statements in another currency than the price', () => {
+  const info = { ...annual.info, currency: 'GBp', financialCurrency: 'GBP' };
+
+  it('compares neither price nor market cap with statement figures', () => {
+    const rows = valuationByPeriod(lines, bars, 5, true);
+    expect(rows.map((r) => r.price)).toEqual([80, 100]);
+    for (const r of rows) expect(Object.values(r.values).every((v) => v === null)).toBe(true);
+    expect(currentMultiples(null, lines, info, 110)).toEqual({
+      pe: 24, // the provider's own
+      ps: null,
+      pb: null,
+      evEbitda: null,
+      fcfYield: null,
+    });
+    expect(currentMultiples(null, lines, { ...info, trailingPE: null }, 110)!.pe).toBeNull();
+  });
+
+  it('changes nothing when the two agree or one is missing', () => {
+    for (const extra of [{ currency: 'USD', financialCurrency: 'USD' }, { currency: 'USD' }])
+      expect(currentMultiples(null, lines, { ...annual.info, ...extra }, 110)!.ps).not.toBeNull();
+  });
+});

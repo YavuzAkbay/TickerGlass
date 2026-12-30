@@ -1,7 +1,7 @@
 import type { FundamentalsData } from '@tickerglass/indicators';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { linesOf } from '../ai/fundamentals';
+import { linesOf, mixedCurrencies } from '../ai/fundamentals';
 import { errorMessage } from '../api/client';
 import type { Fundamentals } from '../api/types';
 import { useT, type MessageKey } from '../i18n';
@@ -135,6 +135,7 @@ export function ValuationBlock({
     [data],
   );
   const selected = lines?.[basis] ?? null;
+  const mixed = mixedCurrencies(info);
   const count = VALUATION_PERIODS[basis];
   const limit = useMemo(() => {
     const first = selected ? valuationByPeriod(selected, NO_BARS, count)[0] : undefined;
@@ -166,10 +167,10 @@ export function ValuationBlock({
     const cols = closesToColumns(got.closes);
     const price = got.closes.length ? got.closes[got.closes.length - 1]!.c : NaN;
     return {
-      rows: valuationByPeriod(selected, cols, count),
+      rows: valuationByPeriod(selected, cols, count, mixed),
       current: currentMultiples(lines?.quarterly ?? null, lines?.annual ?? null, info, price),
     };
-  }, [selected, got, count, lines, info]);
+  }, [selected, got, count, lines, info, mixed]);
 
   let body: ReactNode;
   if (!selected || !limit)
@@ -191,11 +192,20 @@ export function ValuationBlock({
   else
     body = (
       <>
-        <p className="sx-hint fv-lead">{t('fdx.past.hint', { count: view.rows.length })}</p>
-        <ValuationList rows={view.rows} current={view.current} />
-        <p className="fv-note">
-          {t(basis === 'annual' ? 'fund.val.noteAnnual' : 'fund.val.noteQuarterly')}
+        <p className="sx-hint fv-lead" data-testid="fund-val-lead">
+          {mixed
+            ? t('fdx.past.mixed', {
+                financial: info.financialCurrency!,
+                currency: info.currency!,
+              })
+            : t('fdx.past.hint', { count: view.rows.length })}
         </p>
+        <ValuationList rows={view.rows} current={view.current} />
+        {mixed ? null : (
+          <p className="fv-note">
+            {t(basis === 'annual' ? 'fund.val.noteAnnual' : 'fund.val.noteQuarterly')}
+          </p>
+        )}
       </>
     );
   return (

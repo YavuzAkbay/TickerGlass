@@ -10,6 +10,7 @@ import { REVENUE } from './revenue';
 import { REVENUE_GROWTH } from './revenue-growth';
 import { PRICE_EARNINGS } from './pe';
 import { PRICE_BOOK } from './pb';
+import { PRICE_SALES } from './ps';
 import {
   FILING_LAG_DAYS,
   divideBy,
@@ -359,6 +360,15 @@ describe('financials built-ins', () => {
     // Equity 1000 at period 4 over 10 * 2 shares = 50 per share (100 unadjusted).
     const r = compute(PRICE_BOOK, {}, fund);
     expect(r.values.pb![60]).toBeCloseTo(20, 10);
+  });
+
+  it('price multiples refuse statements in another currency; plain figures do not', () => {
+    const fund = { ...fundamentals(), mixedCurrencies: { statements: 'TWD', price: 'USD' } };
+    for (const def of [PRICE_EARNINGS, PRICE_SALES, PRICE_BOOK]) {
+      expect(compute(def).status).toMatchObject({ state: 'ok' });
+      expect(compute(def, {}, fund).status).toMatchObject({ state: 'error', message: /TWD.*USD/ });
+    }
+    expect(compute(REVENUE, {}, fund).status).toMatchObject({ state: 'ok' });
   });
 
   it('reports a clear error when the symbol has no statements of the basis', () => {

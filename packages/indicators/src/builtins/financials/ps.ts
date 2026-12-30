@@ -4,6 +4,7 @@ import {
   PERIOD_INPUT,
   ROW,
   divideBy,
+  requireSameCurrency,
   requireSeries,
   series,
   splitAdjusted,
@@ -40,6 +41,7 @@ export const PRICE_SALES = defineIndicator({
   inputs: { period: PERIOD_INPUT },
   outputs: [{ type: 'plot', id: 'ps', title: 'P/S', kind: 'line', color: COLOR.blue }],
   setup({ inputs, env }) {
+    requireSameCurrency(env.fundamentals);
     const revenue = requireSeries(
       env.fundamentals,
       inputs.period,

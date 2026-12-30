@@ -112,6 +112,41 @@ describe('knobs', () => {
     expect(run(next).missing).toEqual([]);
   });
 
+  const lengths = (s: Strategy) =>
+    knobs(s)
+      .filter((k) => k.unit === 'bars')
+      .map((k) => k.value);
+  const drag = (s: Strategy, i: number, v: number): Strategy => ({
+    ...s,
+    ...knobs(s)[i]!.apply(v),
+  });
+
+  it('never fuses the fast and slow averages while one is dragged', () => {
+    let s = make(0);
+    for (const v of [40, 50, 60]) s = drag(s, 0, v);
+    expect(lengths(s)).toEqual([49, 50]);
+    s = drag(drag(s, 0, 20), 1, 10);
+    expect(lengths(s)).toEqual([20, 21]);
+  });
+
+  it('separates averages that were saved with one length', () => {
+    const s = make(0);
+    for (const k of ['longEntry', 'longExit'] as const) {
+      const c = s[k].conditions[0]!;
+      if (c.kind === 'compare') c.left = structuredClone(c.right) as typeof c.left;
+    }
+    expect(labels(0)).toEqual(['fast', 'slow', 'stop']);
+    expect(knobs(s).map((k) => k.label)).toEqual(['fast', 'slow', 'stop']);
+    // Entry and exit still move together, side by side.
+    expect(describeStrategy(drag(s, 0, 10), t)).toBe(
+      'Buy when the 10-bar average crosses above the 50-bar average. ' +
+        'Sell when the 10-bar average crosses below the 50-bar average.',
+    );
+    expect(lengths(drag(s, 1, 80))).toEqual([50, 80]);
+    // Neither goes past the other.
+    expect(lengths(drag(s, 0, 60))).toEqual([50, 50]);
+  });
+
   it('keeps moving windows of both rules together', () => {
     const s = make(3);
     const next = { ...s, ...knobs(s)[1]!.apply(4) };

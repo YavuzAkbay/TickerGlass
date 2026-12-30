@@ -38,7 +38,7 @@ export interface RebalanceInput {
   fractional: boolean;
 }
 
-export type LineStatus = 'buy' | 'sell' | 'hold' | 'band' | 'nothing';
+export type LineStatus = 'buy' | 'sell' | 'hold' | 'band' | 'nothing' | 'unpriced';
 
 export interface RebalanceTrade {
   symbol: string;
@@ -87,7 +87,10 @@ export interface RebalanceResult {
   unsizedBuys: number;
   /** cashAfter minus what the unrounded plan leaves; the effect of share rounding. */
   roundingLeftover: number;
-  /** Holdings left out because they have no price or FX rate. */
+  /**
+   * Holdings without a price or FX rate: left out of the totals, their lines are not traded and,
+   * while there are any, nothing is sold.
+   */
   unpriced: string[];
 }
 
@@ -131,6 +134,11 @@ export function rebalance(input: RebalanceInput): RebalanceResult {
     else priced.push({ ...h, value: h.value });
   }
   const keyOf = (h: RebalanceHolding) => (level === 'holding' ? h.symbol : h.group);
+  // Keys holding something of unknown value: held, but by how much is unknown.
+  const blocked = new Set(input.holdings.filter((h) => unpriced.includes(h.symbol)).map(keyOf));
+  // An unknown value also makes `total` a lower bound. A buy sized on it can only fall short of
+  // the target, a sell could be far too large: plan buys from the spare cash only.
+  const buyOnly = mode === 'cash' || unpriced.length > 0;
 
   const byKey = new Map<string, (RebalanceHolding & { value: number })[]>();
   for (const h of priced) {
@@ -164,7 +172,7 @@ export function rebalance(input: RebalanceInput): RebalanceResult {
       targetPct,
       driftPct,
       planned: 0,
-      status: 'hold' as LineStatus,
+      status: (blocked.has(key) ? 'unpriced' : 'hold') as LineStatus,
       targeted,
       trades: [],
     };
@@ -179,16 +187,17 @@ export function rebalance(input: RebalanceInput): RebalanceResult {
       const targetValue = (total * l.targetPct) / 100;
       const delta = targetValue - l.current;
       const inBand = Math.abs(l.driftPct) <= bandPct + EPS;
-      if (Math.abs(delta) <= EPS) l.status = 'hold';
+      if (blocked.has(l.key)) l.status = 'unpriced';
+      else if (Math.abs(delta) <= EPS) l.status = 'hold';
       else if (inBand) l.status = 'band';
       else if (delta > 0 && unbuyable(l)) l.status = 'nothing';
-      else if (mode === 'cash' && delta < 0) l.status = 'hold';
+      else if (buyOnly && delta < 0) l.status = mode === 'cash' ? 'hold' : 'unpriced';
       else {
         l.planned = delta;
         l.status = delta > 0 ? 'buy' : 'sell';
       }
     }
-    if (mode === 'cash') {
+    if (buyOnly) {
       // Spend the investable cash on the underweight lines in proportion to their shortfall,
       // never past a target.
       const buys = lines.filter((l) => l.status === 'buy');
@@ -196,7 +205,7 @@ export function rebalance(input: RebalanceInput): RebalanceResult {
       if (investable <= EPS || shortfall <= EPS) {
         for (const l of buys) {
           l.planned = 0;
-          l.status = 'hold';
+          l.status = mode === 'cash' ? 'hold' : 'unpriced';
         }
       } else if (shortfall > investable) {
         const f = investable / shortfall;

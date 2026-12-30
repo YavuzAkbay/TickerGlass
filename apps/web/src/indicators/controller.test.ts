@@ -320,6 +320,7 @@ function setup(
     lost?: boolean;
     chartType?: () => ChartType;
     dataEpoch?: () => number;
+    prepost?: () => boolean;
     loadEvents?: ControllerOptions['loadEvents'];
     loadFundamentals?: ControllerOptions['loadFundamentals'];
     loadOptions?: ControllerOptions['loadOptions'];
@@ -341,6 +342,7 @@ function setup(
     ...(opts.lost ? { onStudiesLost: removeIndicators } : {}),
     ...(opts.chartType ? { chartType: opts.chartType } : {}),
     ...(opts.dataEpoch ? { dataEpoch: opts.dataEpoch } : {}),
+    ...(opts.prepost ? { prepost: opts.prepost } : {}),
     ...(opts.loadEvents ? { loadEvents: opts.loadEvents } : {}),
     ...(opts.loadFundamentals ? { loadFundamentals: opts.loadFundamentals } : {}),
     ...(opts.loadOptions ? { loadOptions: opts.loadOptions } : {}),
@@ -499,6 +501,25 @@ describe('IndicatorController', () => {
     await settle();
     await settle();
     expect(feed.requests).toHaveLength(2);
+  });
+
+  it('refetches timeframe bars when extended hours are toggled', async () => {
+    const feed = stubFeed(() => makeBars(20, 7 * DAY, START - 7 * DAY * 4, 3));
+    let prepost = false;
+    const { chart, ctl } = setup({ feed, prepost: () => prepost });
+    ctl.sync([inst('test_tf_close')]);
+    chart.load(makeBars(40));
+    await settle();
+    await settle();
+    chart.load(makeBars(40));
+    await settle();
+    await settle();
+    expect(feed.requests.map((r) => r.prepost)).toEqual([false]);
+    prepost = true;
+    chart.load(makeBars(40));
+    await settle();
+    await settle();
+    expect(feed.requests.map((r) => r.prepost)).toEqual([false, true]);
   });
 
   it('fetches higher-timeframe bars for timeframe inputs and aligns them', async () => {

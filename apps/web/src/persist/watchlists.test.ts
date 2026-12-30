@@ -980,3 +980,19 @@ describe('WatchlistSync load/flush interleavings', () => {
     await sync.dispose();
   });
 });
+
+describe('WatchlistSync with an expired session', () => {
+  it('keeps a queued delete on 401', async () => {
+    const { server, sync, onError } = setup();
+    server.lists.set('a', wl('a', 'A', 1));
+    await sync.load();
+    server.api.deleteWatchlist.mockRejectedValueOnce(new ApiError('unauthorized', 401));
+    useWatchlistStore.setState({ lists: {}, pendingDeletes: ['a'] });
+    await sync.flush();
+    expect(st().pendingDeletes).toEqual(['a']);
+    expect(onError).not.toHaveBeenCalled();
+    await sync.flush();
+    expect(server.lists.has('a')).toBe(false);
+    await sync.dispose();
+  });
+});

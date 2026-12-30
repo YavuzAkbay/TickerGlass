@@ -20,7 +20,7 @@ import {
   withRemoteApply,
   type DrawingBuckets,
 } from '../drawings/store';
-import { isObj, readJson, safeStorage, type SafeStorage } from './net';
+import { isObj, isSignedOut, readJson, safeStorage, type SafeStorage } from './net';
 
 export const DRAWING_SYNC_KEY = 'tickerglass-drawings-sync';
 /** 2: renamed tool ids (v1 rows still load, `resolveDrawingType` maps them and they are re-saved). */
@@ -297,6 +297,8 @@ export class DrawingSync {
             );
           continue;
         }
+        // Signed out: still pending, sent by the next start (sign-in reloads) or edit.
+        if (isSignedOut(err)) return;
         if (persistence.isConflict(err) || !isRetryable(err)) {
           // Rejected (e.g. too large): keep the drawings locally, stop resending them.
           for (const id of built.sent.keys()) delete this.meta.pending[id];

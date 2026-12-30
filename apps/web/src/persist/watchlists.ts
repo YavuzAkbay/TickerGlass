@@ -16,7 +16,7 @@ import type { PendingSeed } from '../watchlist/store';
 import { mergeLists, sharedBase } from '../watchlist/merge';
 import { STARTER_LISTS } from '../watchlist/starters';
 import type { FlagColor, WatchlistEntry, WatchlistItem } from '../watchlist/types';
-import { isTransient } from './net';
+import { isTransient, keepsPending } from './net';
 
 export type WatchlistsApi = Pick<
   typeof persistence,
@@ -91,7 +91,7 @@ export class WatchlistSync {
     });
   }
 
-  private hasPending(): boolean {
+  hasPending(): boolean {
     const s = useWatchlistStore.getState();
     return (
       s.pendingDeletes.length > 0 ||
@@ -340,7 +340,7 @@ export class WatchlistSync {
     } catch (err) {
       const notFound = err instanceof ApiError && err.status === 404;
       if (!notFound) {
-        if (isTransient(err)) throw err;
+        if (keepsPending(err)) throw err;
         this.opts.onError(`Watchlist could not be deleted on the server: ${errorMessage(err)}`);
       }
     }

@@ -46,6 +46,23 @@ describe('holdingPlans', () => {
     );
   });
 
+  it('says when a missing price keeps a holding out of the plan', () => {
+    const result = rebalance({
+      level: 'holding',
+      weights: { A: 50 },
+      bandPct: 0,
+      mode: 'full',
+      cash: 0,
+      deposit: 0,
+      holdings: [holding('A', 500, 10), { ...holding('B', 300, 10), value: null }],
+      fractional: false,
+    });
+    expect(holdingPlans(result, 'holding', 'full').get('A')).toMatchObject({
+      trade: null,
+      note: 'unpriced',
+    });
+  });
+
   it('has trades but no per-holding target with sector targets', () => {
     const p = holdingPlans(plan('full', 'sector'), 'sector', 'full');
     expect(p.get('A')).toMatchObject({ weight: null, target: null, trade: { side: 'sell' } });

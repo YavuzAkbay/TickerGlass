@@ -593,3 +593,135 @@ describe('review regressions', () => {
     expect(s.resyncAt).not.toBeNull();
   });
 });
+
+describe('higher timeframe loading', () => {
+  const HOUR = BAR_T - (BAR_T % 3600);
+  const pivotAbove: AlertSpec = {
+    schemaVersion: 1,
+    left: { kind: 'price', field: 'close' },
+    condition: {
+      op: 'greater',
+      right: {
+        kind: 'indicator',
+        ref: {
+          instances: [{ id: 'p', type: 'pivot-points', inputs: { timeframe: '1h' } }],
+          instanceId: 'p',
+          outputId: 'p',
+          title: 'Pivots',
+        },
+      },
+    },
+    trigger: 'everyTime',
+  };
+  const hourly = (level: number) => [-7200, -3600, 0].map((d) => bar(HOUR + d, level));
+  const hourCalls = () => h!.feed.getBarsCalls.filter((c) => c.interval.unit === 'hour').length;
+
+  it('retries a failed or empty load with backoff, without firing by itself', async () => {
+    h = await harness();
+    h.api.alerts = [makeAlert({ spec: pivotAbove })];
+    h.feed.setBars('TEST', '1m', minuteBars(BAR_T, [98, 99, 99]));
+    const getBars = h.feed.getBars.bind(h.feed);
+    let failing = true;
+    h.feed.getBars = async (req) => {
+      const res = await getBars(req);
+      if (failing && req.interval.unit === 'hour') throw new FeedError('down', 502);
+      return res;
+    };
+    await h.start();
+    expect(hourCalls()).toBe(1);
+    await h.clock.advance(6_000);
+    expect(hourCalls()).toBe(2); // 5 s
+    await h.clock.advance(6_000);
+    expect(hourCalls()).toBe(2); // then 10 s
+    failing = false; // answers, but with no bars yet
+    await h.clock.advance(6_000);
+    expect(hourCalls()).toBe(3);
+    h.feed.setBars('TEST', '1h', hourly(50));
+    await h.clock.advance(25_000);
+    await h.service.whenIdle();
+    expect(hourCalls()).toBe(4);
+    expect(h.feed.subscriptions).toBe(2);
+    expect(h.api.fires).toHaveLength(0);
+    await h.clock.advance(600_000);
+    expect(hourCalls()).toBe(4);
+    await tick(101);
+    await until(() => h!.api.fires.length === 1, 'fire on the next sample');
+  });
+
+  it('refetches its bars after a live reconnect, keeping one subscription', async () => {
+    h = await harness();
+    h.api.alerts = [makeAlert({ spec: pivotAbove })];
+    h.feed.setBars('TEST', '1m', minuteBars(BAR_T, [98, 99, 99]));
+    h.feed.setBars('TEST', '1h', hourly(200));
+    await h.start();
+    await tick(101);
+    expect(h.api.fires).toHaveLength(0);
+    h.feed.setBars('TEST', '1h', hourly(50)); // what the outage hid
+    h.feed.resync();
+    await h.clock.advance(6_000);
+    await h.service.whenIdle();
+    expect(hourCalls()).toBe(2);
+    expect(h.feed.subscriptions).toBe(2);
+    await tick(101);
+    await until(() => h!.api.fires.length === 1, 'fire against the fresh bars');
+  });
+});
+
+describe('expiry with unsent fires', () => {
+  const expiring = () => makeAlert({ expiresAt: new Date((BAR_T + 40) * 1000).toISOString() });
+  const outage = () => Array.from({ length: 100 }, () => ({ status: 0, drop: true }));
+  const advanceUntil = async (cond: () => boolean) => {
+    for (let i = 0; i < 100 && !cond(); i++) {
+      await h!.clock.advance(5_000);
+      await settle();
+    }
+    await until(cond);
+  };
+
+  it('delivers them before posting `expired`', async () => {
+    await setup([expiring()]);
+    h!.api.fireScript = outage();
+    await tick(101);
+    await h!.clock.advance(20_000);
+    await h!.service.whenIdle();
+    expect(h!.service.series()).toHaveLength(0); // no longer evaluated
+    expect(h!.service.fires.pending).toBe(1);
+    expect(h!.api.statuses).toHaveLength(0);
+    await h!.service.sync(); // still `active` in the API: keeps them
+    await h!.service.sync(['a1']);
+    expect(h!.service.fires.pending).toBe(1);
+    h!.api.fireScript = [];
+    await advanceUntil(() => h!.api.statuses.length === 1);
+    expect(h!.api.fires).toHaveLength(1);
+    expect(h!.api.statuses[0]!.body.status).toBe('expired');
+  });
+
+  it('delivers them after a restart too', async () => {
+    await setup([expiring()]);
+    h!.api.fireScript = outage();
+    await tick(101);
+    await h!.clock.advance(20_000);
+    const stopping = h!.service.stop();
+    await h!.clock.advance(5_000);
+    await stopping;
+    expect(h!.api.statuses).toHaveLength(0);
+    h!.api.fireScript = [];
+    await h!.restart();
+    await advanceUntil(() => h!.api.statuses.length === 1);
+    expect(h!.api.fires).toHaveLength(1);
+  });
+
+  it('still drops them when the alert is deleted meanwhile', async () => {
+    await setup([expiring()]);
+    h!.api.fireScript = outage();
+    await tick(101);
+    await h!.clock.advance(20_000);
+    h!.api.alerts = [];
+    h!.control.alertsChanged([], ['a1']);
+    await h!.service.whenIdle();
+    expect(h!.service.fires.pending).toBe(0);
+    h!.api.fireScript = [];
+    await h!.clock.advance(70_000); // let the send in flight finish
+    expect(h!.api.statuses).toHaveLength(0);
+  });
+});

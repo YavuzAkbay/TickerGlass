@@ -5,6 +5,7 @@ import { useCapabilities, useProviderName } from '../../api/provider';
 import type { Fundamentals, FundamentalsInfo, Performance, SymbolMeta } from '../../api/types';
 import { useLiveQuote, useQuoteMissing } from '../../quotes/hooks';
 import { useQuoteStore } from '../../quotes/store';
+import { isStatsSymbol } from '../../statistics/symbol';
 import { useChartView } from '../../store/chartView';
 import {
   changeClass,
@@ -292,8 +293,13 @@ function SymbolDetails({ symbol }: { symbol: string }) {
         </div>
       </div>
 
-      <div className="rs-section-title">Performance</div>
-      <PerformanceGrid symbol={symbol} last={last} />
+      {/* Relative price changes say nothing about an economic series. */}
+      {isStatsSymbol(symbol) ? null : (
+        <>
+          <div className="rs-section-title">Performance</div>
+          <PerformanceGrid symbol={symbol} last={last} />
+        </>
+      )}
 
       <div className="rs-section-title">Key stats</div>
       {!caps.fundamentalsInfo ? (

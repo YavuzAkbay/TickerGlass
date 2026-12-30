@@ -29,6 +29,8 @@ import {
 import { readChartTemplate } from './chartTemplates';
 import { OfflineTemplates, type TemplateApi, type TemplateRow } from './templateCache';
 import { DrawingSync, DRAWING_SYNC_KEY, type DrawingApi } from './drawingSync';
+import type { Persistence } from './bootstrap';
+import { saveBeforeSignOut } from './signOut';
 import { capToasts } from '../ui/Toast';
 import { retryableLazy } from '../ui/lazyRetry';
 import { CACHE_KEYS, importBundle, isFullBundle, latestOnly, type TransferApi } from './transfer';
@@ -2440,6 +2442,16 @@ describe('focus changes', () => {
 });
 
 describe('data import', () => {
+  const syncs = (unsaved: { drawings?: boolean; watchlists?: boolean } = {}) =>
+    ({
+      drawings: { hasPending: !!unsaved.drawings },
+      watchlists: { hasPending: () => !!unsaved.watchlists },
+      settings: { dirty: new Set() },
+      drawingTemplates: { dirty: false },
+    }) as unknown as Persistence;
+
+  beforeEach(() => useNotesStore.setState({ notes: {} }));
+
   const full = {
     version: 1,
     app: 'tickerglass' as const,
@@ -2467,10 +2479,9 @@ describe('data import', () => {
       storage,
       reload,
       persistence: {
+        ...syncs(),
         flushAll: async () => void order.push('flush'),
         halt: async () => void order.push('halt'),
-        drawings: { hasPending: false } as DrawingSync,
-        layouts: {} as LayoutSession,
       },
     });
     expect(order).toEqual([
@@ -2483,7 +2494,10 @@ describe('data import', () => {
     for (const k of CACHE_KEYS) expect(storage.get(k)).toBeNull();
   });
 
-  it('does nothing when local changes could not be saved first', async () => {
+  it.each([
+    ['drawings', { drawings: true }],
+    ['watchlists', { watchlists: true }],
+  ])('does nothing when local %s could not be saved first', async (_name, unsaved) => {
     const api = { importAll: vi.fn(), putSetting: vi.fn() } as unknown as TransferApi;
     const halt = vi.fn();
     await expect(
@@ -2491,12 +2505,7 @@ describe('data import', () => {
         api,
         storage: memStorage(),
         reload: vi.fn(),
-        persistence: {
-          flushAll: async () => {},
-          halt,
-          drawings: { hasPending: true } as DrawingSync,
-          layouts: {} as LayoutSession,
-        },
+        persistence: { ...syncs(unsaved), flushAll: async () => {}, halt },
       }),
     ).rejects.toThrow(/nothing was imported/);
     expect(halt).not.toHaveBeenCalled();
@@ -2732,5 +2741,223 @@ describe('renamed indicator ids', () => {
     expect(useIndicatorPrefs.getState().favorites).toEqual(['swing-fib', 'rsi']);
     expect(Object.keys(useIndicatorPrefs.getState().defaults)).toEqual(['tod-relative-volume']);
     useIndicatorPrefs.setState({ favorites: [], defaults: {} });
+  });
+});
+
+// ------------------------------------------------------------ data loss regressions
+
+const signedOut = (status = 401) => new ApiError('unauthorized', status);
+
+describe('an expired session keeps unsent work', () => {
+  it.each([401, 403])('drawings: a %i batch stays pending and is sent later', async (status) => {
+    const server = fakeDrawingServer();
+    const storage = memStorage();
+    const onError = vi.fn();
+    const sync = new DrawingSync({ api: server.api, storage, delay: 0, retryDelay: 0, onError });
+    sync.start();
+    await sync.pull();
+    server.fns.batchDrawings.mockRejectedValueOnce(signedOut(status));
+    store().apply([drw('a')]);
+    await sync.flush();
+    expect(server.fns.batchDrawings).toHaveBeenCalledOnce(); // no retry loop
+    expect(sync.hasPending).toBe(true);
+    expect(onError).not.toHaveBeenCalled();
+    await sync.halt();
+
+    // Sign-in reloads the page: the next start sends it.
+    const next = new DrawingSync({ api: server.api, storage, delay: 0, onError });
+    next.start();
+    await next.pull();
+    await next.flush();
+    expect(server.rows.has('a')).toBe(true);
+    await next.dispose();
+  });
+
+  it('templates: an offline save survives a 401 sync', async () => {
+    const save = vi.fn().mockRejectedValue(offline());
+    const api = { save, remove: vi.fn(), list: vi.fn(async () => []) } as TemplateApi<number>;
+    const cache = new OfflineTemplates('k', api, memStorage());
+    await cache.save('mine', 1, 1);
+    save.mockRejectedValue(signedOut());
+    await expect(cache.sync()).rejects.toThrow('unauthorized');
+    expect(cache.hasPending()).toBe(true);
+    expect(cache.cached().map((r) => r.name)).toEqual(['mine']);
+    // A save made while signed out is queued too.
+    expect(await cache.save('second', 2, 1)).toEqual({ offline: true });
+    save.mockImplementation(async (b) => ({ ...b, id: `s-${b.name}` }));
+    await cache.sync();
+    expect(cache.hasPending()).toBe(false);
+    expect(cache.cached().map((r) => r.id)).toEqual(['s-mine', 's-second']);
+  });
+
+  it('drawing templates stay dirty on 401', async () => {
+    useDrawingTemplates.setState({ byType: {}, defaults: {} });
+    const save = vi.fn().mockRejectedValue(signedOut());
+    const api = {
+      listDrawingTemplates: vi.fn(async () => []),
+      saveDrawingTemplate: save,
+      deleteDrawingTemplate: vi.fn(),
+    } as unknown as DrawingTemplateApi;
+    const onError = vi.fn();
+    const sync = new DrawingTemplatesSync({ api, storage: memStorage(), delay: 0, onError });
+    sync.start();
+    await sync.load();
+    useDrawingTemplates.getState().saveTemplate('ray', 'Red', {});
+    await sync.flush();
+    expect(sync.dirty).toBe(true);
+    expect(save).toHaveBeenCalledOnce();
+    expect(onError).not.toHaveBeenCalled();
+    await sync.halt();
+  });
+});
+
+describe('drawing templates made on another device', () => {
+  type Row = {
+    id: string;
+    toolType: string;
+    name: string;
+    style: object;
+    isDefault: boolean;
+  };
+  const row = (id: string, name: string): Row => ({
+    id,
+    toolType: 'ray',
+    name,
+    style: { lineColor: name },
+    isDefault: false,
+  });
+  function server(...initial: Row[]) {
+    const rows = new Map(initial.map((r) => [r.id, r]));
+    const api = {
+      listDrawingTemplates: vi.fn(async () => [...rows.values()]),
+      saveDrawingTemplate: vi.fn(async (b: Omit<Row, 'id'>) => {
+        const saved = { ...b, id: `id-${b.name}` };
+        rows.set(saved.id, saved);
+        return saved;
+      }),
+      deleteDrawingTemplate: vi.fn(async (id: string) => void rows.delete(id)),
+    };
+    return { api: api as unknown as DrawingTemplateApi, fns: api, rows };
+  }
+  const names = () => (useDrawingTemplates.getState().byType.ray ?? []).map((t) => t.name).sort();
+  const make = (api: DrawingTemplateApi, storage: SafeStorage) => {
+    const sync = new DrawingTemplatesSync({ api, storage, delay: 0, onError: vi.fn() });
+    sync.start();
+    return sync;
+  };
+
+  beforeEach(() => useDrawingTemplates.setState({ byType: {}, defaults: {} }));
+
+  it('offline edits delete only what was removed here', async () => {
+    const s = server(row('1', 'Old'), row('2', 'Keep'));
+    const storage = memStorage();
+    const first = make(s.api, storage);
+    await first.load();
+    await first.halt();
+    // Offline: remove one and add one here; another device adds one.
+    const offlineSync = make(s.api, storage);
+    useDrawingTemplates.getState().removeTemplate('ray', 'Old');
+    useDrawingTemplates.getState().saveTemplate('ray', 'Mine', {});
+    await offlineSync.halt();
+    s.rows.set('3', row('3', 'Theirs'));
+
+    const next = make(s.api, storage);
+    await next.load();
+    await next.flush();
+    expect([...s.rows.values()].map((r) => r.name).sort()).toEqual(['Keep', 'Mine', 'Theirs']);
+    expect(names()).toEqual(['Keep', 'Mine', 'Theirs']);
+    expect(next.dirty).toBe(false);
+    await next.halt();
+  });
+
+  it('never deletes when the stored state predates the record of synced rows', async () => {
+    const s = server(row('3', 'Theirs'));
+    const storage = memStorage({ 'tickerglass-drawing-templates-sync': '{"dirty":true}' });
+    const sync = make(s.api, storage);
+    await sync.load();
+    await sync.flush();
+    expect(s.fns.deleteDrawingTemplate).not.toHaveBeenCalled();
+    expect(names()).toEqual(['Theirs']);
+    await sync.halt();
+  });
+});
+
+describe('overlapping layout loads', () => {
+  it('the last request wins and edits never reach the other layout', async () => {
+    const server = fakeLayoutServer();
+    let current = state('');
+    let gate: Promise<void> | null = null;
+    const s = new LayoutSession({
+      api: server.api,
+      storage: memStorage(),
+      notify: notifier(),
+      delay: 0,
+      retryDelay: 0,
+      capture: () => structuredClone(current),
+      apply: async (st) => {
+        const wait = gate;
+        gate = null;
+        await wait;
+        current = structuredClone(st);
+      },
+    });
+    await s.start();
+    const make = (name: string) =>
+      server.api.createLayout({ name, state: state(name), schemaVersion: 1 });
+    const a = await make('A');
+    const b = await make('B');
+    let release!: () => void;
+    gate = new Promise<void>((r) => (release = r));
+    const loadA = s.load(a.id);
+    for (let i = 0; i < 50; i++) await Promise.resolve(); // A is applying
+    const loadB = s.load(b.id);
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+    release();
+    await Promise.all([loadA, loadB]);
+
+    expect(useLayoutStatus.getState().current?.name).toBe('B');
+    expect(current).toEqual(state('B'));
+    current = state('B-edited');
+    s.onChange();
+    await s.save();
+    expect((await server.api.getLayout(a.id)).state).toEqual(state('A'));
+    expect((await server.api.getLayout(b.id)).state).toEqual(state('B-edited'));
+    expect((await server.api.getLastUsedLayout())?.id).toBe(b.id);
+
+    // Superseded before it switched: never applied at all.
+    const [first, second] = [s.load(a.id), s.load(b.id)];
+    expect(await first).toBe(false);
+    expect(await second).toBe(true);
+    await s.dispose();
+  });
+});
+
+describe('sign-out with unsaved work', () => {
+  const fake = (pending: boolean) =>
+    ({
+      flushAll: vi.fn(async () => undefined),
+      drawings: { hasPending: pending },
+      watchlists: { hasPending: () => false },
+      settings: { dirty: new Set() },
+      drawingTemplates: { dirty: false },
+    }) as unknown as Persistence;
+
+  beforeEach(() => useNotesStore.setState({ notes: {} }));
+
+  it('asks before discarding what could not be saved', async () => {
+    const no = vi.fn(async () => false);
+    expect(await saveBeforeSignOut(fake(true), no)).toBe(false);
+    expect(no).toHaveBeenCalledOnce();
+    useNotesStore.getState().edit('', 'unsent');
+    expect(await saveBeforeSignOut(fake(false), no)).toBe(false);
+    expect(await saveBeforeSignOut(fake(false), async () => true)).toBe(true);
+  });
+
+  it('goes ahead silently when everything is saved', async () => {
+    const no = vi.fn(async () => false);
+    const p = fake(false);
+    expect(await saveBeforeSignOut(p, no)).toBe(true);
+    expect(p.flushAll).toHaveBeenCalledOnce();
+    expect(no).not.toHaveBeenCalled();
   });
 });

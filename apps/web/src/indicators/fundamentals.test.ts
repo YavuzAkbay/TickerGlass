@@ -60,6 +60,17 @@ describe('fundamentalsOf', () => {
     expect(income.rows['Total Revenue']).toEqual([1, NaN]);
   });
 
+  it('says when the statements are in another currency than the price', () => {
+    const of = (info: { currency?: string; financialCurrency?: string }) =>
+      fundamentalsOf({ info, financials: { income: stmt() } })!;
+    expect(of({ currency: 'USD', financialCurrency: 'TWD' }).mixedCurrencies).toEqual({
+      statements: 'TWD',
+      price: 'USD',
+    });
+    expect(of({ currency: 'USD', financialCurrency: 'USD' })).not.toHaveProperty('mixedCurrencies');
+    expect(of({ currency: 'USD' })).not.toHaveProperty('mixedCurrencies');
+  });
+
   it('leaves availability out when the provider sends none (indicators apply the lag)', () => {
     const f = fundamentalsOf({ info: {}, financials: { income: stmt() } })!;
     expect(f.annual!.income).not.toHaveProperty('availableAt');

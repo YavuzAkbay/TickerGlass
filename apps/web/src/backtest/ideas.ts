@@ -15,6 +15,7 @@ import {
 import { getIndicator, type InputValueMap } from '@tickerglass/indicators';
 import type { MessageKey } from '../i18n';
 import { canCompute, ownOperand } from './compute';
+import { stableJson } from './stableJson';
 
 const AVERAGES = new Set(['sma', 'ema']);
 
@@ -179,16 +180,51 @@ function mapRules(
   );
 }
 
+type Side = 'left' | 'right';
+
+/**
+ * `type:length` pairs one condition compares with itself (two averages that met). Their sides are
+ * two numbers again; anywhere else the same operand is one number.
+ */
+function metLengths(s: Strategy): Set<string> {
+  const out = new Set<string>();
+  for (const k of RULE_KEYS)
+    for (const c of s[k].conditions) {
+      if (c.kind !== 'compare') continue;
+      const { left, right } = c;
+      if (left.kind !== 'indicator' || right.kind !== 'indicator') continue;
+      if (lengthOf(left) !== null && stableJson(left) === stableJson(right))
+        out.add(`${left.type}:${lengthOf(left)}`);
+    }
+  return out;
+}
+
 function lengthKnobs(s: Strategy): Knob[] {
+  const met = metLengths(s);
+  const idOf = (op: IndicatorOperand, side: Side) => {
+    const id = `${op.type}:${lengthOf(op)}`;
+    return met.has(id) ? `${id}:${side}` : id;
+  };
   const seen = new Map<string, IndicatorOperand>();
-  for (const op of indicatorsOf(s)) {
-    const n = lengthOf(op);
-    if (n !== null && canCompute(op)) seen.set(`${op.type}:${n}`, op);
-  }
-  const list = [...seen.values()].sort((a, b) => lengthOf(a)! - lengthOf(b)!);
-  const averages = list.filter((o) => AVERAGES.has(o.type));
-  return list.map((op) => {
+  for (const k of RULE_KEYS)
+    for (const c of s[k].conditions)
+      operandsOf(c).forEach((op, i) => {
+        if (op.kind === 'indicator' && lengthOf(op) !== null && canCompute(op))
+          seen.set(idOf(op, i ? 'right' : 'left'), op);
+      });
+  // Stable sort: of two equal lengths the left one stays first.
+  const list = [...seen].sort(([, a], [, b]) => lengthOf(a)! - lengthOf(b)!);
+  const averages = list.map(([, o]) => o).filter((o) => AVERAGES.has(o.type));
+  return list.map(([id, op]) => {
     const n = lengthOf(op)!;
+    // Of two sliders that could meet, neither passes the other: they would swap or fuse.
+    const peers =
+      AVERAGES.has(op.type) && averages.length === 2
+        ? averages
+        : list.map(([, o]) => o).filter((o) => o.type === op.type);
+    const [low, high] = peers.length === 2 ? peers : [];
+    const floor = op === high ? Math.min(n, lengthOf(low!)! + 1) : -Infinity;
+    const ceil = op === low ? Math.max(n, lengthOf(high!)! - 1) : Infinity;
     const label: KnobKind | 'length' =
       AVERAGES.has(op.type) && averages.length === 2
         ? op === averages[0]
@@ -202,7 +238,7 @@ function lengthKnobs(s: Strategy): Knob[] {
               ? 'range'
               : 'length';
     return {
-      key: `length:${op.type}:${n}`,
+      key: `length:${id}`,
       label,
       of: { operand: op },
       value: n,
@@ -211,14 +247,15 @@ function lengthKnobs(s: Strategy): Knob[] {
       step: 1,
       unit: 'bars',
       apply: (v) => {
-        const next = (o: Operand | ConstOperand) =>
-          o.kind === 'indicator' && o.type === op.type && lengthOf(o) === n && canCompute(o)
-            ? ownOperand(o.type, { ...(o.inputs as InputValueMap), length: v }, o.outputId)
+        const length = Math.min(ceil, Math.max(floor, v));
+        const next = (o: Operand | ConstOperand, side: Side) =>
+          o.kind === 'indicator' && idOf(o, side) === id && canCompute(o)
+            ? ownOperand(o.type, { ...(o.inputs as InputValueMap), length }, o.outputId)
             : o;
         return mapRules(s, (c) =>
           c.kind === 'compare'
-            ? { ...c, left: next(c.left) as Operand, right: next(c.right) }
-            : ({ ...c, left: next(c.left) } as RuleCondition),
+            ? { ...c, left: next(c.left, 'left') as Operand, right: next(c.right, 'right') }
+            : ({ ...c, left: next(c.left, 'left') } as RuleCondition),
         );
       },
     };

@@ -7,6 +7,7 @@ import { financialMath as fm } from '@tickerglass/indicators';
 import {
   closeAt,
   last,
+  mixedCurrencies,
   ratio,
   ttm,
   type BarColumns,
@@ -37,6 +38,8 @@ const fin = (v: number): number | null => (Number.isFinite(v) ? v : null);
 const positive = (v: number): number => (v > 0 ? v : NaN);
 const at = (s: Series | null, t: number): number => (s ? fm.valueAtPeriod(s, t) : NaN);
 
+const NONE: Multiples = { pe: null, ps: null, pb: null, evEbitda: null, fcfYield: null };
+
 /** The five multiples from a price, share count and TTM / balance figures (NaN-safe). */
 function multiples(p: {
   price: number;
@@ -62,9 +65,15 @@ function multiples(p: {
 /**
  * The multiples at each of the last `count` fiscal periods, oldest first. Quarterly figures are
  * trailing twelve months (periods before four quarters are known are skipped). Priced at the
- * close on the period's end date; periods the bars do not cover have null values.
+ * close on the period's end date; periods the bars do not cover have null values, as has every
+ * period when `mixed` (statements in another currency than the price).
  */
-export function valuationByPeriod(lines: Lines, bars: BarColumns, count: number): ValuationRow[] {
+export function valuationByPeriod(
+  lines: Lines,
+  bars: BarColumns,
+  count: number,
+  mixed = false,
+): ValuationRow[] {
   const b = lines.basis;
   const tRev = ttm(lines.revenue, b);
   const tEps = ttm(lines.eps, b);
@@ -78,29 +87,32 @@ export function valuationByPeriod(lines: Lines, bars: BarColumns, count: number)
     return {
       t,
       price: fin(price),
-      values: multiples({
-        price,
-        marketCap,
-        eps: at(tEps, t),
-        revenue: at(tRev, t),
-        equity: at(lines.equity, t),
-        debt: at(lines.debt, t),
-        cash: at(lines.cash, t),
-        ebitda: at(tEbitda, t),
-        fcf: at(tFcf, t),
-      }),
+      values: mixed
+        ? { ...NONE }
+        : multiples({
+            price,
+            marketCap,
+            eps: at(tEps, t),
+            revenue: at(tRev, t),
+            equity: at(lines.equity, t),
+            debt: at(lines.debt, t),
+            cash: at(lines.cash, t),
+            ebitda: at(tEbitda, t),
+            fcf: at(tFcf, t),
+          }),
     };
   });
 }
 
 /**
  * The multiples today at `price`: on trailing twelve months when four quarters are known, else
- * the latest fiscal year. Market cap and trailing P/E are the provider's when it gives them.
+ * the latest fiscal year. Market cap and trailing P/E are the provider's when it gives them; with
+ * mixed currencies its trailing P/E is all there is.
  */
 export function currentMultiples(
   quarterly: Lines | null,
   annual: Lines | null,
-  info: Pick<FundamentalsInfo, 'marketCap' | 'trailingPE'>,
+  info: Pick<FundamentalsInfo, 'marketCap' | 'trailingPE' | 'currency' | 'financialCurrency'>,
   price: number,
 ): Multiples | null {
   const base =
@@ -110,6 +122,8 @@ export function currentMultiples(
   const tail = (s: Series | null) => last(s)?.v ?? NaN;
   const lastTtm = (s: Series | null) => (base ? tail(ttm(s, base.basis)) : NaN);
   if (!base) return null;
+  const providerPe = isNum(info.trailingPE) && info.trailingPE > 0 ? info.trailingPE : null;
+  if (mixedCurrencies(info)) return { ...NONE, pe: providerPe };
   const sharesNow = tail(base.shares);
   const marketCap =
     isNum(info.marketCap) && info.marketCap > 0 ? info.marketCap : price * sharesNow;
@@ -125,7 +139,7 @@ export function currentMultiples(
     fcf: lastTtm(base.fcf),
   });
   // The provider's trailing P/E wins over price / TTM EPS (same definition, its own price).
-  return isNum(info.trailingPE) && info.trailingPE > 0 ? { ...m, pe: info.trailingPE } : m;
+  return providerPe === null ? m : { ...m, pe: providerPe };
 }
 
 export interface Spread {

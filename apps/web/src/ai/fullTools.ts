@@ -24,6 +24,7 @@ import { fetchAiSourceNote } from '../statistics/sources';
 import { runInSession } from '../store/chart';
 import { useChartView } from '../store/chartView';
 import { briefFromChart, visibleFocus } from './context';
+import { followChartSwitch } from './conversations';
 import { fundamentalsReport, type PriceHistory } from './fundamentals';
 import { BARS_DEFAULT } from './fullSchemas';
 import { fail, prune, result, type ToolResult } from './toolResult';
@@ -214,6 +215,7 @@ async function setChartTool(ctx: ToolContext, args: Record<string, unknown>): Pr
       if (symbol !== view.symbol) view.setSymbol(symbol);
       if (interval !== view.interval) view.setInterval(interval);
     });
+    if (symbol !== view.symbol) followChartSwitch(ctx.chartId, ctx.chart.getSymbol());
     if (!(await waitForChart(ctx, symbol))) return fail(`no data for ${symbol} ${interval}`);
     changed.push(`${symbol} ${interval}`);
   }

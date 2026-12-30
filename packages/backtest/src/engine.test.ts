@@ -103,6 +103,23 @@ describe('runBacktest', () => {
     expect(r.trades[0]!.exitPrice).toBeCloseTo(95);
   });
 
+  it('counts the exit fill in MAE / MFE, also on the entry bar', () => {
+    const one = { sizing: { mode: 'fixedQty', value: 1 } } as const;
+    const stopped = runBacktest(
+      bars([flat(100), [100, 101, 94, 96], flat(96)]),
+      sig(3, { longEntry: [0] }),
+      settings({ ...one, stopLossPct: 5 }),
+    );
+    expect(stopped.trades[0]).toMatchObject({ entryIndex: 1, exitIndex: 1 });
+    expect(stopped.trades[0]!.mae).toBeCloseTo(5);
+    const target = runBacktest(
+      bars([flat(100), [100, 111, 100, 105], flat(105)]),
+      sig(3, { longEntry: [0] }),
+      settings({ ...one, takeProfitPct: 10 }),
+    );
+    expect(target.trades[0]!.mfe).toBeCloseTo(10);
+  });
+
   it('fills a gap through the stop at the open', () => {
     const b = bars([flat(100), flat(100), [90, 91, 89, 90]]);
     const r = runBacktest(

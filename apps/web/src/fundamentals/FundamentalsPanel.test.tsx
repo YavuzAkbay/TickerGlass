@@ -25,7 +25,7 @@ vi.mock('../peers/api', async (orig) => {
 import { FundamentalsPanel } from './FundamentalsPanel';
 import { PeerGauges, PeersBlock, PeersTable } from './PeersBlock';
 import { useFundamentalsPrefs } from './prefs';
-import { StatementsTable } from './StatementsBlock';
+import { StatementsBlock, StatementsTable } from './StatementsBlock';
 import { statementGrid } from './statements';
 import { ValuationList } from './ValuationBlock';
 
@@ -253,5 +253,13 @@ describe('Peers', () => {
 
   it('shows a loading state until the first answer', () => {
     expect(renderToStaticMarkup(<PeersBlock symbol="AAA" />)).toContain('aria-busy="true"');
+  });
+});
+
+describe('StatementsBlock currency', () => {
+  it('labels the amounts with the statements’ own currency', () => {
+    const res = { info: { currency: 'USD', financialCurrency: 'TWD' }, financials: {} };
+    const html = renderToStaticMarkup(<StatementsBlock res={res} basis="annual" />);
+    expect(html).toContain('Amounts in TWD');
   });
 });

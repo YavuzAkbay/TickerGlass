@@ -340,6 +340,7 @@ export class IndicatorController {
   private readonly tfSeries = new Map<string, TfSeries>();
   private readonly external: ExternalSymbols;
   private dataEpoch = 0;
+  private prepost: boolean;
   /** External symbols that failed to load, with the message. */
   private readonly symbolProblems = new Map<string, string>();
   private pending = new Map<number, Bar>();
@@ -402,6 +403,7 @@ export class IndicatorController {
       this.chart.on('studiesCleared', (e) => this.onStudiesCleared(e.ids)),
     );
     this.interval = this.chart.getInterval();
+    this.prepost = opts.prepost?.() ?? false;
     this.sendContext();
     if (this.chart.store.length) {
       this.sendBars(this.chart.seriesRevision);
@@ -722,6 +724,12 @@ export class IndicatorController {
     if (epoch !== this.dataEpoch) {
       // Replay started, seeked or stopped: timeframe series hold stale (or future) data.
       this.dataEpoch = epoch;
+      this.dropTimeframes();
+    }
+    const prepost = this.opts.prepost?.() ?? false;
+    if (prepost !== this.prepost) {
+      // Timeframe series hold the other session's bars.
+      this.prepost = prepost;
       this.dropTimeframes();
     }
     this.symbol = symbol;

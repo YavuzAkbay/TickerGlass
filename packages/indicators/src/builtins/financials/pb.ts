@@ -1,6 +1,14 @@
 import { defineIndicator } from '../../registry';
 import { COLOR } from '../common';
-import { PERIOD_INPUT, ROW, divideBy, requireSeries, splitAdjusted, valueAt } from './common';
+import {
+  PERIOD_INPUT,
+  ROW,
+  divideBy,
+  requireSameCurrency,
+  requireSeries,
+  splitAdjusted,
+  valueAt,
+} from './common';
 
 /** Price to book: the bar's close over book value per share (equity / shares). */
 export const PRICE_BOOK = defineIndicator({
@@ -17,6 +25,7 @@ export const PRICE_BOOK = defineIndicator({
   inputs: { period: PERIOD_INPUT },
   outputs: [{ type: 'plot', id: 'pb', title: 'P/B', kind: 'line', color: COLOR.blue }],
   setup({ inputs, env }) {
+    requireSameCurrency(env.fundamentals);
     const equity = requireSeries(env.fundamentals, inputs.period, 'balance', ROW.equity, 'equity');
     const raw = requireSeries(env.fundamentals, inputs.period, 'balance', ROW.shares, 'shares');
     const shares = splitAdjusted(raw, raw, env.fundamentals?.splits, 'count');

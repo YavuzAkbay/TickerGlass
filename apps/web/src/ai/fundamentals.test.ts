@@ -164,3 +164,28 @@ describe('fundamentalsReport', () => {
     expect(r.notes[0]).toMatch(/no financial statements/);
   });
 });
+
+describe('fundamentalsReport with statements in another currency', () => {
+  it('labels them and gives no ratio of price or market cap to them', async () => {
+    response.value = {
+      info: { marketCap: 1e9, trailingPE: 21, currency: 'USD', financialCurrency: 'TWD' },
+      financials: {
+        income: {
+          periods: ['2024-12-31', '2023-12-31'],
+          rows: { 'Total Revenue': [5e9, 4e9], 'Diluted EPS': [50, 40] },
+        },
+      },
+    };
+    const r = (await fundamentalsReport(
+      chartWith([
+        ['2023-12-31', 80],
+        ['2025-06-30', 100],
+      ]),
+    )) as Report;
+    expect(r.currency).toBe('USD');
+    expect(r.statementCurrency).toBe('TWD');
+    expect(r.valuationNow).toEqual({ peTrailing: 21, peForwardProvider: null });
+    expect(r.valuationHistory).toBeUndefined();
+    expect(r.notes.join(' ')).toContain('TWD');
+  });
+});

@@ -5,6 +5,7 @@ import { leaveAfterLogout, logout } from '../api/auth';
 import { useIsAdmin } from '../auth/access';
 import { clearUserCache } from '../auth/cacheGuard';
 import { getPersistence } from '../persist/bootstrap';
+import { saveBeforeSignOut } from '../persist/signOut';
 import { useAuthStore } from '../store/auth';
 import { clearMarketCache, fetchServerStatus, type ServerStatus } from '../api/server';
 import { isDesktop } from '../desktop';
@@ -166,9 +167,17 @@ function ServerOverview() {
     // cache after it is cleared: the next account on this browser must not see this one's
     // offline copy.
     const persistence = getPersistence();
-    (persistence ? persistence.flushAll().catch(() => undefined) : Promise.resolve())
-      .then(() => logout())
-      .then(async (redirect) => {
+    saveBeforeSignOut(persistence, () =>
+      confirmDialog({
+        title: t('srv.logoutUnsavedTitle'),
+        message: t('srv.logoutUnsavedText'),
+        okLabel: t('srv.logoutAnyway'),
+        danger: true,
+      }),
+    )
+      .then(async (proceed) => {
+        if (!proceed) return setBusy(null);
+        const redirect = await logout();
         await persistence?.halt();
         clearUserCache(undefined, undefined, true);
         leaveAfterLogout(redirect);

@@ -1,12 +1,12 @@
 /**
  * Offline cache for named templates (indicator and chart templates). The
  * server stays the source of truth: every read refreshes the cache, and a
- * save or delete that cannot reach the API (`isTransient`) is applied to the
+ * save or delete that cannot reach the API or finds no session (`keepsPending`) is applied to the
  * cache and queued; the queue is pushed by `sync()` on the next contact.
  */
 import * as persistence from '../api/persistence';
 import type { IndicatorState } from '../indicators/model';
-import { isNotFound, isObj, isTransient, readJson, safeStorage, type SafeStorage } from './net';
+import { isNotFound, isObj, keepsPending, readJson, safeStorage, type SafeStorage } from './net';
 
 export const INDICATOR_TEMPLATES_CACHE_KEY = 'tickerglass-indicator-templates-cache';
 export const CHART_TEMPLATES_CACHE_KEY = 'tickerglass-chart-templates-cache';
@@ -110,7 +110,7 @@ export class OfflineTemplates<D> {
       try {
         await this.api.remove(id);
       } catch (err) {
-        if (isTransient(err)) throw err;
+        if (keepsPending(err)) throw err;
         // 404 and other permanent errors: nothing left to delete.
       }
       const cur = this.read();
@@ -125,7 +125,7 @@ export class OfflineTemplates<D> {
         try {
           saved = await this.api.save({ name, data: row.data, schemaVersion: row.schemaVersion });
         } catch (err) {
-          if (isTransient(err)) throw err;
+          if (keepsPending(err)) throw err;
           // A permanent rejection (409, 422) would fail again: drop the offline copy.
           dropped = true;
         }
@@ -157,7 +157,7 @@ export class OfflineTemplates<D> {
         });
         return { items: merged, offline: false };
       } catch (err) {
-        if (!isTransient(err)) throw err;
+        if (!keepsPending(err)) throw err;
         return { items: this.read().items, offline: true };
       }
     });
@@ -174,7 +174,7 @@ export class OfflineTemplates<D> {
         this.write(cur);
         return { offline: false };
       } catch (err) {
-        if (!isTransient(err)) throw err;
+        if (!keepsPending(err)) throw err;
       }
       const cur = this.read();
       const old = cur.items.find((r) => r.name === name);
@@ -194,7 +194,7 @@ export class OfflineTemplates<D> {
         try {
           await this.api.remove(row.id);
         } catch (err) {
-          if (isTransient(err)) offline = true;
+          if (keepsPending(err)) offline = true;
           else if (!isNotFound(err)) throw err;
         }
       }

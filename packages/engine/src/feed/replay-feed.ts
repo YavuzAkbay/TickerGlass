@@ -516,6 +516,8 @@ export class ReplayFeed implements DataFeed {
   /** Internal generation: any change that invalidates buffers and subscription state. */
   private gen = 0;
   private primary: SeriesKey | null = null;
+  /** The last setPrimary failed to load: the same pair must be tried again. */
+  private primaryFailed = false;
   private update: ReplayUpdate = 'auto';
   private info: ReplayInfo = { tick: null, warning: null };
   /** Native chart bars (S0, C). */
@@ -645,7 +647,11 @@ export class ReplayFeed implements DataFeed {
   setPrimary(symbol: string, interval: Interval): Promise<ReplayInfo> {
     const cur = this.primary;
     if (this._mode !== 'replay' || cur === null) return Promise.resolve(this.info);
-    if (symbolKey(cur.symbol) === symbolKey(symbol) && intervalsEqual(cur.interval, interval)) {
+    if (
+      !this.primaryFailed &&
+      symbolKey(cur.symbol) === symbolKey(symbol) &&
+      intervalsEqual(cur.interval, interval)
+    ) {
       return Promise.resolve(this.info);
     }
     const prev = this.settled;
@@ -684,7 +690,9 @@ export class ReplayFeed implements DataFeed {
     })();
     this.settled = p.then(
       () => undefined,
-      () => undefined,
+      () => {
+        if (gen === this.gen) this.primaryFailed = true;
+      },
     );
     return p;
   }
@@ -828,6 +836,8 @@ export class ReplayFeed implements DataFeed {
     this.buffers.clear();
     this.chartBars = null;
     this.ticks = null;
+    // start, stop and a new setPrimary all begin with a clean slate.
+    this.primaryFailed = false;
     this.endEmitted = false;
     this.settled = Promise.resolve();
     return this.gen;

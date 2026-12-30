@@ -230,6 +230,11 @@ export class Series {
   private readonly drawings = new Map<string, DrawingLike>();
   private unsub: Unsubscribe | null = null;
   private readonly tfSeries = new Map<string, Unsubscribe | null>();
+  /** Subscribed timeframes whose bars must be refetched (live reconnect). */
+  private readonly tfStale = new Set<string>();
+  private tfAttempt = 0;
+  /** Clock ms before which missing or stale timeframes are not fetched again. */
+  private tfRetryAt = 0;
   private readonly instanceUsers = new Map<string, Set<string>>();
   private gen = 0;
   private chain: Promise<void> = Promise.resolve();
@@ -345,6 +350,7 @@ export class Series {
       if (need.has(tf)) continue;
       unsub?.();
       this.tfSeries.delete(tf);
+      this.tfStale.delete(tf);
     }
   }
 
@@ -355,6 +361,7 @@ export class Series {
     this.unsub = null;
     for (const u of this.tfSeries.values()) u?.();
     this.tfSeries.clear();
+    this.tfStale.clear();
     this.runtime = null;
     this.users.reset();
     this.runners.clear();
@@ -420,6 +427,9 @@ export class Series {
     this.unsub = null;
     for (const u of this.tfSeries.values()) u?.();
     this.tfSeries.clear();
+    this.tfStale.clear();
+    this.tfAttempt = 0;
+    this.tfRetryAt = 0;
     this.instanceUsers.clear();
     this.users.reset();
     try {
@@ -601,13 +611,26 @@ export class Series {
     }
   }
 
+  /** A required timeframe is not loaded, or must be refetched. */
+  private timeframesDue(): boolean {
+    const need = this.runtime?.requiredTimeframes() ?? [];
+    return need.some((tf) => !this.tfSeries.has(tf) || this.tfStale.has(tf));
+  }
+
+  /**
+   * Fetch and subscribe the timeframes not loaded yet, and refetch the stale ones (their
+   * subscription stays). A failure or an empty answer is retried by `onClock` with backoff.
+   * Late bars are not evaluated by themselves: the next sample of the series sees them.
+   */
   private async loadTimeframes(gen: number): Promise<void> {
     const rt = this.runtime;
     const n = this.cols.length;
     if (!rt || !n) return;
+    let failed = false;
     for (const tf of rt.requiredTimeframes()) {
-      if (this.tfSeries.has(tf)) continue;
-      this.tfSeries.set(tf, null);
+      const stale = this.tfStale.delete(tf);
+      if (this.tfSeries.has(tf) && !stale) continue;
+      if (!stale) this.tfSeries.set(tf, null);
       try {
         const iv = parseInterval(tf);
         const first = this.cols.time[0]!;
@@ -623,14 +646,13 @@ export class Series {
           limit,
         });
         if (gen !== this.gen) return;
+        if (!this.tfSeries.has(tf)) continue; // its last alert was removed meanwhile
         const bars = fromColumns(res.bars);
-        if (!bars.length) {
-          this.tfSeries.delete(tf);
-          continue;
-        }
+        if (!bars.length) throw new Error('no bars');
         const c = new Cols();
         for (const b of bars) c.push(b);
         rt.setTimeframeBars(tf, c.arrays());
+        if (stale) continue;
         const info = this.info;
         this.tfSeries.set(
           tf,
@@ -644,13 +666,21 @@ export class Series {
             },
             bars[bars.length - 1]!,
             (b) => this.serial(() => void this.runtime?.updateTimeframeBar(tf, b)),
+            () => this.requestTimeframeResync(gen, tf),
           ),
         );
       } catch (err) {
-        this.tfSeries.delete(tf);
+        if (gen !== this.gen) return;
+        failed = true;
+        if (!stale) this.tfSeries.delete(tf);
+        else if (this.tfSeries.has(tf)) this.tfStale.add(tf);
         this.host.log.warn('timeframe load failed', { series: this.key, tf, error: errText(err) });
       }
     }
+    if (failed)
+      this.tfRetryAt =
+        this.host.clock.now() + backoffMs(this.tfAttempt++, RETRY_MIN_MS, RETRY_MAX_MS);
+    else if (!this.timeframesDue()) this.tfAttempt = 0;
   }
 
   private subscribeLive(): void {
@@ -679,9 +709,21 @@ export class Series {
    */
   private requestResync(gen: number): void {
     if (gen !== this.gen || this.state === 'disposed' || this.resyncAt !== null) return;
+    this.resyncAt = this.host.clock.now() + this.resyncDelay();
+  }
+
+  /** The same for a higher timeframe: refetch its bars (same delay, so no later than the tail). */
+  private requestTimeframeResync(gen: number, tf: string): void {
+    if (gen !== this.gen || !this.tfSeries.has(tf)) return;
+    this.tfStale.add(tf);
+    this.tfAttempt = 0;
+    this.tfRetryAt = this.host.clock.now() + this.resyncDelay();
+  }
+
+  private resyncDelay(): number {
     let h = 0;
     for (let i = 0; i < this.key.length; i++) h = (h * 31 + this.key.charCodeAt(i)) >>> 0;
-    this.resyncAt = this.host.clock.now() + (h % RESYNC_SPREAD_MS);
+    return h % RESYNC_SPREAD_MS;
   }
 
   // ------------------------------------------------------------- calendar
@@ -1092,6 +1134,14 @@ export class Series {
       return;
     }
     if (this.state !== 'ready' || !this.tracker) return;
+    // Queued before the poll below: after a reconnect the closes see fresh timeframe bars.
+    if (now >= this.tfRetryAt && this.timeframesDue()) {
+      this.tfRetryAt = now + RETRY_MIN_MS; // no duplicate fetch while this one is queued
+      this.serial(async () => {
+        await this.loadTimeframes(this.gen);
+        this.clearCache();
+      });
+    }
     for (const r of this.runners.values()) {
       if (r.needsSeed && now >= r.blockedUntil) {
         r.blockedUntil = now + RETRY_MIN_MS; // no duplicate retries while this one runs

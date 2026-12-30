@@ -1659,6 +1659,9 @@ describe('cone output', () => {
     expect(coneRange(d, ident, 19, 40)).toEqual({ min: 80, max: 120 });
     expect(coneRange(d, ident, 19, 30)).toEqual({ min: 90, max: 110 });
     expect(coneRange(d, () => NaN, 19, 40)).toBeNull();
+    // Scrolled back past the origin: the start price no longer widens the scale.
+    expect(coneRange(d, ident, 19, 10)).toBeNull();
+    expect(coneRange(d, ident, 19, 19)).toEqual({ min: 100, max: 100 });
     const h = (rightOffset = 20): StudyHost => ({
       ...hostOf(20, 1, rightOffset),
       logicalOfTime: ident,

@@ -119,6 +119,15 @@ export function statementsOf(
   return basis === 'Quarterly' ? (fund.quarterly ?? null) : (fund.annual ?? null);
 }
 
+/** For price multiples: throws when the statements are in another currency than the price. */
+export function requireSameCurrency(fund: FundamentalsData | undefined): void {
+  const m = fund?.mixedCurrencies;
+  if (m)
+    throw new Error(
+      `Statements are in ${m.statements}, the price is in ${m.price}: they cannot be compared`,
+    );
+}
+
 /** One line item of one statement; throws `missingData` when absent. */
 export function requireSeries(
   fund: FundamentalsData | undefined,

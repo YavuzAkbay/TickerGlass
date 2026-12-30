@@ -26,6 +26,7 @@ export class FireQueue {
   private readonly cancels = new Set<() => void>();
   private stopped = false;
   private idle: (() => void)[] = [];
+  private readonly drainWaiters = new Map<string, (() => void)[]>();
 
   constructor(private readonly o: FireQueueOptions) {}
 
@@ -52,6 +53,16 @@ export class FireQueue {
   drop(alertId: string): void {
     const q = this.queues.get(alertId);
     if (q) q.length = 0;
+  }
+
+  /** Resolves when the alert's queue has drained: sent, rejected, dropped, or the queue stopped. */
+  whenDrained(alertId: string): Promise<void> {
+    if (!this.running.has(alertId)) return Promise.resolve();
+    return new Promise((r) => {
+      const waiters = this.drainWaiters.get(alertId);
+      if (waiters) waiters.push(r);
+      else this.drainWaiters.set(alertId, [r]);
+    });
   }
 
   /** Resolves when nothing is queued or in flight. */
@@ -102,6 +113,8 @@ export class FireQueue {
     } finally {
       this.running.delete(alertId);
       if (!this.queues.get(alertId)?.length) this.queues.delete(alertId);
+      for (const r of this.drainWaiters.get(alertId) ?? []) r();
+      this.drainWaiters.delete(alertId);
       if (this.running.size === 0) {
         const done = this.idle;
         this.idle = [];

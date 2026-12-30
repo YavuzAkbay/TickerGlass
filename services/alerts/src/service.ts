@@ -124,6 +124,8 @@ export function createService(deps: ServiceDeps): Service {
   const runners = new Map<string, AlertRunner>();
   const savedRows = new Map<string, StateRow>();
   const reported = new Set<string>();
+  /** Expired alerts whose status post waits for their queued fires: id -> revision. */
+  const expiring = new Map<string, number>();
   const capped = new Set<Series>();
   const cancels: (() => void)[] = [];
   const startedAt = clock.now();
@@ -244,11 +246,29 @@ export function createService(deps: ServiceDeps): Service {
   if (unLive) cancels.push(unLive);
 
   async function report(alert: Alert, status: 'expired' | 'error', reason: string): Promise<void> {
-    detach(alert.id);
+    // The API takes a fire made before the expiry only while the alert is still `active`.
+    const keepFires = status === 'expired';
+    const runner = runners.get(alert.id);
+    const waiting = expiring.get(alert.id);
+    detach(alert.id, keepFires);
     const key = `${alert.id}:${alert.revision}`;
-    if (reported.has(key)) return;
+    if (reported.has(key)) {
+      if (keepFires && waiting !== undefined) expiring.set(alert.id, waiting);
+      return;
+    }
     reported.add(key);
     log.info(`alert ${status}`, { alertId: alert.id, reason });
+    if (keepFires && fires.pendingFor(alert.id).length > 0) {
+      expiring.set(alert.id, alert.revision);
+      if (runner) host.markState(runner); // persisted: a restart resends them
+      await fires.whenDrained(alert.id);
+      // Edited, deleted or already expired server-side meanwhile, or shutting down.
+      if (stopped || expiring.get(alert.id) !== alert.revision) {
+        reported.delete(key);
+        return;
+      }
+      expiring.delete(alert.id);
+    }
     try {
       await api.setStatus(alert.id, { revision: alert.revision, status, reason });
     } catch (err) {
@@ -266,14 +286,17 @@ export function createService(deps: ServiceDeps): Service {
 
   // ------------------------------------------------------ attach / detach
 
-  function detach(id: string): void {
+  function detach(id: string, keepFires = false): void {
+    expiring.delete(id);
     deferred.delete(id);
     suspended.delete(id);
     compiling.delete(id);
     const r = runners.get(id);
     runners.delete(id);
-    fires.drop(id);
-    states.forget(id);
+    if (!keepFires) {
+      fires.drop(id);
+      states.forget(id);
+    }
     for (const [key, s] of seriesMap) {
       if (r) s.removeAlert(id);
       if (s.runners.size === 0) {
@@ -415,6 +438,9 @@ export function createService(deps: ServiceDeps): Service {
     // create series and feeds that stop() already disposed and nothing would ever dispose.
     if (stopped) return;
     if (alert.expiresAt && Date.parse(alert.expiresAt) <= clock.now()) {
+      // Fires a previous run left unsent must be queued before the status is posted.
+      const row = savedRows.get(alert.id);
+      if (row) resendPending([row]);
       void report(alert, 'expired', '');
       return;
     }
@@ -557,7 +583,8 @@ export function createService(deps: ServiceDeps): Service {
     await prepareScripts(a);
     const r = registry.upsert(a);
     if (r === 'same' && (runners.has(a.id) || a.status !== 'active')) return;
-    detach(a.id);
+    if (r === 'same' && expiring.get(a.id) === a.revision) return;
+    detach(a.id, a.status === 'expired');
     if (a.status === 'active') attach(a);
   }
 
@@ -589,7 +616,7 @@ export function createService(deps: ServiceDeps): Service {
       for (const a of diff.removed) detach(a.id);
       const attached = new Set<string>();
       for (const a of [...diff.added, ...diff.changed]) {
-        detach(a.id);
+        detach(a.id, a.status === 'expired');
         attached.add(a.id);
         if (a.status === 'active') attach(a);
       }
@@ -783,6 +810,7 @@ export function createService(deps: ServiceDeps): Service {
       if (!alert || alert.revision !== row.revision) continue;
       for (const p of row.state.pendingFires ?? []) {
         if (p.revision !== row.revision) continue;
+        if (fires.pendingFor(row.alertId).some((j) => j.body.fireId === p.body.fireId)) continue;
         fires.enqueue({ alertId: row.alertId, revision: p.revision, body: p.body });
       }
       const r = runners.get(row.alertId);

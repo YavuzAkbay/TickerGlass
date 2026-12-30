@@ -65,6 +65,17 @@ export const growth = (now: number, before: number): number =>
 export const ratio = (a: number, b: number): number =>
   Number.isFinite(a) && Number.isFinite(b) && b !== 0 ? a / b : NaN;
 
+/**
+ * The statements are in another currency than the shares trade in (TWD against USD; GBP against
+ * GBp is 100x), so no price or market cap can be set against a statement figure. False when
+ * either is unknown.
+ */
+export const mixedCurrencies = (info: {
+  currency?: string | null | undefined;
+  financialCurrency?: string | null | undefined;
+}): boolean =>
+  !!info.currency && !!info.financialCurrency && info.currency !== info.financialCurrency;
+
 /** Columnar daily bars (ascending `time` in unix seconds): what `closeAt` reads. */
 export interface BarColumns {
   length: number;
@@ -179,12 +190,19 @@ export async function fundamentalsReport(chart: PriceHistory): Promise<Record<st
 
   const s = chart.rawStore;
   const price = s.length ? s.close[s.length - 1]! : NaN;
+  const currency = info.currency ?? chart.symbolInfo?.currency ?? null;
+  const mixed = mixedCurrencies({ currency, financialCurrency: info.financialCurrency });
+  if (mixed)
+    notes.push(
+      `statement figures are in ${info.financialCurrency}, price and market cap in ${currency}: multiples comparing them are left out; quote only the provider's trailing P/E`,
+    );
   const out: Record<string, unknown> = {
     symbol,
     ...(info.longName ? { name: info.longName } : {}),
     ...(info.sector ? { sector: info.sector } : {}),
     ...(info.industry ? { industry: info.industry } : {}),
-    currency: info.currency ?? chart.symbolInfo?.currency ?? null,
+    currency,
+    ...(info.financialCurrency ? { statementCurrency: info.financialCurrency } : {}),
     price: fix(price, 4),
     priceDate: s.length ? date(s.time[s.length - 1]!) : null,
   };
@@ -252,7 +270,7 @@ export async function fundamentalsReport(chart: PriceHistory): Promise<Record<st
 
     const pe = eps && eps.v > 0 ? price / eps.v : NaN;
     const epsGrowth = tEps && eps ? growth(eps.v, yearBefore(tEps, eps.t, b)) : NaN;
-    out.valuationNow = {
+    const own = {
       peTrailing: fix(pe),
       ...(eps && eps.v <= 0 ? { peNote: 'trailing EPS is negative: P/E is not meaningful' } : {}),
       peForwardProvider: fix(info.forwardPE ?? NaN),
@@ -262,10 +280,13 @@ export async function fundamentalsReport(chart: PriceHistory): Promise<Record<st
       earningsYieldPct: pct(ratio(ni?.v ?? NaN, marketCap) * 100),
       fcfYieldPct: pct(ratio(fcf?.v ?? NaN, marketCap) * 100),
     };
+    out.valuationNow = mixed
+      ? { peTrailing: fix(info.trailingPE ?? NaN), peForwardProvider: fix(info.forwardPE ?? NaN) }
+      : own;
 
     // The same multiples at each past period, at the close of the day its figures were public: the
     // stock against itself.
-    if (tEps) {
+    if (tEps && !mixed) {
       // Priced when the figures became public (filing date), not at the fiscal period end.
       const hist = tEps.periods
         .map((t, k) => ({

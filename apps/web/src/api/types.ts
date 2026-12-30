@@ -55,6 +55,8 @@ export interface FundamentalsInfo {
   longBusinessSummary?: string | null;
   longName?: string | null;
   currency?: string | null;
+  /** The currency of the statements, when the provider says ("GBP" for shares priced in "GBp"). */
+  financialCurrency?: string | null;
 }
 
 /**

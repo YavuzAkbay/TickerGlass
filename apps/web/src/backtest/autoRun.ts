@@ -96,6 +96,8 @@ export function useAutoRun(strategy: Strategy | null) {
   const chart = useChartStore((s) => s.chart);
   const symbol = useChartView((s) => s.symbol);
   const interval = useChartView((s) => s.interval);
+  // ChartView hands it to the engine as the store changes, so it is applied before this re-runs.
+  const chartType = useChartView((s) => s.chartType);
   const instances = useIndicatorStore((s) => s.instances);
   const { ref: background, version } = useBackground(strategy, instances);
   const [bars, setBars] = useState(0);
@@ -153,7 +155,7 @@ export function useAutoRun(strategy: Strategy | null) {
       window.clearTimeout(timer);
       setPending(false);
     };
-  }, [strategy, chart, symbol, interval, instances, bars, version, timed]);
+  }, [strategy, chart, symbol, interval, chartType, instances, bars, version, timed]);
 
   return {
     pending,

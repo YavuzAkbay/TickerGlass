@@ -1,6 +1,13 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Chart } from './chart';
-import type { Bar, BarListener, DataFeed, GetBarsResult, SymbolInfo } from './types';
+import type {
+  Bar,
+  BarListener,
+  DataFeed,
+  GetBarsRequest,
+  GetBarsResult,
+  SymbolInfo,
+} from './types';
 
 // ---------------------------------------------------------------------------
 // Just enough DOM to render frames into no-op 2D contexts.
@@ -198,5 +205,84 @@ describe('destroy', () => {
     await loading;
     expect(subscribed).toBe(0);
     expect(chart.store.length).toBe(0);
+  });
+});
+
+describe('history paging during a load', () => {
+  type Paging = { loadMore(): Promise<number> };
+
+  /** A feed whose matching requests wait until released. */
+  function gated(hold: (req: GetBarsRequest) => boolean) {
+    const requests: GetBarsRequest[] = [];
+    const held: (() => void)[] = [];
+    const resyncs: (() => void)[] = [];
+    const feedFor: DataFeed = {
+      ...feed,
+      getBars: async (req) => {
+        requests.push(req);
+        if (hold(req)) await new Promise<void>((r) => held.push(r));
+        return { bars: columns(req.to === undefined ? 50 : 0), hasMore: true };
+      },
+      subscribe: (_req, _last, _onBar, onResync) => {
+        if (onResync) resyncs.push(onResync);
+        return () => undefined;
+      },
+    };
+    return { feed: feedFor, requests, held, resyncs };
+  }
+
+  async function open(source: DataFeed) {
+    const { Chart } = await import('./chart');
+    const chart = new Chart(new FakeEl() as unknown as HTMLElement, source);
+    charts.push(chart);
+    await chart.setSymbol('AAA');
+    return chart;
+  }
+
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('does not page while a symbol load is pending', async () => {
+    const g = gated((req) => req.symbol === 'BBB');
+    const chart = await open(g.feed);
+    const loading = chart.setSymbol('BBB');
+    await settle();
+    void (chart as unknown as Paging).loadMore();
+    await settle();
+    expect(g.requests.filter((r) => r.to !== undefined)).toEqual([]);
+    for (const release of g.held) release();
+    await loading;
+  });
+
+  it('does not hand a superseded page request to the new series, nor let it clear its own', async () => {
+    const g = gated((req) => req.to !== undefined);
+    const chart = await open(g.feed);
+    const paging = chart as unknown as Paging;
+    const old = paging.loadMore();
+    await chart.setSymbol('BBB');
+    const next = paging.loadMore();
+    expect(next).not.toBe(old);
+    expect(g.requests.filter((r) => r.to !== undefined).map((r) => r.symbol)).toEqual([
+      'AAA',
+      'BBB',
+    ]);
+    g.held[0]!();
+    await old;
+    expect(paging.loadMore()).toBe(next);
+    g.held[1]!();
+    await next;
+  });
+
+  it('drops a queued resync when another load starts', async () => {
+    const g = gated((req) => req.fresh === true || req.symbol === 'BBB');
+    const chart = await open(g.feed);
+    g.resyncs[0]!();
+    g.resyncs[0]!(); // queued behind the first
+    const loading = chart.setSymbol('BBB');
+    await settle();
+    g.held[0]!(); // the first resync (old series) finishes
+    await settle();
+    expect(g.requests.filter((r) => r.fresh && r.symbol === 'BBB')).toEqual([]);
+    for (const release of g.held) release();
+    await loading;
   });
 });

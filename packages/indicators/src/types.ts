@@ -695,6 +695,11 @@ export interface FundamentalsData {
    * filed, so per-share series are put on the bars' basis with these.
    */
   readonly splits?: readonly SplitData[];
+  /**
+   * Set when the statements are in another currency than the bars (TWD against USD, GBP against
+   * GBp): a price must not be divided by a statement figure then.
+   */
+  readonly mixedCurrencies?: { readonly statements: string; readonly price: string };
 }
 
 /** One listed expiry of the options term structure. */

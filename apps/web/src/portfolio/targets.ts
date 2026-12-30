@@ -7,7 +7,7 @@ import type { Classify } from './allocation';
 import { cashInBase, rebalanceHoldings } from './rebalanceInputs';
 import { openComposer, type RebalanceMode } from './store';
 
-export type PlanNote = 'onTarget' | 'inBand' | 'noSells' | 'tooSmall';
+export type PlanNote = 'onTarget' | 'inBand' | 'noSells' | 'tooSmall' | 'unpriced';
 
 export interface HoldingPlan {
   /** Share of the whole portfolio, cash included, and its target; null with sector targets. */
@@ -47,7 +47,9 @@ export function holdingPlans(
               ? mode === 'cash' && line.driftPct > 0.05
                 ? 'noSells'
                 : 'onTarget'
-              : 'tooSmall';
+              : line.status === 'unpriced'
+                ? 'unpriced'
+                : 'tooSmall';
       out.set(symbol, {
         weight: level === 'holding' ? line.currentPct : null,
         target: level === 'holding' ? line.targetPct : null,

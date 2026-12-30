@@ -97,7 +97,9 @@ export function AlertLog() {
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, shown.length]);
+    // All loaded entries, not the filtered ones: a page with no match must still lead to the
+    // next. A page that adds nothing changes neither, so it cannot loop.
+  }, [hasMore, log.length]);
 
   return (
     <div className="al-log">

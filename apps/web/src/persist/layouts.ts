@@ -172,6 +172,10 @@ export class LayoutSession {
   private settleUntil = 0;
   /** The current layout was deleted on the server: saves stop, the state is kept aside. */
   private orphaned = false;
+  /** Operations that switch or re-apply the layout run one at a time, in request order. */
+  private queue: Promise<unknown> = Promise.resolve();
+  /** Latest `load` requested: an earlier one that has not switched yet gives up. */
+  private loadSeq = 0;
   private readonly now: () => number;
 
   constructor(opts: LayoutSessionOptions) {
@@ -194,6 +198,13 @@ export class LayoutSession {
     return !!this.saver;
   }
 
+  /** Not reentrant: `op` must not call another queued method. */
+  private exclusive<T>(op: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(op);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
   /**
    * Load the last-used layout (creating "Untitled" when there is none) and
    * apply it. Unsynced local edits of the same layout are pushed instead, so
@@ -205,7 +216,9 @@ export class LayoutSession {
   start(opts: { fromLocal?: string | undefined } = {}): Promise<boolean> {
     // Connected already: reconnect attempts must not re-apply the server state.
     if (this.saver) return Promise.resolve(true);
-    this.starting ??= this.doStart(opts.fromLocal).finally(() => (this.starting = null));
+    this.starting ??= this.exclusive(() => this.doStart(opts.fromLocal)).finally(
+      () => (this.starting = null),
+    );
     return this.starting;
   }
 
@@ -440,7 +453,11 @@ export class LayoutSession {
   }
 
   /** Create a layout from the kept orphan state and switch to it. */
-  async restoreOrphan(): Promise<void> {
+  restoreOrphan(): Promise<void> {
+    return this.exclusive(() => this.doRestoreOrphan());
+  }
+
+  private async doRestoreOrphan(): Promise<void> {
     const raw = readJson<unknown>(this.storage.get(LAYOUT_ORPHAN_KEY));
     const name = isObj(raw) && typeof raw.name === 'string' ? raw.name : DEFAULT_LAYOUT_NAME;
     const state = isObj(raw) ? parseLayoutState(raw.state) : null;
@@ -500,8 +517,8 @@ export class LayoutSession {
       }
     };
     this.notify.conflict('This layout was changed in another tab or on another device.', [
-      { label: 'Reload', run: () => void reload() },
-      { label: 'Overwrite', run: () => void overwrite() },
+      { label: 'Reload', run: () => void this.exclusive(reload) },
+      { label: 'Overwrite', run: () => void this.exclusive(overwrite) },
     ]);
   }
 
@@ -529,7 +546,11 @@ export class LayoutSession {
   }
 
   /** The current state under a new name, which becomes current. */
-  async saveAs(name: string): Promise<void> {
+  saveAs(name: string): Promise<void> {
+    return this.exclusive(() => this.createAndOpen(name));
+  }
+
+  private async createAndOpen(name: string): Promise<void> {
     this.requireOnline();
     await this.settle();
     // Fresh chart ids: chart-bound drawings stay with the source layout.
@@ -546,48 +567,53 @@ export class LayoutSession {
   async rename(name: string): Promise<void> {
     const saver = this.requireOnline();
     const out = await this.api.renameLayout(saver.id, name);
+    // Switched meanwhile: the name belongs to the previous layout.
+    if (saver !== this.saver) return;
     if (this.cache) this.writeCache({ ...this.cache, name: out.name });
     useLayoutStatus.setState({ current: { id: saver.id, name: out.name } });
   }
 
   /** Copy the current layout (after saving it) and switch to the copy. */
-  async copy(name: string): Promise<void> {
-    this.requireOnline();
-    await this.settle();
-    // Fresh chart ids: chart-bound drawings stay with the source layout.
-    const state = rekeyChartIds(this.capture());
-    const layout = await this.api.createLayout({
-      name,
-      state,
-      schemaVersion: LAYOUT_SCHEMA_VERSION,
-    });
-    await this.api.setLastUsedLayout(layout.id);
-    await this.open(layout, state, layout.revision);
+  copy(name: string): Promise<void> {
+    return this.exclusive(() => this.createAndOpen(name));
   }
 
   /**
    * Switch to layout `id`. With unsaved changes that could not be saved,
    * `confirmDiscard` decides whether to continue. Resolves false if not switched.
    */
-  async load(
+  load(id: string, confirmDiscard: () => Promise<boolean> = async () => true): Promise<boolean> {
+    const seq = ++this.loadSeq;
+    return this.exclusive(() => this.switchTo(id, confirmDiscard, () => seq !== this.loadSeq));
+  }
+
+  private async switchTo(
     id: string,
-    confirmDiscard: () => Promise<boolean> = async () => true,
+    confirmDiscard: () => Promise<boolean>,
+    superseded: () => boolean,
   ): Promise<boolean> {
     const saver = this.requireOnline();
+    if (superseded()) return false;
     if (id === saver.id) return true;
-    if (!(await this.settle()) && !(await confirmDiscard())) return false;
+    const mayLeave = async () =>
+      (await this.settle()) || (!superseded() && (await confirmDiscard()));
+    if (!(await mayLeave())) return false;
     const layout = await this.api.getLayout(id);
     const state = parseLayoutState(layout.state, layout.schemaVersion);
     if (!state) throw new Error('This layout was saved by a newer version of the app');
     // Edits made while the layout loaded belong to the old one: save them too.
-    if (!(await this.settle()) && !(await confirmDiscard())) return false;
+    if (!(await mayLeave()) || superseded()) return false;
     await this.api.setLastUsedLayout(id);
     await this.open(layout, state, layout.revision);
     return true;
   }
 
   /** Delete layout `id`; deleting the current one switches to the newest other (or a new one). */
-  async remove(id: string): Promise<void> {
+  remove(id: string): Promise<void> {
+    return this.exclusive(() => this.doRemove(id));
+  }
+
+  private async doRemove(id: string): Promise<void> {
     const saver = this.requireOnline();
     if (id !== saver.id) {
       await this.api.deleteLayout(id);

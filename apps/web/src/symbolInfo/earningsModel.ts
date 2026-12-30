@@ -383,6 +383,8 @@ export function earningsBrief(o: {
   trend: QuarterTrend | null;
   history: EpsHistory | null;
   currency?: string | null;
+  /** Of the quarterly statements, when known (an ADR reports in its home currency). */
+  statementCurrency?: string | null;
 }): string {
   const { report: r, reaction: x, trend: tr, history: h } = o;
   const cur = o.currency ? ` ${o.currency}` : '';
@@ -406,7 +408,9 @@ export function earningsBrief(o: {
   );
   if (x?.sessionOpen) lines.push('Reaction session still open; day move is intraday.');
   lines.push('');
-  lines.push('Quarterly trend (oldest to newest; revenue and net income in currency units)');
+  lines.push(
+    `Quarterly trend (oldest to newest; statement figures in ${o.statementCurrency || 'currency units'})`,
+  );
   if (tr && tr.quarters.length) {
     for (const q of tr.quarters)
       lines.push(
@@ -465,6 +469,7 @@ export function buildRecap(o: {
     trend,
     history,
     currency: info?.currency ?? null,
+    statementCurrency: info?.financialCurrency ?? null,
   });
   return { report, reaction: rx, trend, history, brief };
 }

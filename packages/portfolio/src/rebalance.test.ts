@@ -152,6 +152,53 @@ describe('rebalance, full mode', () => {
   });
 });
 
+describe('rebalance with an unpriced holding', () => {
+  const off = (symbol: string, group = 'Tech') =>
+    h(symbol, 5, 1, { value: null, price: null, group });
+
+  it('never plans its own line, and sells nothing against the short total', () => {
+    const r = run({
+      weights: { A: 40, OFF: 30, NEW: 10 },
+      cash: 1000,
+      holdings: [h('A', 90, 10), off('OFF')],
+    });
+    expect(line(r, 'OFF')).toMatchObject({ status: 'unpriced', planned: 0, trades: [] });
+    // A looks overweight, but only because OFF is missing from the total.
+    expect(line(r, 'A')).toMatchObject({ status: 'unpriced', planned: 0, trades: [] });
+    // A target that really is not held can still be bought, from the spare cash.
+    expect(line(r, 'NEW').trades).toEqual([
+      { symbol: 'NEW', side: 'buy', amount: 190, shares: null, price: null },
+    ]);
+    expect(r.unpriced).toEqual(['OFF']);
+  });
+
+  it('keeps buys within the spare cash in full mode', () => {
+    // Without the sell of A nothing funds more than the 100 above the cash target.
+    const r = run({
+      weights: { A: 50, B: 40 },
+      cash: 200,
+      holdings: [h('A', 80, 10), off('OFF')],
+    });
+    expect(line(r, 'B').planned).toBe(100);
+    expect(r.cashAfter).toBe(100);
+    const broke = run({ weights: { B: 100 }, holdings: [h('A', 80, 10), off('OFF')] });
+    expect(line(broke, 'B')).toMatchObject({ status: 'unpriced', planned: 0 });
+  });
+
+  it('leaves a sector that contains one untraded', () => {
+    const r = run({
+      level: 'sector',
+      weights: { Tech: 80, Health: 10, Energy: 10 },
+      cash: 1000,
+      holdings: [h('A', 10, 10), off('OFF'), off('OIL', 'Energy')],
+    });
+    for (const key of ['Tech', 'Energy'])
+      expect(line(r, key)).toMatchObject({ status: 'unpriced', planned: 0, trades: [] });
+    expect(line(r, 'Health').status).toBe('nothing');
+    expect(r.trades).toEqual([]);
+  });
+});
+
 describe('rebalance, new cash only', () => {
   const holdings = [h('A', 50, 100), h('B', 60, 50), h('C', 100, 10)];
   const weights = { A: 40, B: 30, C: 20 };
