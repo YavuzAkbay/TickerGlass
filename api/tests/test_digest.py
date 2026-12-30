@@ -11,12 +11,15 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from multiuser import Multi, _build, owner_id, system_maker
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 from test_notifications import FakeNet, net, settings  # noqa: F401
 
+from tickerglass_api import db
 from tickerglass_api import models as m
 from tickerglass_api.ai.base import AiUnavailable, ModelInfo
 from tickerglass_api.ai.config import AiRuntime
@@ -653,7 +656,8 @@ def test_ai_cloud_rate_limit_is_respected() -> None:
 
 
 @pytest.fixture
-def multi_ntfy(make_client: Callable[..., TestClient]) -> Multi:
+def multi_ntfy(make_client: Callable[..., TestClient], net: FakeNet) -> Multi:  # noqa: F811
+    # `net`: the app's dispatcher delivers to the fake, never over the network.
     return _build(make_client, ntfy_url="https://ntfy.example/t")
 
 
@@ -1337,3 +1341,61 @@ def test_crypto_of_the_last_utc_day_is_shown_with_its_date(engine: Engine) -> No
     again = j.send_one(alice, DigestPrefs(close=True), "close", CLOSE_DAY, replace=True)
     assert again is not None and "\nCrypto\nETH-USD +1.00%" in again.body
     assert "BTC-USD" not in again.body
+
+
+def test_alerts_fired_after_the_log_was_cleared_are_not_missed(engine: Engine) -> None:
+    alice = owner_id(engine)
+    prefs = DigestPrefs(close=True, channels=["ntfy"])
+    j = job(engine)
+    for i in range(2):
+        fire_alert(engine, alice, f"old{i}", f"old {i}", NOW - timedelta(hours=3))
+    first = j.send_one(alice, prefs, "close", date(2026, 12, 14), replace=True)
+    assert first is not None and first.alert_cursor > 0
+    with system_maker(engine)() as s:
+        s.execute(delete(m.AlertLog))
+        s.commit()
+    # More than were cleared, so reused ids would pass the old cursor. One was delivered late.
+    fire_alert(engine, alice, "late", "new late", NOW - timedelta(days=3))
+    for i in range(2):
+        fire_alert(engine, alice, f"new{i}", f"new {i}", NOW)
+    second = j.send_one(alice, prefs, "close", CLOSE_DAY, replace=True)
+    assert second is not None
+    assert all(name in second.body for name in ("new late", "new 0", "new 1"))
+
+
+def test_migration_stops_id_reuse_and_keeps_deliveries(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path}/old.db"
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(db.__file__).parent / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "c4e8a1f7d930")
+    eng = make_engine(url)
+    alice = owner_id(eng)
+    fire_alert(eng, alice, "f1", "one", NOW)
+    with system_maker(eng)() as s:
+        [log_id] = s.scalars(select(m.AlertLog.id))
+        s.add(
+            m.AlertDelivery(
+                log_id=log_id, channel="ntfy", status="sent", attempts=1, next_attempt_at=NOW
+            )
+        )
+        s.add(
+            m.Digest(
+                owner_id=alice,
+                edition="close",
+                day=CLOSE_DAY,
+                created_at=NOW,
+                subject="s",
+                body="b",
+                sections={},
+                status="queued",
+                alert_cursor=log_id + 5,  # the log was cleared after this digest
+            )
+        )
+        s.commit()
+    command.upgrade(cfg, "head")
+    fire_alert(eng, alice, "f2", "two", NOW)
+    assert len(deliveries(eng)) == 1
+    with system_maker(eng)() as s:
+        assert s.scalar(select(func.max(m.AlertLog.id))) == log_id + 6
+    eng.dispose()

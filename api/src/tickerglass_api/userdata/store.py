@@ -381,7 +381,8 @@ def import_bundle(
     overwritten (revision bumped), the rest is created (watchlists match by id,
     flags by symbol; portfolios, their transactions and journal entries by id). replace: the
     tables of the sections present in the bundle are emptied first (replacing `portfolios` also
-    empties transactions and journal entries); absent sections are left alone (so
+    empties transactions and journal entries; portfolios that come back under their id keep
+    their broker connections, which bundles do not carry); absent sections are left alone (so
     `{"version": 1, "app": "tickerglass"}` changes nothing).
     """
     if not 1 <= bundle.version <= s.BUNDLE_VERSION:
@@ -418,7 +419,10 @@ def import_bundle(
 
     summary = s.ImportSummary(mode=mode, dry_run=False)
     touched = touched if touched is not None else Touched()
+    connections: list[dict[str, Any]] = []
     if mode == "replace":
+        if "portfolios" in bundle.model_fields_set:
+            connections = _take_connections(session, [x.id for x in bundle.portfolios])
         for section, model in SECTIONS.items():
             if section not in bundle.model_fields_set and not (
                 section in _PORTFOLIO_CHILDREN and "portfolios" in bundle.model_fields_set
@@ -683,6 +687,7 @@ def import_bundle(
         )
     except pf.PortfolioBundleError as exc:
         raise BundleError(str(exc)) from exc
+    session.add_all(m.BrokerConnection(**values) for values in connections)
     summary.portfolios.created, summary.portfolios.updated = (
         tally.portfolios_created,
         tally.portfolios_updated,
@@ -716,6 +721,19 @@ def import_bundle(
     touched.alerts_deleted -= touched.alerts
     touched.drawings_deleted -= touched.drawings
     return summary
+
+
+def _take_connections(session: Session, portfolio_ids: list[str]) -> list[dict[str, Any]]:
+    """Every column of the owner's broker connections of `portfolio_ids`, to store them again
+    after a replace: deleting the portfolios cascades to them."""
+    rows = session.scalars(
+        select(m.BrokerConnection).where(m.BrokerConnection.portfolio_id.in_(portfolio_ids))
+    ).all()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        out.append({c.key: getattr(row, c.key) for c in m.BrokerConnection.__table__.columns})
+        session.expunge(row)
+    return out
 
 
 def _check_screen_webhooks(settings: Settings, screens: list[sc.BundleScreen]) -> None:

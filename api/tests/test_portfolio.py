@@ -2,10 +2,15 @@
 
 import base64
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from multiuser import system_maker
+from sqlalchemy import select
+
+from tickerglass_api import models as m
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
@@ -1098,3 +1103,50 @@ def test_malformed_stored_targets_read_as_none(client: TestClient) -> None:
     res = client.get("/api/portfolios")
     assert res.status_code == 200 and res.json()[0]["targets"] is None
     assert client.get(f"/api/portfolios/{p['id']}").json()["targets"] is None
+
+
+def test_bundle_replace_keeps_broker_connections_of_imported_portfolios(
+    client: TestClient,
+) -> None:
+    kept = client.post("/api/portfolios", json={"name": "Kept", "baseCurrency": "USD"}).json()
+    gone = client.post("/api/portfolios", json={"name": "Gone", "baseCurrency": "USD"}).json()
+    bundle = client.get("/api/export").json()
+    bundle["portfolios"] = [p for p in bundle["portfolios"] if p["id"] == kept["id"]]
+    engine = client.app.state.engine  # type: ignore[attr-defined]
+    columns = [c.key for c in m.BrokerConnection.__table__.columns]
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    with system_maker(engine)() as s:
+        owner = s.scalars(select(m.Portfolio.owner_id)).first()
+        for pid in (kept["id"], gone["id"]):
+            s.add(
+                m.BrokerConnection(
+                    id=f"c-{pid}"[:36],
+                    owner_id=owner,
+                    portfolio_id=pid,
+                    broker="alpaca",
+                    label="Main",
+                    config={"paper": True},
+                    secret_enc="sealed",
+                    secret_hint="abcd",
+                    auto_sync=True,
+                    cursor="2026-11-30",
+                    last_status="ok",
+                    last_result={"imported": 3},
+                    last_sync_at=now,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        s.commit()
+
+    def stored() -> list[dict[str, Any]]:
+        with system_maker(engine)() as s:
+            return [
+                {c: getattr(r, c) for c in columns} for r in s.scalars(select(m.BrokerConnection))
+            ]
+
+    before = [r for r in stored() if r["portfolio_id"] == kept["id"]]
+    res = client.post("/api/import", params={"mode": "replace", "confirm": True}, json=bundle)
+    assert res.status_code == 200, res.text
+    assert res.json()["portfolios"]["deleted"] == 2 and res.json()["portfolios"]["created"] == 1
+    assert stored() == before

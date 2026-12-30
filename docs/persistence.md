@@ -152,6 +152,8 @@ replace everything. `dryRun=true` returns the same summary and rolls back.
 - `userScripts` is additive too: `merge` matches by id, `replace` empties the table only when the key is present.
   Duplicate ids or an id that is not `[A-Za-z0-9_-]{1,36}` -> 422 (ids are referenced by indicator instances, so
   they are never regenerated).
+- Bundles carry no broker connections (they hold credentials). `replace` keeps the connections of the
+  portfolios that come back under their id and removes those of portfolios not in the bundle.
 - Import and export are per user. Everything lands under the signed-in user; `replace` deletes only their rows.
   A client id of the bundle that belongs to another user (a file exported by someone else) is stored under a fresh
   id: layouts, notes, watchlists, alerts, screens, portfolios, transactions, journal entries and drawings (a

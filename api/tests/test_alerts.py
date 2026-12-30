@@ -499,6 +499,29 @@ def test_fire_after_expiry_with_earlier_fired_at_is_accepted(client: TestClient)
     assert late.json()["detail"]["current"]["status"] == "expired"
 
 
+def test_fire_made_before_a_sweep_expired_the_alert_is_accepted(client: TestClient) -> None:
+    """The service retries a fire while the API is down; a list sweeps the alert first."""
+    a = create(client, id="a1", expiresAt=(datetime.now(UTC) + timedelta(hours=1)).isoformat())
+    a["revision"] = 3
+    with engine_of(client).begin() as conn:
+        conn.execute(
+            update(m.Alert)
+            .where(m.Alert.id == "a1")
+            .values(revision=3, expires_at=datetime.now(UTC) - timedelta(minutes=1))
+        )
+    swept = client.get("/api/alerts/a1").json()
+    assert (swept["status"], swept["revision"]) == ("expired", 4)
+    early = (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert fire(client, a, firedAt=early).status_code == 200
+    assert client.get("/api/alerts/a1").json()["status"] == "expired"
+    # Not one made after the expiry, nor one of an older version of the alert.
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert fire(client, a, "f2", firedAt=now).status_code == 409
+    old = {**a, "revision": 2}
+    assert fire(client, old, "f3", firedAt=early).status_code == 409
+    assert count(client, m.AlertLog) == 1
+
+
 def test_fire_creates_deliveries_for_enabled_channels(
     make_client: Callable[..., TestClient],
 ) -> None:

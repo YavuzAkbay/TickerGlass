@@ -72,9 +72,12 @@ members beyond the cap, and symbols the screener does not know, are not part of 
 of the "half of the members" coverage test. A universe with no day of enough coverage is logged as a
 warning.
 
-A stored day's row is only replaced by an equal-or-fuller recomputation (at least as many members
-counted). A degraded run, where many members have no recent bars, therefore cannot overwrite a better
-earlier row, while days not stored yet are still written.
+A stored day is only updated by an equal-or-fuller recomputation, column group by column group:
+the advance/decline counts when at least as many members were counted, and each of the 20, 50 and
+200-day and new high/low figures when its own denominator is at least the stored one. A degraded run,
+where many members have no recent bars, therefore cannot overwrite a better earlier row, and neither
+can the oldest days of a run's bar window, which lack the bars the averages and highs/lows need. Days
+not stored yet are still written.
 
 A breadth failure is logged and never fails the run. Changing the data provider clears the stored
 rows together with the screener snapshots; the manual cache clear (`POST /api/server/cache/clear`)

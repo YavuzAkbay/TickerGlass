@@ -439,6 +439,8 @@ class AlertLog(Base):
     """One fire. Outlives its alert (`alert_id` is deliberately not a foreign key)."""
 
     __tablename__ = "alert_log"
+    #: Ids of deleted entries are never used again: `Digest.alert_cursor` compares with them.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     owner_id: Mapped[str] = _owner()
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -769,6 +771,9 @@ class FilingAlert(Base):
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     #: The newest filing announced; the job also looks one day behind it for late arrivals.
     cursor: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    #: Announced filings of the look-back window: accession -> arrival time (ISO). The alert
+    #: log cannot tell, the user may clear it. NULL: no pass has recorded them yet.
+    announced: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

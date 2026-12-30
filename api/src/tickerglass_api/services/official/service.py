@@ -121,6 +121,10 @@ class OfficialService:
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="official")
         self._queued: set[str] = set()
         self._queued_lock = threading.Lock()
+        #: Failures of series that were never stored (they have no row to hold `next_check_at`):
+        #: symbol -> (failures, earliest time `quotes` queues it again).
+        self._retry: dict[str, tuple[int, datetime]] = {}
+        self._retry_lock = threading.Lock()
 
     @property
     def _engine(self) -> Engine:
@@ -267,6 +271,9 @@ class OfficialService:
 
         def run() -> None:
             try:
+                # A download queued before this one may have failed for it meanwhile.
+                if self._backing_off(series.symbol):
+                    return
                 self._download(series)
             except ProviderError as exc:
                 log.info("could not refresh %s: %s", series.symbol, exc)
@@ -310,6 +317,7 @@ class OfficialService:
                     if answer.body is None:
                         gate.succeeded()
                         self._unchanged(wanted.symbol)
+                        self._succeeded(wanted.symbol)
                         return
                     validator = answer.validator if alone else ""
                     if source.id in RELEASES:
@@ -408,6 +416,7 @@ class OfficialService:
                         validator=f"{__version__} {validator}" if validator else None,
                     )
                 )
+                self._succeeded(x.symbol)
         return errors
 
     def _postpone(self, batch: Sequence[Series], error: str) -> None:
@@ -416,15 +425,26 @@ class OfficialService:
                 self._mark_failed(s, x.symbol, error)
 
     def _mark_failed(self, s: Session, symbol: str, error: str) -> None:
-        """Try a stored series again later. One that was never stored has no row: the next
-        request for it tries again, within the agency's limits."""
+        """Try the series again later. One that was never stored has no row: it is remembered
+        in memory, which holds back `quotes` but not opening it."""
         state = s.get(OfficialSeries, symbol)
         if state is None:
+            with self._retry_lock:
+                failures = self._retry[symbol][0] if symbol in self._retry else 0
+                self._retry[symbol] = (failures + 1, self.now() + _backoff(failures))
             return
-        wait = min(REFRESH_EVERY, RETRY_FIRST * 2 ** min(state.failures, 10))
-        state.next_check_at = self.now() + wait
+        state.next_check_at = self.now() + _backoff(state.failures)
         state.failures += 1
         state.error = error[:200]
+
+    def _backing_off(self, symbol: str) -> bool:
+        with self._retry_lock:
+            found = self._retry.get(symbol)
+        return found is not None and found[1] > self.now()
+
+    def _succeeded(self, symbol: str) -> None:
+        with self._retry_lock:
+            self._retry.pop(symbol, None)
 
     # -- market reads --------------------------------------------------------
 
@@ -475,8 +495,9 @@ class OfficialService:
             if series is None or series.area.code not in ticked:
                 continue
             with Session(self._engine) as s:
-                if self._due(s, series.base.symbol)[1]:
-                    self._refresh_later(series.base)
+                due = self._due(s, series.base.symbol)[1]
+            if due and not self._backing_off(series.base.symbol):
+                self._refresh_later(series.base)
             last = self._values(series)[-2:]
             if not last:
                 continue
@@ -576,6 +597,10 @@ class OfficialService:
         return tuple(  # type: ignore[return-value]
             [row for _, _, row in sorted(rows, key=lambda r: r[:2])] for rows in (first, rest)
         )
+
+
+def _backoff(failures: int) -> timedelta:
+    return min(REFRESH_EVERY, RETRY_FIRST * (1 << min(failures, 10)))
 
 
 def _found_row(series: Series, on: bool) -> Row:

@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, time
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import Engine, delete, func, select
+from sqlalchemy import Engine, case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -72,6 +72,12 @@ _COUNT_COLUMNS = (
     "lows",
     "n52",
 )
+#: The column that decides whether a recomputed value replaces the stored one: the metric's
+#: own denominator; `members` for every other column.
+_GUARDS = {
+    **{f"{c}{n}": f"n{n}" for n in (20, 50, 200) for c in ("above", "n")},
+    **dict.fromkeys(("highs", "lows", "n52"), "n52"),
+}
 
 Row = dict[str, Any]
 Symbol = tuple[str, str]
@@ -120,10 +126,11 @@ def load_universes(session: Session, tracked: Sequence[str]) -> list[Universe]:
 
 
 def write_rows(session: Session, universe: str, rows: Sequence[DayCounts], now: datetime) -> int:
-    """Insert the count rows of `universe`, or replace a stored day only by a row that counted at
-    least as many members (a degraded run never lowers coverage); in the caller's transaction.
-    SQLite and Postgres: `ON CONFLICT DO UPDATE ... WHERE`; other dialects: read and merge.
-    Returns how many rows were offered."""
+    """Insert the count rows of `universe`, or update a stored day column group by column group,
+    each only when its denominator is at least the stored one (`_GUARDS`); in the caller's
+    transaction. So neither a degraded run nor the oldest days of a shorter bar window (no
+    warm-up for the averages and highs/lows) lowers coverage. SQLite and Postgres:
+    `ON CONFLICT DO UPDATE`; other dialects: read and merge. Returns how many rows were offered."""
     records = [
         {
             "universe": universe,
@@ -139,17 +146,33 @@ def write_rows(session: Session, universe: str, rows: Sequence[DayCounts], now: 
         if dialect in ("sqlite", "postgresql"):
             insert = pg_insert if dialect == "postgresql" else sqlite_insert
             stmt = insert(BreadthDaily).values(chunk)
+            table = BreadthDaily.__table__.c
             stmt = stmt.on_conflict_do_update(
                 index_elements=["universe", "day"],
-                set_={c: stmt.excluded[c] for c in (*_COUNT_COLUMNS, "computed_at")},
-                where=stmt.excluded.members >= BreadthDaily.members,
+                # Every expression reads the row as it was before the update.
+                set_={
+                    c: case(
+                        (stmt.excluded[g] >= table[g], stmt.excluded[c]),
+                        else_=table[c],
+                    )
+                    for c in (*_COUNT_COLUMNS, "computed_at")
+                    for g in (_GUARDS.get(c, "members"),)
+                },
             )
             session.execute(stmt)
         else:
             for record in chunk:
                 old = session.get(BreadthDaily, (universe, record["day"]))
-                if old is None or record["members"] >= old.members:
+                if old is None:
                     session.merge(BreadthDaily(**record))
+                    continue
+                accepted = [
+                    c
+                    for c in (*_COUNT_COLUMNS, "computed_at")
+                    if record[g := _GUARDS.get(c, "members")] >= getattr(old, g)
+                ]
+                for c in accepted:
+                    setattr(old, c, record[c])
     return len(records)
 
 

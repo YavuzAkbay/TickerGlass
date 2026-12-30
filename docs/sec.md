@@ -119,9 +119,9 @@ one alert-log entry per new filing of the alert's groups, oldest first, at most 
 pass. A filing is new when SEC accepted it after the moment the alert started watching, and
 within one day of the alert's cursor (the newest filing announced), so late arrivals and
 filings sharing a timestamp are not lost; a filing without a time counts as accepted at the end
-of its filing day. Announced filings are skipped by their fire id, so the overlap fires nothing
-twice. If the user's alert log is pruned (`ALERTS_LOG_MAX`) below the entries of the last day,
-filings of that day could be announced again. Entries have `kind` `filing` (not part of the log API's JSON), the symbol, the
+of its filing day. The alert itself remembers the filings it announced inside that window, so the
+overlap fires nothing twice, also after the user clears the alert log or it is pruned
+(`ALERTS_LOG_MAX`). Entries have `kind` `filing` (not part of the log API's JSON), the symbol, the
 message `AAPL filed 8-K · Items 2.02, 9.01` and `values` `{form, group, accession, url, items}`;
 they are delivered through the alert's channels like any other fire.
 

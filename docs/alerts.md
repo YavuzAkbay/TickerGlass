@@ -268,7 +268,9 @@ One transaction:
 1. `fire_id` already logged -> 200 with the existing entry (idempotent retry; nothing else happens).
 2. `UPDATE alerts SET fire_count = fire_count + 1, last_fired_at = :firedAt, status = CASE WHEN :final THEN
 'triggered' ELSE status END, revision = revision + CASE WHEN :final THEN 1 ELSE 0 END WHERE id = :id AND
-revision = :revision AND status = 'active' AND (expires_at IS NULL OR expires_at > :firedAt)`. 0 rows -> 409
+revision = :revision AND status = 'active' AND (expires_at IS NULL OR expires_at > :firedAt)`. An alert
+   that expired since (`status = 'expired'` and `revision = :revision + 1`) still takes a fire made before
+   `expires_at`, so a delivery delayed by an outage is not lost. 0 rows -> 409
    `{detail:{message, current}}` (404 if gone). The service then drops the fire and reloads the alert. This is
    what keeps an alert from firing after the user paused or edited it.
 3. Insert `alert_log` (rendered message, values). Insert one `alert_deliveries` row (`pending`,

@@ -93,6 +93,8 @@ TickerGlass is not affiliated with or endorsed by the agencies whose data it sho
 - About 10 requests a minute, and at most 200 a day, go to an agency. The count survives a restart.
 - When an agency asks for a pause, the server waits as long as it says. When it refuses, the server
   waits a day. Stored values stay available meanwhile.
+- After a failed first download of a series, price lists wait before asking for it again (an hour,
+  doubling up to a day; forgotten on restart). Opening its chart tries at once.
 - The US agency allows few requests, so opening one US series downloads all of them together.
 - **Delete downloads** removes every value and keeps the countries. Turning a country off removes its
   values.

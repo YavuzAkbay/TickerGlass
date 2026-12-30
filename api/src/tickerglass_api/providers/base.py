@@ -592,6 +592,8 @@ FUNDAMENTALS_INFO_KEYS = (
     "longName",
     "quoteType",
     "currency",
+    #: ISO currency of the statements, which can differ from the quote currency.
+    "financialCurrency",
     "exchange",
     "marketCap",
     "enterpriseValue",

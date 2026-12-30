@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from mcpkit import call, data, new_token
 from multiuser import Multi, owner_id, system_maker
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 from test_sec_insiders import FIX, NOW, SUBS, UA, Sec, Time
 
@@ -871,3 +871,34 @@ def test_bundle_round_trip_and_lenient_import(multi: Multi) -> None:
         "/api/import", json={"version": 1, "app": "tickerglass", "filingAlerts": [item, item]}
     )
     assert dup.status_code == 422
+
+
+def test_clearing_the_alert_log_does_not_announce_filings_again(db: Engine) -> None:
+    add_alert(db, owner_id(db), groups=["other"])
+    seed_filings(db, [datetime(2026, 12, 10, 12, 0, tzinfo=UTC)] * 11)
+    job = make_job(db, Sec(), Time())
+
+    def clear() -> None:
+        with system_maker(db)() as s:
+            s.execute(delete(m.AlertLog))
+            s.commit()
+
+    assert job.tick() == 10
+    clear()
+    assert job.tick() == 1  # only the one over the cap
+    clear()
+    assert job.tick() == 0
+
+
+def test_an_alert_from_before_the_upgrade_does_not_announce_again(db: Engine) -> None:
+    stamp = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    # As upgraded: the cursor is on an announced filing, nothing recorded, the log cleared.
+    aid = add_alert(db, owner_id(db), groups=["other"], cursor=stamp)
+    with system_maker(db)() as s:
+        s.execute(update(m.FilingAlert).values(since=stamp - timedelta(days=30)))
+        s.commit()
+    seed_filings(db, [stamp - timedelta(hours=2), stamp, stamp + timedelta(hours=2)])
+    job = make_job(db, Sec(), Time())
+    assert job.tick() == 1
+    assert job.tick() == 0
+    assert cursor_of(db, aid) == stamp + timedelta(hours=2)

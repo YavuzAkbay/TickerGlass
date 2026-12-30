@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import ValidationError
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -956,8 +956,11 @@ def fire_alert(
         update(m.Alert)
         .where(
             m.Alert.id == alert_id,
-            m.Alert.revision == body.revision,
-            m.Alert.status == "active",
+            or_(
+                and_(m.Alert.revision == body.revision, m.Alert.status == "active"),
+                # Expired (one revision bump) after it fired, before this delivery got through.
+                and_(m.Alert.revision == body.revision + 1, m.Alert.status == "expired"),
+            ),
             or_(m.Alert.expires_at.is_(None), m.Alert.expires_at > fired_at),
         )
         .values(**values)

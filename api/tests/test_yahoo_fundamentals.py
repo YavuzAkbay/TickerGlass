@@ -205,3 +205,11 @@ def test_filings_rate_limit_does_not_fail_the_fetch(monkeypatch: pytest.MonkeyPa
 
 def test_filings_without_failure_carry_no_marker(provider: YahooProvider) -> None:
     assert FILINGS_UNAVAILABLE not in provider.fundamentals("AAPL")
+
+
+def test_fundamentals_info_names_the_statement_currency(
+    provider: YahooProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    info = {"quoteType": "EQUITY", "currency": "USD", "financialCurrency": "TWD"}
+    monkeypatch.setattr(StubTicker, "info", info)
+    assert provider.fundamentals("TSM")["info"]["financialCurrency"] == "TWD"

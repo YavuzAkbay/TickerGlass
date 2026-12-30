@@ -5,7 +5,8 @@ alerts get their submissions refreshed (when older than 10 minutes), then each u
 (an owner-scoped session per user) log one `filing` entry per new filing of their groups, oldest
 first, at most 10 per alert per pass. A filing is new when it was accepted after the alert's
 cursor (the filing date when SEC gave no time); the cursor moves to the newest one fired.
-`fire_id` makes every pass idempotent, the `job_leases` row `sec-filings` keeps several
+The alert remembers what it announced inside the look-back window, so clearing the log repeats
+nothing; `fire_id` covers a crash in between. The `job_leases` row `sec-filings` keeps several
 workers from running at once, and one user's failure is logged without stopping the others.
 """
 
@@ -225,9 +226,15 @@ class FilingAlertJob:
             )
             if filing_group(f.form) in groups
         ]
-        # Already announced filings inside the look-back are skipped by their fire id.
+        recent = [(t, f) for t, f in candidates if t > since and t >= cursor - LOOKBACK]
+        announced = alert.announced
+        if announced is None:
+            # First pass after the upgrade: everything up to the cursor counts as announced.
+            announced = {f.accession: t.isoformat() for t, f in recent if t <= cursor}
+            alert.announced = announced
+            session.commit()
         new = sorted(
-            ((stamp, f) for stamp, f in candidates if stamp > since and stamp >= cursor - LOOKBACK),
+            ((t, f) for t, f in recent if f.accession not in announced),
             key=lambda c: (c[0], c[1].accession),
         )
         if not new:
@@ -274,7 +281,11 @@ class FilingAlertJob:
             alert = owned_get(session, m.FilingAlert, alert_id, populate_existing=True)
             if alert is None:
                 return fired
-            if stamp > utc(alert.cursor):
-                alert.cursor = stamp
-                session.commit()
+            newest = max(stamp, utc(alert.cursor))
+            alert.cursor = newest
+            kept = {**(alert.announced or {}), f.accession: stamp.isoformat()}
+            alert.announced = {
+                a: t for a, t in kept.items() if datetime.fromisoformat(t) >= newest - LOOKBACK
+            }
+            session.commit()
         return fired

@@ -940,3 +940,27 @@ def test_credits_name_the_agency_of_each_series(service: OfficialService) -> Non
         (f"{TR}.YOY", "Calculated by TickerGlass from Eurostat data"),
     ]
     assert service.credits(["AAPL", "BREADTH:SP500.ADV"]) == []
+
+
+def test_quotes_back_off_from_a_series_never_stored(
+    service: OfficialService, agency: Agency, clock: Clock
+) -> None:
+    service.set_areas(["TR"])
+    agency.answer = (200, {}, b"<html></html>")
+
+    def poll() -> int:
+        clock.now += timedelta(minutes=5)  # past the agency's own pause
+        service.quotes([TR])
+        drain(service)
+        return len(agency.urls)
+
+    assert poll() == 1
+    assert [poll() for _ in range(5)] == [1] * 5
+    clock.now += timedelta(hours=1)
+    assert poll() == 2  # the second wait is twice as long
+    clock.now += timedelta(hours=1)
+    assert poll() == 2
+    clock.now += timedelta(minutes=5)
+    agency.answer = None
+    assert closes(service)  # opening it retries at once
+    assert service._retry == {}

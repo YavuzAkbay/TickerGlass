@@ -165,7 +165,7 @@ def record_log_entry(
             # The alert's "desktop notification" choice, so the desktop shell can decide
             # without loading the alert (the chart's own `notify` lives in the alert).
             "notifyBrowser": notify.browser,
-            # Unique per log entry; the log id is reused by SQLite after a clear or prune.
+            # Unique per log entry, also across databases (a log id is not).
             "fireId": fire_id,
         },
         owner_id=owner_id,

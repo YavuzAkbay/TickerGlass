@@ -65,7 +65,8 @@ smallest moves among movers) and end in "… N more".
 - **Alerts**: count and up to 10 lines of the alerts fired since the previous digest (the digest
   stores the newest `alert_log` id it covered; the first digest looks back 24 hours). The cursor
   only advances for a digest that was queued with the alerts section on; `nochannel` and `empty`
-  digests leave it, and a digest being replaced starts from the one before it.
+  digests leave it, and a digest being replaced starts from the one before it. Log ids are never
+  reused, so alerts fired after the log was cleared are still counted.
 - **Holdings** (off by default): per-symbol day move of symbols with a positive net quantity
   (buys minus sells) in any portfolio. Position sizes are not used. Portfolio profit and loss in
   money needs server-side position and currency math: a follow-up.
