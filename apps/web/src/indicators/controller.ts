@@ -2,6 +2,7 @@
 // bars, mirrors the instance list into the engine (studies) and the worker
 // (computation), fetches higher-timeframe series and routes results.
 import {
+  BRICK_TYPES,
   intervalSeconds,
   isExpressionSymbol,
   lowerBound,
@@ -11,6 +12,7 @@ import {
   type ChartEvents,
   type ChartType,
   type DataFeed,
+  type FootprintData,
   type SeriesChange,
   type SeriesStore,
   type StudyApi,
@@ -31,6 +33,9 @@ import {
   usesEvents,
   usesFundamentals,
   usesOptions,
+  usesOrderFlow,
+  orderFlowVenues,
+  type OrderFlowVenues,
   type AnyIndicatorDefinition,
   type BarsEvents,
   type FundamentalsData,
@@ -54,6 +59,14 @@ import { isLocalSymbol } from '../localdata/symbol';
 import { isStatsSymbol } from '../statistics/symbol';
 import { isEmptyVolume } from '../statistics/volume';
 import type { LoadedOptionsTerm } from './options';
+import {
+  barAt,
+  emptyColumns,
+  FlowBarsLoader,
+  flowUnavailable,
+  type FlowDeps,
+} from '../orderflow/flowBars';
+import { FootprintFeed } from '../orderflow/footprint';
 import type { FromWorker, ToWorker } from './protocol';
 import type { StoreApi } from 'zustand/vanilla';
 import type { IndicatorRuntimeState } from './store';
@@ -67,6 +80,8 @@ export interface ChartHost extends StudyApi {
   readonly symbolInfo: SymbolInfo | null;
   getSymbol(): string;
   getInterval(): string;
+  setFootprint?(data: FootprintData | null): void;
+  getVisibleTimeRange?(): { from: number; to: number } | null;
   on<K extends keyof ChartEvents>(event: K, fn: (p: ChartEvents[K]) => void): () => void;
 }
 
@@ -131,6 +146,11 @@ export interface ControllerOptions {
    * loader's own messages verbatim). Default: none (such indicators keep waiting).
    */
   loadOptions?: (symbol: string, horizonDays: number) => Promise<LoadedOptionsTerm>;
+  /**
+   * Order flow history and the live socket, for indicators built on buy and
+   * sell volume and the footprint. Default: none (they keep waiting).
+   */
+  orderFlow?: FlowDeps;
   /** Replay is running (options data does not exist for the past). Default: false. */
   replay?: () => boolean;
   /** Profile the worker (`?perf=1`): performance measures and compute times. Default: off. */
@@ -191,6 +211,25 @@ function optionsUnavailableReason(symbol: string, replay: boolean): string | nul
 }
 
 const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+const LOADING_HISTORY = 'Loading history…';
+
+/** "Dec 30, 14:05" in the symbol's timezone. */
+function levelsDate(seconds: number, timeZone: string | undefined): string {
+  const options: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  };
+  const date = new Date(seconds * 1000);
+  try {
+    return date.toLocaleString('en-US', { ...options, ...(timeZone ? { timeZone } : {}) });
+  } catch {
+    return date.toLocaleString('en-US', options);
+  }
+}
 
 /**
  * Event times by kind from an events response. Times past the last bar never
@@ -378,6 +417,17 @@ export class IndicatorController {
   /** Why the options data is missing (null: no problem); shown on the reading instances. */
   private optionsProblem: string | null = null;
   private optionsTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bars of the sent series the worker has (flow columns cover exactly these). */
+  private sentLength = 0;
+  /** `symbol|interval` the order flow loaders belong to. */
+  private flowKey = '';
+  /** One history loader per set of exchanges, shared by the instances that use it. */
+  private readonly flows = new Map<OrderFlowVenues, FlowBarsLoader>();
+  /** Sets of exchanges the shown instances read, with what was last posted for each. */
+  private flowNeeds = new Map<OrderFlowVenues, FlowBarsLoader | null>();
+  private footprint: FootprintFeed | null = null;
+  /** Why order flow cannot exist for what the chart shows. */
+  private flowBlocked: string | null = null;
 
   constructor(private readonly opts: ControllerOptions) {
     this.chart = opts.chart;
@@ -401,6 +451,10 @@ export class IndicatorController {
       this.chart.on('seriesChange', (c) => this.onSeriesChange(c)),
       this.chart.on('paneRemoved', () => this.onPaneRemoved()),
       this.chart.on('studiesCleared', (e) => this.onStudiesCleared(e.ids)),
+      this.chart.on('visibleRangeChange', () => {
+        this.footprint?.sync();
+        this.updateFlowNotes();
+      }),
     );
     this.interval = this.chart.getInterval();
     this.prepost = opts.prepost?.() ?? false;
@@ -419,6 +473,7 @@ export class IndicatorController {
     this.tfSeries.clear();
     this.external.destroy();
     this.dropOptions();
+    this.dropFlows();
     this.worker.terminate();
     this.opts.runtime.setState({ status: {}, panes: {} });
   }
@@ -517,6 +572,7 @@ export class IndicatorController {
     this.ensureEvents();
     this.ensureFundamentals();
     this.ensureOptions();
+    this.ensureFlow();
   }
 
   // ------------------------------------------------------------- instances
@@ -696,6 +752,10 @@ export class IndicatorController {
         index,
         bar: pending.get(index)!,
       });
+    if (!indices.length) return;
+    this.sentLength = Math.max(this.sentLength, indices[indices.length - 1]! + 1);
+    for (const venues of this.flowNeeds.keys()) this.postFlow(venues, indices[0]!);
+    this.footprint?.sync();
   }
 
   private onReset(revision: number): void {
@@ -762,8 +822,13 @@ export class IndicatorController {
     }
     // With the bars (not before them), so period-anchored indicators compute once,
     // with the right timezone, instead of first on the old bars.
+    // Loaders of the old symbol or interval go before the new bars are answered.
+    this.ensureFlow();
     this.sendBars(revision, this.takeContext());
     this.external.reset(revision);
+    // Older bars may have appeared (history paging).
+    for (const loader of this.flows.values()) loader.sync();
+    this.footprint?.sync();
     this.applyProblems();
     for (const tf of this.required) this.ensureTimeframe(tf);
   }
@@ -775,9 +840,25 @@ export class IndicatorController {
     this.barsSent++;
     this.symbol ??= this.chart.getSymbol();
     const bars = copyColumns(this.chart.store, this.chart.store.length);
+    this.sentLength = bars.time.length;
+    // Aligned by index, so every new series needs the order flow again, in the same message:
+    // results computed with the old alignment would show for a moment.
+    const transfer = buffers(bars);
+    const flows = [...this.flowNeeds.keys()].map((venues) => {
+      const columns =
+        this.flows.get(venues)?.columns(0, bars.time.length) ?? emptyColumns(bars.time.length);
+      transfer.push(columns.buy.buffer, columns.sell.buffer, columns.coverage.buffer);
+      return { venues, columns };
+    });
     this.worker.post(
-      { type: 'bars', revision, bars, ...(context ? { context } : {}) },
-      buffers(bars),
+      {
+        type: 'bars',
+        revision,
+        bars,
+        ...(context ? { context } : {}),
+        ...(flows.length ? { flows } : {}),
+      },
+      transfer,
     );
   }
 
@@ -818,6 +899,189 @@ export class IndicatorController {
     if (key === this.contextKey) return null;
     this.contextKey = key;
     return context;
+  }
+
+  // ------------------------------------------------------------ order flow
+
+  /**
+   * Start and stop the history loaders the shown instances need: one per set of
+   * exchanges, and one for the footprint's price levels.
+   */
+  private ensureFlow(): void {
+    if (this.destroyed || this.deferContext) return;
+    const needed = new Set<OrderFlowVenues>();
+    let rowSize: number | null = null;
+    for (const inst of this.list) {
+      if (!this.effectiveVisible(inst)) continue;
+      const def = getIndicator(inst.type);
+      if (!def) continue;
+      const inputs = coerceInputs(def, inst.inputs);
+      if (usesOrderFlow(def, inputs)) needed.add(orderFlowVenues(def, inputs));
+      else if (this.isFootprint(def)) rowSize ??= Number(inputs.rowSize) || 0;
+    }
+    const symbol = this.chart.getSymbol();
+    const interval = this.chart.getInterval();
+    const key = `${symbol}|${interval}`;
+    if (key !== this.flowKey) this.dropFlows();
+    this.flowKey = key;
+    this.flowBlocked =
+      needed.size || rowSize !== null
+        ? flowUnavailable(
+            symbol,
+            this.opts.replay?.() ?? false,
+            BRICK_TYPES.has(this.opts.chartType?.() ?? 'candles'),
+          )
+        : null;
+    const deps = this.opts.orderFlow;
+    const span = secondsOf(interval);
+    const usable = deps && !this.flowBlocked && span > 0 ? deps : null;
+    const chart = this.chart;
+    const times = {
+      get length() {
+        return chart.store.length;
+      },
+      get time() {
+        return chart.store.time;
+      },
+    };
+    const feed = { symbol, interval, span, times, onStatus: () => this.onFlowStatus() };
+
+    for (const [venues, loader] of this.flows) {
+      if (usable && needed.has(venues)) continue;
+      loader.destroy();
+      this.flows.delete(venues);
+    }
+    const wanted = new Map<OrderFlowVenues, FlowBarsLoader | null>();
+    for (const venues of needed) {
+      let loader = this.flows.get(venues) ?? null;
+      if (!loader && usable) {
+        loader = new FlowBarsLoader({
+          ...feed,
+          deps: usable,
+          venues,
+          onData: (from) => this.postFlow(venues, Math.max(0, barAt(times, from))),
+        });
+        this.flows.set(venues, loader);
+      }
+      wanted.set(venues, loader);
+    }
+    const changed = [...wanted.keys()].filter(
+      (v) => !this.flowNeeds.has(v) || this.flowNeeds.get(v) !== wanted.get(v),
+    );
+    this.flowNeeds = wanted;
+    for (const venues of changed) this.postFlow(venues, 0);
+
+    if (usable && rowSize !== null) {
+      if (this.footprint) this.footprint.setRowSize(rowSize);
+      else
+        this.footprint = new FootprintFeed({
+          ...feed,
+          deps: usable,
+          rowSize,
+          visible: () => this.chart.getVisibleTimeRange?.() ?? null,
+          onData: (data) => this.chart.setFootprint?.(data),
+        });
+    } else this.dropFootprint();
+    this.onFlowStatus();
+  }
+
+  private isFootprint(def: AnyIndicatorDefinition): boolean {
+    return def.outputs.some((o) => o.type === 'footprint');
+  }
+
+  private dropFootprint(): void {
+    if (!this.footprint) return;
+    this.footprint.destroy();
+    this.footprint = null;
+    this.chart.setFootprint?.(null);
+  }
+
+  private dropFlows(): void {
+    for (const loader of this.flows.values()) loader.destroy();
+    this.flows.clear();
+    this.flowNeeds = new Map();
+    this.dropFootprint();
+  }
+
+  /** The aligned columns of `venues` from bar `from` on (no data: blanks). */
+  private postFlow(venues: OrderFlowVenues, from: number): void {
+    // A reset is on its way; it sends them with its bars.
+    if (this.destroyed || this.sentRevision !== this.chart.seriesRevision) return;
+    const length = Math.min(this.sentLength, this.chart.store.length);
+    if (from > length || !this.flowNeeds.has(venues)) return;
+    const columns = this.flows.get(venues)?.columns(from, length) ?? emptyColumns(length - from);
+    const transfer = [columns.buy.buffer, columns.sell.buffer, columns.coverage.buffer];
+    const revision = this.sentRevision;
+    this.worker.post(
+      from === 0
+        ? { type: 'flow', revision, venues, columns }
+        : { type: 'flowUpdate', revision, venues, from, columns },
+      transfer,
+    );
+  }
+
+  /** Waiting or error status of an instance built on order flow, else null. */
+  private flowError(inst: IndicatorState): InstanceStatus | null {
+    const status = this.flowStatus(inst);
+    return status && status.state !== 'ok' ? status : null;
+  }
+
+  private flowStatus(inst: IndicatorState): InstanceStatus | null {
+    const def = getIndicator(inst.type);
+    if (!def) return null;
+    const inputs = coerceInputs(def, inst.inputs);
+    const flow = usesOrderFlow(def, inputs);
+    if (!flow && !this.isFootprint(def)) return null;
+    if (this.flowBlocked) return { state: 'error', message: this.flowBlocked };
+    const feed = flow ? this.flows.get(orderFlowVenues(def, inputs)) : this.footprint;
+    if (!feed) return null;
+    if (feed.problem) return { state: 'error', message: feed.problem };
+    return feed.loading ? { state: 'waiting', data: 'orderFlow' } : { state: 'ok' };
+  }
+
+  /** A loader started, answered or failed: show it on the instances. */
+  private onFlowStatus(): void {
+    if (this.destroyed) return;
+    // A problem blanks the values; recovering brings them back.
+    for (const venues of this.flowNeeds.keys()) this.postFlow(venues, 0);
+    if (this.footprint?.problem) this.chart.setFootprint?.(null);
+    for (const inst of this.list) {
+      if (!this.applied.has(inst.id) || !this.effectiveVisible(inst)) continue;
+      const status = this.flowStatus(inst);
+      if (!status) continue;
+      const prev = this.opts.runtime.getState().status[inst.id];
+      if (JSON.stringify(prev) !== JSON.stringify(status)) this.setStatus(inst.id, status);
+    }
+    this.updateFlowNotes();
+  }
+
+  /** Say where the footprint's price levels begin, when the view reaches further back. */
+  private updateFlowNotes(): void {
+    const feed = this.footprint;
+    const notes: Record<string, string> = {};
+    const from = this.chart.getVisibleTimeRange?.()?.from;
+    let note = '';
+    if (feed?.pending && !feed.problem) note = LOADING_HISTORY;
+    else if (feed && !feed.problem && !feed.loading) {
+      if (feed.levelsFrom === null) note = 'No price levels yet, they are saved from now on';
+      else if (feed.levelsFrom !== undefined && from !== undefined && from < feed.levelsFrom)
+        note = `Price levels from ${levelsDate(feed.levelsFrom, this.chart.symbolInfo?.timezone ?? undefined)}`;
+    }
+    if (note)
+      for (const inst of this.list) {
+        const def = getIndicator(inst.type);
+        if (def && this.isFootprint(def)) notes[inst.id] = note;
+      }
+    for (const inst of this.list) {
+      const def = getIndicator(inst.type);
+      if (!def) continue;
+      const inputs = coerceInputs(def, inst.inputs);
+      if (!usesOrderFlow(def, inputs)) continue;
+      const loader = this.flows.get(orderFlowVenues(def, inputs));
+      if (loader?.pending && !loader.problem) notes[inst.id] = LOADING_HISTORY;
+    }
+    const prev = this.opts.runtime.getState().notes ?? {};
+    if (JSON.stringify(prev) !== JSON.stringify(notes)) this.opts.runtime.setState({ notes });
   }
 
   // ---------------------------------------------------------------- events
@@ -1321,7 +1585,10 @@ export class IndicatorController {
     const status: Record<string, InstanceStatus> = {};
     for (const inst of this.list) {
       const err =
-        this.fundamentalsError(inst) ?? this.optionsError(inst) ?? this.externalError(inst);
+        this.fundamentalsError(inst) ??
+        this.optionsError(inst) ??
+        this.externalError(inst) ??
+        this.flowError(inst);
       if (err) status[inst.id] = err;
     }
     if (Object.keys(status).length)
@@ -1419,7 +1686,10 @@ export class IndicatorController {
       const inst = this.lookup(ch.id);
       status[ch.id] =
         (inst &&
-          (this.fundamentalsError(inst) ?? this.optionsError(inst) ?? this.externalError(inst))) ||
+          (this.fundamentalsError(inst) ??
+            this.optionsError(inst) ??
+            this.externalError(inst) ??
+            this.flowError(inst))) ||
         ch.status;
       const { revision, length } = msg;
       this.engine(() => {

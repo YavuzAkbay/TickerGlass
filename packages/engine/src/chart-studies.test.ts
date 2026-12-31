@@ -641,6 +641,40 @@ describe('Chart studies', () => {
     expect(cmp.innerHTML).toBe('<div>cmp</div>');
   });
 
+  it('fits the price series only with priceOnly, still counting compare overlays', async () => {
+    const { chart } = await load(20);
+    chart.addStudy(studySpec('far', { paneId: 'main' }));
+    chart.addStudy({ ...studySpec('cmp', { paneId: 'main' }), compare: true });
+    chart.addStudy(studySpec('rsi', { newPane: { id: 'p2' } }));
+    const [main, sub] = chart.panes;
+    const fitted = (pane = main!) => chart['autoScaleSeries'](pane).map((s) => s.id);
+    const all = main!.series.map((s) => s.id);
+    expect(all).toEqual(expect.arrayContaining(['far', 'cmp']));
+    expect(fitted()).toEqual(all);
+    chart.setPriceOnly('main', true);
+    expect(fitted()).toEqual(all.filter((id) => id !== 'far'));
+    // Indicator panes always fit their own studies.
+    chart.setPriceOnly('p2', true);
+    expect(fitted(sub)).toEqual(['rsi']);
+    // Kept by a scale mode change and a view reset.
+    chart.setPriceScaleMode('main', 'log');
+    chart.resetView();
+    expect(main!.priceScale.priceOnly).toBe(true);
+  });
+
+  it('saves priceOnly and reads states without it as off', async () => {
+    const { chart } = await load(5);
+    chart.setPriceOnly('main', true);
+    const state = chart.getState();
+    expect(state.panes[0]!.priceScale.priceOnly).toBe(true);
+    const old = structuredClone(state);
+    delete old.panes[0]!.priceScale.priceOnly;
+    await chart.setState(old);
+    expect(chart.panes[0]!.priceScale.priceOnly).toBe(false);
+    await chart.setState(state);
+    expect(chart.panes[0]!.priceScale.priceOnly).toBe(true);
+  });
+
   it('has an app header slot above the info line that legend updates leave alone', async () => {
     const { chart } = await load(5);
     const header = chart.getLegendSlot('main', 'header') as unknown as FakeEl;

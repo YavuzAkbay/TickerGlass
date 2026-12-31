@@ -15,6 +15,7 @@ import { attachAlerts } from '../alerts/attach';
 import { attachEvents } from '../events/attach';
 import { attachPortfolio } from '../portfolio/attach';
 import { attachOptions } from '../options/attach';
+import { attachDepth } from '../orderflow/attach';
 import { attachCompares } from '../compare/attach';
 import { CompareLegends } from '../compare/Legend';
 import { attachDrawings } from '../drawings/attach';
@@ -136,6 +137,7 @@ export function ChartView({ id }: { id: string }) {
       attachEvents(s),
       attachPortfolio(s),
       attachOptions(s),
+      attachDepth(s),
       attachReplay(s),
       attachBacktest(s),
       attachAi(s),

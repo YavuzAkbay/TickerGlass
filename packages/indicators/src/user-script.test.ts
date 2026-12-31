@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { IndicatorRegistry } from './registry';
-import { coerceInputs } from './resolve';
+import { coerceInputs, resolveOutputs } from './resolve';
 import { IndicatorRuntime } from './runtime';
 import { randomBars } from './test-utils';
+import type { AnyIndicatorDefinition } from './core';
 import {
   USER_SCRIPT_PREFIX,
   annotateError,
@@ -91,6 +92,19 @@ describe('user script ids', () => {
 describe('validateUserDefinition', () => {
   it('accepts a valid definition', () => {
     expect(() => validateUserDefinition(userDef())).not.toThrow();
+  });
+
+  it('takes a boolean extendRight on plots, off by default', () => {
+    const out = (extra: object) =>
+      withOutput({ type: 'plot', id: 'a', title: 'A', kind: 'line', color: '#fff', ...extra });
+    const resolved = (extra: object) => {
+      const def = out(extra);
+      validateUserDefinition(def);
+      return resolveOutputs(def as unknown as AnyIndicatorDefinition, {})[0];
+    };
+    expect(resolved({ extendRight: true })).toMatchObject({ extendRight: true });
+    expect(resolved({})).toMatchObject({ extendRight: false });
+    expect(() => validateUserDefinition(out({ extendRight: 'yes' }))).toThrow(/extendRight/);
   });
 
   it.each([

@@ -6,7 +6,7 @@ import { TimeScale } from '../scale/time-scale';
 import { conePositions, coneRange, monotoneSlopes, sampleCurve } from './cone';
 import { formatStudyTick, formatStudyValue } from './format';
 import { hitTestStudy, segmentDistance } from './hit';
-import { dataRange, drawSpan, drawStudy, type StudyDrawContext } from './render';
+import { dataRange, drawSpan, drawStudy, plotRay, type StudyDrawContext } from './render';
 import { diffTail, snapshotSeries } from './series-diff';
 import { Study, studyValueRange } from './study';
 import { clearTpoProfileCache, studyTpoProfiles } from './tpo-profile';
@@ -1130,6 +1130,107 @@ describe('connectGaps', () => {
     const b = setup(5);
     drawStudy(b.dc, withData([plot('a', { kind: 'step' })], { a: vals }));
     expect(pathOps(b.ctx.of('stroke')[0]!, 'moveTo')).toHaveLength(2);
+  });
+});
+
+describe('extendRight', () => {
+  /** Ends of the last stroke: the ray is stroked after the plot itself. */
+  const ray = (ctx: RecCtx) => {
+    const path = ctx.of('stroke').at(-1)!.path!;
+    return { from: path[0]!.args, to: path.at(-1)!.args };
+  };
+  // Five empty slots right of the last bar.
+  const env = (n: number, rightOffset = 5) => setup(n, n, 10, rightOffset);
+
+  it('continues a line through its last two values to the pane edge', () => {
+    const { ctx, dc, ts, ps } = env(3);
+    const s = withData([plot('a', { extendRight: true, lineStyle: 'dashed' })], {
+      a: f64([10, 20, 22]),
+    });
+    drawStudy(dc, s);
+    expect(ctx.of('stroke')).toHaveLength(2);
+    const r = ray(ctx);
+    expect(r.from[0]).toBeCloseTo(ts.indexToX(2));
+    expect(r.from[1]).toBeCloseTo(ps.priceToY(22));
+    expect(r.to[0]).toBeGreaterThanOrEqual(dc.width);
+    // 2 per bar beyond bar 2.
+    const bars = (r.to[0]! - ts.indexToX(2)) / 10;
+    expect(r.to[1]).toBeCloseTo(ps.priceToY(22 + 2 * bars));
+    expect(ctx.dashes).toContainEqual([4, 3]);
+  });
+
+  it('is off by default and ignored by other kinds', () => {
+    const vals = { a: f64([10, 20, 22]) };
+    const a = env(3);
+    drawStudy(a.dc, withData([plot('a')], vals));
+    expect(a.ctx.of('stroke')).toHaveLength(1);
+    const b = env(3);
+    expect(
+      plotRay(b.dc, withData([plot('a')], vals), plot('a', { extendRight: true, kind: 'area' })),
+    ).toBeNull();
+  });
+
+  it('goes on level for steps, from the shifted position', () => {
+    const { ctx, dc, ts, ps } = env(3);
+    drawStudy(
+      dc,
+      withData([plot('a', { kind: 'step', extendRight: true, offset: 2 })], {
+        a: f64([10, 20, 30]),
+      }),
+    );
+    const r = ray(ctx);
+    expect(r.from[0]).toBeCloseTo(ts.indexToX(4));
+    expect(r.from[1]).toBeCloseTo(ps.priceToY(30));
+    expect(r.to[1]).toBeCloseTo(ps.priceToY(30));
+  });
+
+  it('spans gaps only with connectGaps', () => {
+    const vals = { a: f64([10, NaN, 14, NaN]) };
+    const o = plot('a', { extendRight: true });
+    const { dc, ts, ps } = env(4);
+    expect(plotRay(dc, withData([o], vals), o)).toBeNull();
+    const c = plot('a', { extendRight: true, connectGaps: true });
+    const r = plotRay(dc, withData([c], vals), c)!;
+    expect(r.x0).toBeCloseTo(ts.indexToX(2));
+    expect(r.y1).toBeCloseTo(ps.priceToY(14 + (2 * (r.x1 - r.x0)) / 10));
+  });
+
+  it("uses the last value's colour and hides with no colour", () => {
+    const o = plot('a', { extendRight: true, colors: ['#0f0', '#f00'] });
+    const { dc } = env(2);
+    const at = (k: number) =>
+      plotRay(dc, withData([o], { a: f64([1, 2]) }, { a: new Uint8Array([0, k]) }), o);
+    expect(at(1)!.color).toBe('#f00');
+    expect(at(STUDY_COLOR_NONE)).toBeNull();
+  });
+
+  it('still crosses the pane when the last value is off-screen left', () => {
+    const o = plot('a', { extendRight: true });
+    const { ctx, dc, ts, ps } = env(3, 60);
+    expect(ts.indexToX(2)).toBeLessThan(-50);
+    drawStudy(dc, withData([o], { a: f64([18, 19, 20]) }));
+    const r = ray(ctx);
+    expect(r.from[0]).toBe(-10);
+    expect(r.from[1]).toBeCloseTo(ps.priceToY(20 + (-10 - ts.indexToX(2)) / 10));
+    expect(r.to[0]).toBeGreaterThanOrEqual(dc.width);
+  });
+
+  it('is cut at the top of the pane when steep', () => {
+    const o = plot('a', { extendRight: true });
+    const { dc } = env(2, 20);
+    const r = plotRay(dc, withData([o], { a: f64([50, 150]) }), o)!;
+    expect(r.y1).toBeCloseTo(-10);
+    expect(r.x1).toBeLessThan(dc.width);
+  });
+
+  it('can be hit, and is not part of the value range', () => {
+    const o = plot('a', { extendRight: true });
+    const s = withData([o], { a: f64([10, 20, 22]) });
+    const { dc, ts, ps } = env(3);
+    const x = ts.indexToX(6);
+    expect(hitTestStudy(dc, s, x, ps.priceToY(30))).toBe('a');
+    expect(hitTestStudy(dc, s, x, ps.priceToY(30) - 20)).toBeNull();
+    expect(studyValueRange(s, dc.pFrom, dc.pTo, dc.limit)).toEqual({ min: 10, max: 22 });
   });
 });
 

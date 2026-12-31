@@ -1,4 +1,4 @@
-import type { BarStore } from './bars';
+import type { BarStore, FlowStore } from './bars';
 import type { AnyIndicatorDefinition } from './registry';
 import { isOutputRef, isValueOutput, resolveInputs } from './resolve';
 import { TaScope, type Rewind } from './ta';
@@ -9,6 +9,7 @@ import {
   type ConeInput,
   type ConeResult,
   type ExternalColumns,
+  type FlowContext,
   type IndicatorResult,
   type InputValueMap,
   type InputValues,
@@ -35,6 +36,21 @@ export const DEFAULT_ENV: Readonly<BarsEnv> = Object.freeze({
   intervalSeconds: 0,
 });
 
+const NO_FLOW: FlowContext = Object.freeze({
+  buy: new Float64Array(0),
+  sell: new Float64Array(0),
+  coverage: new Uint32Array(0),
+  newest: 0,
+});
+
+/** Coverage of the newest of the first `n` bars that has data, else 0. */
+function newestCoverage(flow: FlowStore | null, n: number): number {
+  if (!flow) return 0;
+  for (let i = Math.min(n, flow.length) - 1; i >= 0; i--)
+    if (flow.coverage[i] !== 0) return flow.coverage[i]!;
+  return 0;
+}
+
 /** The single reused per-bar context. */
 class StepCtx implements StepContext {
   i = 0;
@@ -47,6 +63,7 @@ class StepCtx implements StepContext {
   src: Record<string, Float64Array> = {};
   ext: Record<string, ExternalColumns> = {};
   env: Readonly<BarsEnv> = DEFAULT_ENV;
+  flow: FlowContext = NO_FLOW;
   isLast = false;
 
   constructor(
@@ -124,6 +141,11 @@ export class IndicatorInstance {
    * `computeFrom` can re-run from there. Infinity: none (no copying cost).
    */
   checkpointAt = Infinity;
+  /**
+   * Order flow aligned to the bars, for definitions that use it (set by the
+   * host before each compute; it must cover every bar).
+   */
+  flow: FlowStore | null = null;
 
   private scope: TaScope | null = null;
   private step: StepFn | null = null;
@@ -219,7 +241,8 @@ export class IndicatorInstance {
       !this.step ||
       !this.scope ||
       this.status.state === 'error' ||
-      this.def.repaints
+      this.def.repaints ||
+      this.newestChanged(n)
     ) {
       this.computeAll(bars, refs);
       return 0;
@@ -237,6 +260,11 @@ export class IndicatorInstance {
       return 0;
     }
     return mark.index;
+  }
+
+  /** `flow.newest` of past bars was computed with another value. */
+  private newestChanged(n: number): boolean {
+    return newestCoverage(this.flow, n) !== this.ctx.flow.newest;
   }
 
   /** Step bars [start, n): checkpoint at `checkpointAt`, snapshot before the last. */
@@ -259,7 +287,7 @@ export class IndicatorInstance {
   computeLast(bars: BarStore, kind: 'update' | 'append', refs: RefResolver = NO_REFS): number {
     const n = bars.length;
     const expected = kind === 'update' ? this.length : this.length + 1;
-    if (!this.step || !this.scope || n !== expected || n === 0) {
+    if (!this.step || !this.scope || n !== expected || n === 0 || this.newestChanged(n)) {
       this.computeAll(bars, refs);
       return 0;
     }
@@ -429,6 +457,15 @@ export class IndicatorInstance {
     }
     c.src = src;
     c.ext = ext;
+    const flow = this.flow;
+    c.flow = flow
+      ? {
+          buy: flow.buy,
+          sell: flow.sell,
+          coverage: flow.coverage,
+          newest: newestCoverage(flow, bars.length),
+        }
+      : NO_FLOW;
   }
 
   private ensureCapacity(n: number): void {

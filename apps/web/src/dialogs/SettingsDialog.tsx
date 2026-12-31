@@ -155,7 +155,7 @@ interface Draft {
   chartStyle: DeepPartial<ChartStyle>;
   showPrevClose: boolean;
   statusLine: StatusLineSettings;
-  scale: { mode: PriceScaleMode; invert: boolean; autoScale: boolean } | null;
+  scale: { mode: PriceScaleMode; invert: boolean; autoScale: boolean; priceOnly: boolean } | null;
 }
 
 const DEFAULTS: Omit<Draft, 'scale'> & { scale: NonNullable<Draft['scale']> } = {
@@ -167,7 +167,7 @@ const DEFAULTS: Omit<Draft, 'scale'> & { scale: NonNullable<Draft['scale']> } = 
   chartStyle: {},
   showPrevClose: false,
   statusLine: DEFAULT_STATUS_LINE,
-  scale: { mode: 'linear', invert: false, autoScale: true },
+  scale: { mode: 'linear', invert: false, autoScale: true, priceOnly: false },
 };
 
 /** Effective style of one chart type: theme defaults with the user's overrides on top. */
@@ -178,7 +178,14 @@ function effectiveStyle(theme: Theme, overrides: DeepPartial<ChartStyle>, type: 
 
 function readScale(chart: Chart | null): Draft['scale'] {
   const ps = chart?.getState().panes.find((p) => p.id === 'main')?.priceScale;
-  return ps ? { mode: ps.mode, invert: ps.invert, autoScale: ps.autoScale } : null;
+  return ps
+    ? {
+        mode: ps.mode,
+        invert: ps.invert,
+        autoScale: ps.autoScale,
+        priceOnly: ps.priceOnly ?? false,
+      }
+    : null;
 }
 
 function readDraft(): Draft {
@@ -206,12 +213,18 @@ function applyDraft(d: Draft): void {
   if (chart && scale && readScale(chart)) {
     chart.setPriceScaleMode('main', scale.mode);
     chart.setInvertScale('main', scale.invert);
+    chart.setPriceOnly('main', scale.priceOnly);
     chart.setAutoScale('main', scale.autoScale);
   }
 }
 
 const sameScale = (a: Draft['scale'], b: Draft['scale']) =>
-  !!a && !!b && a.mode === b.mode && a.invert === b.invert && a.autoScale === b.autoScale;
+  !!a &&
+  !!b &&
+  a.mode === b.mode &&
+  a.invert === b.invert &&
+  a.autoScale === b.autoScale &&
+  a.priceOnly === b.priceOnly;
 
 /** Chart settings: tabs on the left, live preview, Ok applies, Cancel reverts. */
 export default function SettingsDialog({ onClose, arg }: { onClose: () => void; arg?: unknown }) {
@@ -557,6 +570,14 @@ export default function SettingsDialog({ onClose, arg }: { onClose: () => void; 
                 label="Auto scale"
                 hint="Fit the price range to the visible bars"
                 onChange={(autoScale) => updateScale({ autoScale })}
+              />
+              <Setting
+                checked={s.priceOnly}
+                label="Scale price chart only"
+                hint="Ignore indicators when fitting the price range"
+                onChange={(priceOnly) =>
+                  updateScale(priceOnly ? { priceOnly, autoScale: true } : { priceOnly })
+                }
               />
             </>
           ) : (

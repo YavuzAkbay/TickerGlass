@@ -257,6 +257,8 @@ class LiveHub:
         self._closed = False
         self._reconfiguring = False
         self._loop: asyncio.AbstractEventLoop | None = None
+        #: Other sockets of the same users (`/ws/flow`), told on `kick`.
+        self.kick_listeners: list[Callable[[str], None]] = []
 
     @property
     def status(self) -> UpstreamStatus | None:
@@ -294,6 +296,8 @@ class LiveHub:
 
     def kick(self, user_id: str) -> None:
         """Close the sockets of a user (disabled or deleted). Event-loop thread only."""
+        for listener in self.kick_listeners:
+            listener(user_id)
         for client in tuple(self._clients):
             if client.user_id == user_id:
                 client.send(KICK_FRAME)

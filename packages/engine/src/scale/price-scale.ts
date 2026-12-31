@@ -21,6 +21,8 @@ export class PriceScale {
   height = 0;
   mode: PriceScaleMode = 'linear';
   autoScale = true;
+  /** Auto-scale fits the price series only and ignores indicators (used on the main pane). */
+  priceOnly = false;
   invert = false;
   marginTop = 0.1;
   marginBottom = 0.08;

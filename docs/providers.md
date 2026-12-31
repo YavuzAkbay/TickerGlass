@@ -27,6 +27,10 @@ them to and from its own forms. On Twelve Data `USD/JPY` is `JPY=X` (Yahoo's for
 against a currency; the cross `USDJPY=X` is accepted too and names the same listing, one request entry
 and one credit, a quote row for each of them), `EUR/USD` is `EURUSD=X`.
 
+[Order flow](order-flow.md) (order book, trades, delta, CVD, footprint) is **not** part of the price
+provider. It has its own crypto exchanges and stock sources, set under **Settings → Data source →
+Level 2** and kept in the app, and switching the provider does not change them.
+
 ## Switching providers
 
 1. Set `MARKET_PROVIDER` (and the provider's own variables, below) in `.env`.

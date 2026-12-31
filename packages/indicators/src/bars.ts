@@ -1,4 +1,4 @@
-import type { BarArrays, BarInput, PriceSource } from './types';
+import type { BarArrays, BarInput, OrderFlowColumns, PriceSource } from './types';
 
 const BASE = ['time', 'open', 'high', 'low', 'close', 'volume'] as const;
 const DERIVED = ['hl2', 'hlc3', 'ohlc4', 'hlcc4'] as const;
@@ -114,5 +114,48 @@ export class BarStore {
       if (keep) arr.set(this[f].subarray(0, this.length));
       this[f] = arr;
     }
+  }
+}
+
+/** Growable chart-aligned order flow columns of one exchange selection. */
+export class FlowStore {
+  buy = new Float64Array(0);
+  sell = new Float64Array(0);
+  coverage = new Uint32Array(0);
+  length = 0;
+
+  /** Replace everything from index `from` (at most `length`) on with `cols`. */
+  replaceFrom(from: number, cols: OrderFlowColumns): void {
+    const n = cols.buy.length;
+    this.ensureCapacity(from + n);
+    for (let k = 0; k < n; k++) {
+      this.buy[from + k] = cols.buy[k]!;
+      this.sell[from + k] = cols.sell[k]!;
+      this.coverage[from + k] = cols.coverage[k]!;
+    }
+    this.length = from + n;
+  }
+
+  /** A bar without data (yet). */
+  appendEmpty(): void {
+    this.ensureCapacity(this.length + 1);
+    this.buy[this.length] = NaN;
+    this.sell[this.length] = NaN;
+    this.coverage[this.length] = 0;
+    this.length++;
+  }
+
+  private ensureCapacity(n: number): void {
+    if (this.buy.length >= n) return;
+    const cap = Math.max(n, Math.ceil(this.buy.length * 1.5), 64);
+    const buy = new Float64Array(cap);
+    const sell = new Float64Array(cap);
+    const coverage = new Uint32Array(cap);
+    buy.set(this.buy.subarray(0, this.length));
+    sell.set(this.sell.subarray(0, this.length));
+    coverage.set(this.coverage.subarray(0, this.length));
+    this.buy = buy;
+    this.sell = sell;
+    this.coverage = coverage;
   }
 }

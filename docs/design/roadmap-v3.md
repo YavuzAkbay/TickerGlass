@@ -174,7 +174,8 @@ because of effort and data limits.
 Shipped: the `tpo-session` indicator (Market Profile / TPO), a profile per session of bracket
 letters with point of control, value area and initial balance, computed from the chart's intraday
 bars, newest 48 sessions. Dropped: footprint, since no provider offers tick or 1-second data with
-volume per price, and estimating it from 1m bars would invent data.
+volume per price, and estimating it from 1m bars would invent data. Since superseded: footprint was
+built from exchange and stock trade feeds instead of the price provider ([order-flow.md](order-flow.md)).
 
 ---
 

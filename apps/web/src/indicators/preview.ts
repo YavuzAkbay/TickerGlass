@@ -8,6 +8,7 @@ import {
   resolveOutputs,
   usesFundamentals,
   usesOptions,
+  usesOrderFlow,
   type AnyIndicatorDefinition,
   type BarArrays,
   type IndicatorResult,
@@ -90,6 +91,8 @@ export function previewBlocker(def: AnyIndicatorDefinition, inputs: InputValueMa
   if (isUserScriptType(def.id)) return 'No preview for your own scripts. Add it to see it run.';
   if (usesFundamentals(def, inputs)) return 'Drawn from financial statements once it is added.';
   if (usesOptions(def, inputs)) return 'Drawn from listed options once it is added.';
+  if (usesOrderFlow(def, inputs) || def.outputs.some((o) => o.type === 'footprint'))
+    return 'Drawn from order flow data once it is added.';
   if (externalSymbols(def, inputs).length) return 'Compares a second symbol once it is added.';
   if (def.outputs.every((o) => o.type === 'volumeProfile' || o.type === 'cone'))
     return 'Drawn on the chart from the bars in view.';

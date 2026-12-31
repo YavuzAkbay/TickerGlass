@@ -154,7 +154,8 @@ permitting) with impact level; both as a navigator section and as chart events.
 
 Volume profile (visible range, session; `vp-visible`, `vp-session`), the fixed-range and anchored VP
 drawing tools and the TPO / market profile (`tpo-session`, [market-profile.md](market-profile.md))
-exist. Footprint is dropped: it needs tick or 1s data, which no provider offers.
+exist. Footprint was dropped here because no price provider offers tick or 1s data; it was built later
+from trade feeds ([order-flow.md](order-flow.md)).
 
 ### 4.4 Options chain and IV — `todo`
 

@@ -4,6 +4,7 @@ import type { PaneSeries, SeriesRenderContext } from '../render/series';
 import { PriceScale } from '../scale/price-scale';
 import type { TimeScale } from '../scale/time-scale';
 import { coneRange } from './cone';
+import { drawFootprint, type FootprintData } from './footprint';
 import { hitTestStudy, type StudyHitLayer } from './hit';
 import { drawSpan, drawStudy, type StudyGeometry } from './render';
 import { paletteColor, studyValueRange, type Study } from './study';
@@ -25,6 +26,8 @@ export interface StudyHost {
    * where slots have no time (brick charts) or the chart has no bars.
    */
   logicalOfTime(t: number): number;
+  /** Data of footprint outputs; null when none, and on brick charts. */
+  readonly footprint?: FootprintData | null;
 }
 
 /** Fraction of the pane used by studies with `priceScale: 'none'` (as the volume overlay). */
@@ -311,12 +314,23 @@ export class StudySeries implements PaneSeries {
       pFrom,
       pTo,
       logicalOfTime: (t) => this.host.logicalOfTime(t),
+      footprint: this.host.footprint ?? null,
     };
   }
 
   draw(rc: SeriesRenderContext): void {
     this.drawn = null;
-    if (!this.active) return;
+    if (!this.active) {
+      // Footprints are keyed by bar time, so they stay right across series
+      // resets without waiting for the study's values.
+      if (!this.study.spec.visible) return;
+      for (const o of this.study.spec.outputs) {
+        if (o.type !== 'footprint' || !o.visible) continue;
+        const g = this.geometry(rc.width, rc.height, rc.priceScale);
+        drawFootprint({ ...g, ctx: rc.ctx, dpr: rc.dpr }, o);
+      }
+      return;
+    }
     let scale: Pick<PriceScale, 'priceToY'> = rc.priceScale;
     if (this.excludeFromAutoscale) {
       const own = this.ownScale;

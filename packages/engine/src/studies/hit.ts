@@ -1,6 +1,6 @@
 import { coneCurves } from './cone';
 import type { StudyGeometry } from './render';
-import { SHAPE_SIZES, shapeCenterY } from './render';
+import { plotRay, SHAPE_SIZES, shapeCenterY } from './render';
 import { paletteColor, plotBase, type Study } from './study';
 import type { StudyConeMeta, StudyOutputMeta, StudyPlotMeta } from './types';
 
@@ -87,6 +87,7 @@ function hitOutput(
       return hitCone(dc, study, o, x, y, tol);
     case 'bgcolor':
     case 'volumeProfile':
+    case 'footprint':
       return false;
   }
 }
@@ -165,6 +166,8 @@ function hitPlot(
       const v0 = valueAt(dc, vals, o.offset, p0);
       const v1 = valueAt(dc, vals, o.offset, p0 + 1);
       const reach = tol + lw / 2;
+      const ray = plotRay(dc, study, o);
+      if (ray && segmentDistance(x, y, ray.x0, ray.y0, ray.x1, ray.y1) <= reach) return true;
       const x0 = ts.indexToX(p0);
       const x1 = ts.indexToX(p0 + 1);
       if (v0 === v0 && v1 === v1) {

@@ -1,6 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EXPECTED_MOVE_CONE, IndicatorRegistry, REVENUE, SMA } from '@tickerglass/indicators';
+import {
+  CVD,
+  EXPECTED_MOVE_CONE,
+  FOOTPRINT,
+  IndicatorRegistry,
+  REVENUE,
+  SMA,
+  VOLUME_DELTA,
+} from '@tickerglass/indicators';
 import { describe, expect, it } from 'vitest';
 import { validateAlert, type DrawingInfo, type ValidationCode } from './validate';
 
@@ -304,6 +312,9 @@ describe('indicators that alerts cannot evaluate', () => {
   });
   registry.register(REVENUE);
   registry.register(EXPECTED_MOVE_CONE);
+  registry.register(VOLUME_DELTA);
+  registry.register(CVD);
+  registry.register(FOOTPRINT);
 
   const withLeft = (instances: unknown[], instanceId: string, outputId: string) => {
     const b = base();
@@ -419,6 +430,18 @@ describe('indicators that alerts cannot evaluate', () => {
         'unsupported_indicator',
         'Options Expected Move needs options data, which alerts do not have',
       ],
+    ]);
+  });
+
+  it.each([
+    ['volume-delta', 'delta', 'Volume Delta'],
+    ['cvd', 'cvd', 'Cumulative Volume Delta'],
+    ['footprint', 'footprint', 'Footprint'],
+  ])('rejects order flow indicators (%s)', (type, output, name) => {
+    expect(errors(withLeft([{ id: 'f', type, inputs: {} }], 'f', output))).toContainEqual([
+      'spec.left.ref.instances.0.inputs',
+      'unsupported_indicator',
+      `${name} needs order flow data, which alerts do not have`,
     ]);
   });
 });

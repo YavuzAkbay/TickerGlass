@@ -4,6 +4,8 @@ import { SeriesStore } from './model/series-store';
 import { DEFAULT_OPTIONS, type ChartOptions, type ChartTheme, type LegendOptions } from './options';
 import { Pane, div, place } from './pane';
 import { CanvasLayer } from './render/canvas';
+import { drawDepth, drawDepthLabels, type DepthData } from './render/depth';
+import type { FootprintData } from './studies/footprint';
 import {
   AXIS_TAG_H,
   AXIS_TAG_X,
@@ -128,6 +130,8 @@ const PLUS_WIDTH = 18;
 const INVALIDATE_OVERLAY = 1;
 const INVALIDATE_MAIN = 2;
 const INVALIDATE_LAYOUT = 4;
+/** The depth layer alone (live order book updates). */
+const INVALIDATE_DEPTH = 8;
 /** Tolerance (bar slots) for pane edges computed in floating point. */
 const EDGE_EPS = 1e-6;
 
@@ -246,6 +250,8 @@ export interface PaneState {
   priceScale: {
     mode: PriceScaleMode;
     autoScale: boolean;
+    /** Auto-scale ignores indicators (main pane only; absent = false). */
+    priceOnly?: boolean;
     invert: boolean;
     min?: number;
     max?: number;
@@ -426,6 +432,11 @@ export class Chart implements StudyApi, DrawingApi {
   private readonly axisLabelBuf: DrawingAxisLabel[] = [];
   private readonly markerGroups = new Map<string, readonly ChartMarker[]>();
   private readonly lineGroups = new Map<string, readonly ChartPriceLine[]>();
+  private depthData: DepthData | null = null;
+  private footprintData: FootprintData | null = null;
+  /** Symbol and interval of the last load: depth and footprint belong to them. */
+  private loadedSymbol = '';
+  private loadedInterval = '';
   /** Pointer over a price axis (drives the price label + "+" without the crosshair). */
   private axisHover: { pane: Pane; y: number } | null = null;
 
@@ -628,6 +639,15 @@ export class Chart implements StudyApi, DrawingApi {
     const pane = this.panes.find((p) => p.id === paneId);
     if (!pane) return;
     pane.priceScale.autoScale = on;
+    this.invalidate(INVALIDATE_MAIN);
+    this.emitState();
+  }
+
+  /** Auto-scale the main pane to its price series only, ignoring indicators (compare symbols still count). */
+  setPriceOnly(paneId: string, on: boolean): void {
+    const pane = this.panes.find((p) => p.id === paneId);
+    if (!pane) return;
+    pane.priceScale.priceOnly = on;
     this.invalidate(INVALIDATE_MAIN);
     this.emitState();
   }
@@ -1551,7 +1571,7 @@ export class Chart implements StudyApi, DrawingApi {
     };
     for (const pane of this.panes) {
       if (pane.height <= 0) continue;
-      for (const l of [pane.bg, pane.main, pane.overlay]) blit(l, 0, pane.top);
+      for (const l of [pane.bg, pane.depth, pane.main, pane.overlay]) if (l) blit(l, 0, pane.top);
       for (const l of [pane.axisMain, pane.axisOverlay]) blit(l, this.paneWidth, pane.top);
       if (!legend) continue;
       // Legend is DOM: redraw its text.
@@ -1617,6 +1637,7 @@ export class Chart implements StudyApi, DrawingApi {
           priceScale: {
             mode: ps.mode,
             autoScale: ps.autoScale,
+            priceOnly: ps.priceOnly,
             invert: ps.invert,
             ...(ps.autoScale ? {} : { min: ps.min, max: ps.max }),
           },
@@ -1653,6 +1674,7 @@ export class Chart implements StudyApi, DrawingApi {
       Object.assign(pane.priceScale, {
         mode: ps.priceScale.mode,
         autoScale: ps.priceScale.autoScale,
+        priceOnly: ps.priceScale.priceOnly ?? false,
         invert: ps.priceScale.invert,
       });
       if (
@@ -1785,6 +1807,57 @@ export class Chart implements StudyApi, DrawingApi {
       );
     else this.lineGroups.delete(group);
     this.invalidate(INVALIDATE_OVERLAY);
+  }
+
+  /**
+   * Order book depth as bars at the right edge of the main pane, behind the
+   * candles (null clears it). Redraws only its own layer. Not part of
+   * autoscale or `getState()`; cleared when the symbol changes.
+   */
+  setDepth(d: DepthData | null): void {
+    if (!d && !this.depthData) return;
+    // Labels sit above the candles, on the overlay.
+    const labelled = [this.depthData, d].some((x) => x?.levels.some((l) => l.label));
+    this.depthData = d ? { step: d.step, levels: d.levels } : null;
+    this.invalidate(labelled ? INVALIDATE_DEPTH | INVALIDATE_OVERLAY : INVALIDATE_DEPTH);
+  }
+
+  /**
+   * Price levels of footprint studies, keyed by bar open time (null clears
+   * them). Replace a bar's row array to change it; do not mutate it. Not part
+   * of autoscale or `getState()`; cleared when the symbol or interval changes.
+   */
+  setFootprint(d: FootprintData | null): void {
+    if (d === this.footprintData) return;
+    this.footprintData = d;
+    for (const s of this.studies.values())
+      if (s.study.spec.outputs.some((o) => o.type === 'footprint')) {
+        this.invalidate(INVALIDATE_MAIN);
+        return;
+      }
+  }
+
+  /** Footprint data for study drawing (see StudyHost): none on brick charts. */
+  get footprint(): FootprintData | null {
+    return BRICK_TYPES.has(this._chartType) ? null : this.footprintData;
+  }
+
+  private renderDepth(): void {
+    const pane = this.panes.find((p) => p.depth);
+    if (!pane?.depth || pane.height <= 0) return;
+    pane.depth.begin();
+    if (!this.depthData || !this.store.length) return;
+    drawDepth(
+      {
+        ctx: pane.depth.device(),
+        dpr: this.dpr,
+        width: this.paneWidth,
+        height: pane.height,
+        priceScale: pane.priceScale,
+        theme: this.theme,
+      },
+      this.depthData,
+    );
   }
 
   /** Pointer position over a price axis (null: left it). Called by the controller. */
@@ -2033,6 +2106,12 @@ export class Chart implements StudyApi, DrawingApi {
   // ---------------------------------------------------------------- data flow
 
   private load(): Promise<void> {
+    const interval = formatInterval(this.interval);
+    const symbolChanged = this.symbol !== this.loadedSymbol;
+    if (symbolChanged) this.setDepth(null);
+    if (symbolChanged || interval !== this.loadedInterval) this.setFootprint(null);
+    this.loadedSymbol = this.symbol;
+    this.loadedInterval = interval;
     // Symbol/interval changed: drawings shown there may differ (scope, visibility).
     if (this.drawingInput.busy) this.drawingInput.abort();
     this.drawingLayer.measure = null;
@@ -2383,13 +2462,18 @@ export class Chart implements StudyApi, DrawingApi {
     if (level & INVALIDATE_LAYOUT) this.layout();
     const main = (level & (INVALIDATE_LAYOUT | INVALIDATE_MAIN)) !== 0;
     if (main) this.renderMain();
-    this.renderOverlay();
+    // Depth follows the price scale, so it is redrawn with the main layer.
+    const depth = (level & INVALIDATE_DEPTH) !== 0 || (main && this.depthData !== null);
+    if (depth) this.renderDepth();
+    const depthOnly = level === INVALIDATE_DEPTH;
+    if (!depthOnly) this.renderOverlay();
     const end = performance.now();
     this.frameMs[this.frames % STATS_WINDOW] = end - start;
     this.frames++;
     // Per visible pane: bg, main, axis (full redraw) and overlay, axis overlay; plus the time axis.
     const panes = this.visiblePanes().length;
-    this.layersDrawn = (main ? panes * 3 + 1 : 0) + panes * 2 + 1;
+    this.layersDrawn =
+      (depth ? 1 : 0) + (main ? panes * 3 + 1 : 0) + (depthOnly ? 0 : panes * 2 + 1);
     if (!main) this.barsDrawn = 0;
     if (this.profiling) performance.measure('tickerglass:render', { start, end });
   }
@@ -2518,6 +2602,12 @@ export class Chart implements StudyApi, DrawingApi {
       : formatAxisNumber(price, pane.labelDecimals + 1);
   }
 
+  /** Series the pane's auto-scale fits: all of them, or with `priceOnly` the main pane's price series. */
+  private autoScaleSeries(pane: Pane): PaneSeries[] {
+    if (!pane.priceScale.priceOnly || pane.id !== 'main') return pane.series;
+    return pane.series.filter((s) => !(s instanceof StudySeries) || s.isCompare);
+  }
+
   private renderMain(): void {
     const { from, to } = this.timeScale.visibleRange();
     const t = this.theme;
@@ -2562,7 +2652,7 @@ export class Chart implements StudyApi, DrawingApi {
         let max = -Infinity;
         const log = ps.mode === 'log';
         let nonPositive = false;
-        for (const s of pane.series) {
+        for (const s of this.autoScaleSeries(pane)) {
           const r = s.priceRange(from, to);
           if (!r) continue;
           let lo = r.min;
@@ -2787,6 +2877,18 @@ export class Chart implements StudyApi, DrawingApi {
       const ax = pane.axisOverlay.begin();
       const ps = pane.priceScale;
       this.drawingLayer.render(pane, ctx, this.dpr);
+      if (pane.depth && this.depthData && this.store.length)
+        drawDepthLabels(
+          {
+            ctx,
+            width: paneW,
+            height: pane.height,
+            paneTop: pane.top,
+            priceScale: ps,
+            theme: t,
+          },
+          this.depthData,
+        );
       const lines = this.placedLines(pane);
       if (lines.length) drawPriceLines(ctx, lines, paneW, this.dpr, fontStr);
       if (pane.id === 'main') {

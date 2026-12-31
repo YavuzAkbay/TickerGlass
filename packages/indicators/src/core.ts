@@ -24,6 +24,7 @@ export {
   isPriceSource,
   isValueOutput,
   optionsHorizonDays,
+  orderFlowVenues,
   resolveInputs,
   resolveOutputs,
   sourceRefs,
@@ -31,6 +32,7 @@ export {
   usesEvents,
   usesFundamentals,
   usesOptions,
+  usesOrderFlow,
   waitsForTimeframeClose,
 } from './resolve';
 export { calendarPeriod, tzOffset } from './calendar';

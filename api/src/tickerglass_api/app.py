@@ -71,6 +71,8 @@ from .routes import (
     market,
     mcp_tokens,
     notes,
+    orderflow,
+    orderflow_sources,
     peers,
     portfolio,
     providers,
@@ -102,6 +104,9 @@ from .services.digest.job import DigestJob
 from .services.local import LocalStore
 from .services.macro.job import MacroJob
 from .services.official.service import AreaNotSelected, OfficialService
+from .services.orderflow.history import History
+from .services.orderflow.hub import FlowHub
+from .services.orderflow.sources.service import SourceService
 from .services.provider_choice import SelectedBy, env_choice, resolve_startup_provider
 from .services.provider_config import load_into_registry
 from .services.screener.universe import seed_bundle
@@ -250,6 +255,18 @@ def create_app(
                 log.exception("could not copy the cached bars into the history archive")
         app.state.live_hub = LiveHub(**live_config(stack, live_poller))
         app.state.live_hub.bind_loop(asyncio.get_running_loop())
+        # Order books and trades: independent of the provider; idle until someone watches
+        # (or a symbol is on the record list).
+        flow = FlowHub(engine)
+        app.state.orderflow = flow
+        app.state.orderflow_history = History(flow)
+        # Stock sources connected in the app; the one in force is set before the hub starts.
+        app.state.orderflow_sources = SourceService(engine, app.state.channel_box, flow, accounts)
+        app.state.orderflow_sources.load()
+        await app.state.orderflow_sources.reconcile()  # an owner disabled or gone meanwhile
+        app.state.live_hub.kick_listeners.append(app.state.orderflow_sources.user_changed)
+        app.state.live_hub.kick_listeners.append(flow.kick)
+        await flow.start()
         app.state.alerts_service = alerts.ServiceState()
         dispatcher = Dispatcher(
             app.state.sessionmaker,
@@ -325,6 +342,7 @@ def create_app(
         await broker_job.stop()
         await digest_job.stop()
         await dispatcher.stop()
+        await flow.stop()  # saves its minutes, so before the engine goes
         # First: waits for a switch in progress (it holds the switcher's lock) and refuses
         # later ones, so none can hand the hub a new upstream after the hub is closed.
         # Stops the maintenance and drops queued refreshes (a running one finishes on its
@@ -406,7 +424,9 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors = exc.errors()
-        if "/brokers" in request.url.path or "/alerts/channels" in request.url.path:
+        if any(
+            p in request.url.path for p in ("/brokers", "/alerts/channels", "/orderflow/sources")
+        ):
             # The rejected input may be a credential (a mistyped field name): never echo.
             errors = [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in errors]
         return JSONResponse({"detail": _finite(jsonable_encoder(errors))}, status_code=422)
@@ -508,8 +528,11 @@ def create_app(
     api.include_router(server.router)
     api.include_router(backups.router)
     api.include_router(transfer.router)
+    api.include_router(orderflow.router)
+    api.include_router(orderflow_sources.router)
     app.include_router(api)
     app.include_router(live.router)
+    app.include_router(orderflow.ws_router)
     # An ASGI route (not a Mount): exactly `/api/mcp`, no redirect on the bare path.
     app.router.routes.append(Route("/api/mcp", LazyEndpoint(), include_in_schema=False))
     if settings.metrics_enabled:

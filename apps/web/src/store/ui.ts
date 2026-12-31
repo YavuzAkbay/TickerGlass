@@ -18,6 +18,8 @@ export const NAV_SECTIONS = [
   'fundamentals',
   /** Option chain and implied volatility of the chart symbol. */
   'options',
+  /** Order book (Level 2) and recent trades of the chart symbol. */
+  'orderFlow',
   'notes',
   'objectTree',
   'dataWindow',
@@ -37,6 +39,7 @@ export const WIDE_SECTIONS: readonly NavSection[] = [
   'calendar',
   'fundamentals',
   'options',
+  'orderFlow',
   'strategy',
   'portfolio',
 ];

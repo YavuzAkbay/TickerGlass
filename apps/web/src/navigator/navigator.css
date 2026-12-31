@@ -731,6 +731,12 @@
     display: none;
   }
 }
+/* A long price leaves no room for the change as well. */
+@container navpanel (max-width: 399px) {
+  .nav-head-sym > .nav-head-price ~ .rs-num {
+    display: none;
+  }
+}
 .nav-head-sym .up {
   color: var(--up);
 }

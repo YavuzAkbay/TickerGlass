@@ -209,6 +209,19 @@ you deliberately change the binding or put a proxy in front. Data lives in the
 `api-data` volume (SQLite at `/data/tickerglass.db`). PostgreSQL is available via
 the `postgres` profile — see `.env.example`.
 
+### Order flow data
+
+[Order flow](order-flow.md) saves one record per minute and exchange in the `flow_minutes` table of
+the database, at most 500 MB by default (**Settings → Data source → Level 2**: size, age, recorded
+pairs, delete). The server connects out to the six crypto exchanges, and to a stock source if one is
+connected, only while someone is viewing order flow or a pair is being recorded or a source is being
+tested or connected. The browser receives it on `/ws/flow`, so a proxy that passes `/ws` needs no
+new rule.
+
+Saved trades are **left out of backups**, both scheduled and **Download backup**: they are large and
+only market data. After a restore they start again. Copying the data volume by hand includes them,
+and so does `pg_dump` (add `--exclude-table-data=flow_minutes` to leave them out).
+
 ## Update
 
 With prebuilt images:

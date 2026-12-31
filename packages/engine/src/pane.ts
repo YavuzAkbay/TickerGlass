@@ -21,6 +21,8 @@ export class Pane {
   /** Owned by the app (study legend rows); the engine never writes it. */
   readonly legendSlot: HTMLDivElement;
   readonly bg: CanvasLayer;
+  /** Main pane only: order book depth, above the grid and below the candles. */
+  readonly depth: CanvasLayer | null;
   readonly main: CanvasLayer;
   readonly overlay: CanvasLayer;
   readonly axisMain: CanvasLayer;
@@ -44,6 +46,8 @@ export class Pane {
     this.el = div(root, 'io-pane');
     this.axisEl = div(root, 'io-axis io-price-axis');
     this.bg = new CanvasLayer(this.el, 1);
+    // Same z-index as the grid: document order puts it on top of it.
+    this.depth = this.id === 'main' ? new CanvasLayer(this.el, 1) : null;
     this.main = new CanvasLayer(this.el, 2);
     this.overlay = new CanvasLayer(this.el, 3);
     this.axisMain = new CanvasLayer(this.axisEl, 1);
@@ -60,7 +64,7 @@ export class Pane {
     this.height = height;
     place(this.el, left, top, width, height);
     place(this.axisEl, left + width, top, axisWidth, height);
-    for (const l of [this.bg, this.main, this.overlay]) l.resize(width, height, dpr);
+    for (const l of [this.bg, this.depth, this.main, this.overlay]) l?.resize(width, height, dpr);
     for (const l of [this.axisMain, this.axisOverlay]) l.resize(axisWidth, height, dpr);
     this.priceScale.height = height;
     const hidden = height <= 0;

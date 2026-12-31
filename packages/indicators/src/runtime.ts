@@ -1,14 +1,16 @@
-import { BarStore } from './bars';
+import { BarStore, FlowStore } from './bars';
 import { DEFAULT_ENV, IndicatorInstance, type RefResolver } from './instance';
 import { defaultRegistry, type AnyIndicatorDefinition, type IndicatorRegistry } from './registry';
 import {
   externalSymbols,
+  orderFlowVenues,
   resolveInputs,
   sourceRefs,
   timeframeInputValue,
   usesEvents,
   usesFundamentals,
   usesOptions,
+  usesOrderFlow,
   waitsForTimeframeClose,
 } from './resolve';
 import type {
@@ -21,6 +23,8 @@ import type {
   InputValueMap,
   InstanceStatus,
   OptionsTermData,
+  OrderFlowColumns,
+  OrderFlowVenues,
   PriceSource,
 } from './types';
 import { EXTERNAL_SOURCE_PREFIX } from './types';
@@ -130,6 +134,8 @@ export class IndicatorRuntime {
   private readonly tfBars = new Map<string, BarStore>();
   /** External symbols' bars aligned to the chart bars, by symbol. */
   private readonly externals = new Map<string, BarStore>();
+  /** Order flow aligned to the chart bars, by exchange selection. */
+  private readonly flows = new Map<OrderFlowVenues, FlowStore>();
   private readonly nodes = new Map<string, Node>();
   private order: Node[] = [];
   private readonly registry: IndicatorRegistry;
@@ -297,6 +303,8 @@ export class IndicatorRuntime {
       return this.emptyResult(node, { state: 'waiting', data: 'fundamentals' });
     if (this.waitingOptions(node))
       return this.emptyResult(node, { state: 'waiting', data: 'options' });
+    if (this.waitingOrderFlow(node))
+      return this.emptyResult(node, { state: 'waiting', data: 'orderFlow' });
     return node.tf ? (node.aligned ?? this.emptyResult(node)) : node.inst.result();
   }
 
@@ -318,6 +326,10 @@ export class IndicatorRuntime {
    */
   updateBar(index: number, bar: BarInput): Change[] {
     const kind = this.bars.setBar(index, bar);
+    // Order flow of a new bar arrives after it: show "no data" until then
+    // instead of waiting. A series that lags further behind stays 'waiting'.
+    if (kind === 'append')
+      for (const flow of this.flows.values()) if (flow.length === index) flow.appendEmpty();
     return this.recompute(new Set(), kind);
   }
 
@@ -326,6 +338,7 @@ export class IndicatorRuntime {
     this.bars.clear();
     this.tfBars.clear();
     this.externals.clear();
+    this.flows.clear();
     return this.recompute(new Set(), 'full');
   }
 
@@ -432,6 +445,67 @@ export class IndicatorRuntime {
     return false;
   }
 
+  // ---------------------------------------------------------- order flow
+
+  /**
+   * Order flow of the `venues` selection aligned to the chart bars (same
+   * indices). Instances reading that selection stay 'waiting' until it covers
+   * every chart bar; send it again after every `setBars` that moves indices.
+   */
+  setOrderFlow(venues: OrderFlowVenues, cols: OrderFlowColumns): Change[] {
+    let store = this.flows.get(venues);
+    if (!store) {
+      store = new FlowStore();
+      this.flows.set(venues, store);
+    }
+    store.replaceFrom(0, cols);
+    return this.recompute(this.dependentsOfFlow(venues));
+  }
+
+  /**
+   * Replace the flow of `venues` from chart index `from` on with `cols` (the
+   * aligned slice). Ignored before `setOrderFlow`; throws RangeError when
+   * `from` is past the end of the series sent so far. Dependents recompute
+   * from `from`.
+   */
+  updateOrderFlow(venues: OrderFlowVenues, from: number, cols: OrderFlowColumns): Change[] {
+    const store = this.flows.get(venues);
+    if (!store) return [];
+    if (!Number.isInteger(from) || from < 0 || from > store.length)
+      throw new RangeError(`Order flow update from ${from} is outside 0..${store.length}`);
+    store.replaceFrom(from, cols);
+    const seeds = new Map<string, number>();
+    for (const id of this.dependentsOfFlow(venues)) seeds.set(id, from);
+    return this.propagate(seeds, 'none');
+  }
+
+  private flowSelection(node: Node): OrderFlowVenues | null {
+    const inputs = node.spec.inputs ?? {};
+    return usesOrderFlow(node.inst.def, inputs) ? orderFlowVenues(node.inst.def, inputs) : null;
+  }
+
+  private dependentsOfFlow(venues: OrderFlowVenues): Set<string> {
+    return new Set(
+      this.order.filter((n) => this.flowSelection(n) === venues).map((n) => n.spec.id),
+    );
+  }
+
+  /** True while the instance (or one it reads) lacks order flow for some chart bar. */
+  private waitingOrderFlow(node: Node, seen = new Set<string>()): boolean {
+    if (seen.has(node.spec.id)) return false;
+    seen.add(node.spec.id);
+    const venues = this.flowSelection(node);
+    if (venues) {
+      const store = this.flows.get(venues);
+      if (!store || store.length < this.bars.length) return true;
+    }
+    for (const dep of node.deps) {
+      const d = this.nodes.get(dep);
+      if (d && this.waitingOrderFlow(d, seen)) return true;
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------- timeframes
 
   /** Timeframe series the host must provide via `setTimeframeBars`. */
@@ -513,6 +587,8 @@ export class IndicatorRuntime {
     const ext = externalSymbols(node.inst.def, inputs);
     if (tf && (refs.length || ext.length))
       throw new Error('Indicators on another timeframe can only use price sources');
+    if (tf && usesOrderFlow(node.inst.def, inputs))
+      throw new Error('Order flow indicators cannot run on another timeframe');
     node.tf = tf;
     node.deps = new Set(refs.map((r) => r.instanceId));
     node.ext = ext;
@@ -597,11 +673,14 @@ export class IndicatorRuntime {
         continue;
       }
       node.inst.checkpointAt = checkpointAt;
+      const venues = this.flowSelection(node);
+      node.inst.flow = (venues && this.flows.get(venues)) || null;
       if (checkpointAt !== Infinity) forming.set(id, checkpointAt);
       if (
         this.waitingSymbol(node) !== null ||
         this.waitingFundamentals(node) ||
-        this.waitingOptions(node)
+        this.waitingOptions(node) ||
+        this.waitingOrderFlow(node)
       ) {
         node.stale = true;
         if (from !== Infinity || bars !== 'none') changed.set(id, 0);

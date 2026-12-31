@@ -139,6 +139,49 @@ Anything else (notably `url(...)`) is rejected.
 segment ending there, the column, the mark, the fill segment); any other out-of-range index uses entry 0. The
 MACD example in section 10 uses a four-colour palette and `NO_COLOR` for the warm-up bars.
 
+**Lines that run to the right edge.** `extendRight: true` on a `line` or `step` plot continues it from its last value
+to the right edge of the chart, like a hand-drawn ray. A line goes on through its last two values; a step goes on
+level. The two values must be on adjacent bars, or anywhere with `connectGaps: true`. The extension uses the plot's
+style and the last value's colour (`NO_COLOR` there hides it), and does not affect auto-scale. Use one plot per ray.
+
+This script draws a ray through the last two pivot highs:
+
+```js
+defineIndicator({
+  name: 'Pivot Ray',
+  shortName: 'PivotRay',
+  category: 'trend',
+  overlay: true,
+  repaints: true,
+  inputs: { legs: { kind: 'int', label: 'Pivot legs', default: 5, min: 1, max: 100 } },
+  outputs: [
+    {
+      type: 'plot',
+      id: 'ray',
+      title: 'Ray',
+      kind: 'line',
+      color: '#6E9BD6',
+      lineWidth: 2,
+      connectGaps: true,
+      extendRight: true,
+      showLastValue: false,
+    },
+  ],
+  setup({ inputs, ta }) {
+    const pivot = ta.pivotHigh(inputs.legs, inputs.legs);
+    const last = ta.vars({ a: -1, b: -1 }); // bars of the last two pivots
+    return (c) => {
+      const p = pivot.update(c.high[c.i]);
+      if (Number.isNaN(p)) return;
+      if (last.a >= 0) c.setAt('ray', last.a, NaN); // keep two pivots only
+      last.a = last.b;
+      last.b = c.i - inputs.legs;
+      c.setAt('ray', last.b, p);
+    };
+  },
+});
+```
+
 ## 5. Compute model
 
 `setup(ctx)` runs once per full computation and returns `step(c)`, which is called for bars `0..n-1` in order.

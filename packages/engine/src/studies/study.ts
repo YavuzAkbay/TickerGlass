@@ -84,7 +84,7 @@ export class Study {
     const n = p.length;
     const count = n - p.from;
     for (const o of this.spec.outputs) {
-      if (o.type === 'hline' || o.type === 'cone') continue;
+      if (o.type === 'hline' || o.type === 'cone' || o.type === 'footprint') continue;
       const id = o.id;
       if (o.type !== 'fill') {
         const arr = growF64(this.values[id], p.from, n);
@@ -166,6 +166,10 @@ export class Study {
       case 'fill':
       case 'bgcolor':
         applyColors(o, s);
+        break;
+      case 'footprint':
+        // Palette entries are replaced one by one (buy, sell, busiest price, text).
+        if (s.colors) o.colors = o.colors.map((c, i) => s.colors?.[i] ?? c);
         break;
       case 'volumeProfile':
         // Palette entries are replaced one by one (up, down, VA up, VA down, POC).

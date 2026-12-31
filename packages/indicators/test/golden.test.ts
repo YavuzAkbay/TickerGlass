@@ -19,7 +19,14 @@ function definitionFor(name: string): AnyIndicatorDefinition {
  * math and full-vs-incremental parity are tested in src/builtins/expected-move-cone.test.ts
  * and test/incremental.test.ts.
  */
-const NO_GOLDEN = new Set(['expected-move-cone']);
+const NO_GOLDEN = new Set([
+  'expected-move-cone',
+  // Order flow built-ins read the host's buy and sell volume, not the bars (tested in
+  // src/builtins/order-flow.test.ts and test/incremental.test.ts).
+  'volume-delta',
+  'cvd',
+  'footprint',
+]);
 
 describe('golden reference values', () => {
   it('has a golden case for every built-in', () => {

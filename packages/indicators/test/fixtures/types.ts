@@ -1,5 +1,5 @@
 import type { RuntimeContext } from '../../src/runtime';
-import type { BarArrays, InputValueMap } from '../../src/types';
+import type { BarArrays, InputValueMap, OrderFlowColumns } from '../../src/types';
 
 /**
  * Per-indicator overrides for incremental.test.ts. Defaults: 400 random 15m
@@ -23,6 +23,8 @@ export interface IncrementalFixture {
   sparse?: boolean;
   /** Chart-aligned bars of external symbols, by symbol (same length as `bars`). */
   external?: Readonly<Record<string, BarArrays>>;
+  /** Order flow of every bar, fed as the 'all' exchanges selection (same length as `bars`). */
+  flow?: OrderFlowColumns;
   /** Nothing is expected to be non-NaN at all (e.g. Visible Range profile: engine-side only). */
   noValues?: boolean;
 }

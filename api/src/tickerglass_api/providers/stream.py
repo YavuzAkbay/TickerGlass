@@ -135,7 +135,9 @@ def _no_redirect_connect() -> Any:
     return NoRedirectConnect
 
 
-async def websockets_connect(url: str, headers: Mapping[str, str]) -> Connection:
+async def websockets_connect(
+    url: str, headers: Mapping[str, str], max_size: int = MAX_FRAME_BYTES
+) -> Connection:
     """The default `ConnectFactory`: a `websockets` client connection with ping keep-alive,
     refusing HTTP redirects."""
     connect = _no_redirect_connect()
@@ -147,7 +149,7 @@ async def websockets_connect(url: str, headers: Mapping[str, str]) -> Connection
         ping_interval=PING_INTERVAL_S,
         ping_timeout=PING_TIMEOUT_S,
         close_timeout=5.0,
-        max_size=MAX_FRAME_BYTES,
+        max_size=max_size,
     )
     return conn
 

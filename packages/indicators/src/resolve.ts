@@ -7,6 +7,7 @@ import {
   type InputValueMap,
   type InputValues,
   type InputsSchema,
+  type OrderFlowVenues,
   type OutputDef,
   type OutputSourceRef,
   type OutputStyleOverrides,
@@ -150,6 +151,22 @@ export function usesOptions(def: AnyIndicatorDefinition, inputs: InputValueMap):
   return typeof u === 'function' ? u(inputs as InputValues<InputsSchema>) : u === true;
 }
 
+/** Whether an instance with these (resolved) inputs reads `ctx.flow` (`def.usesOrderFlow`). */
+export function usesOrderFlow(def: AnyIndicatorDefinition, inputs: InputValueMap): boolean {
+  const u = def.usesOrderFlow;
+  return typeof u === 'function' ? u(inputs as InputValues<InputsSchema>) : u === true;
+}
+
+/** Which exchanges' totals an instance with these (resolved) inputs reads (default 'all'). */
+export function orderFlowVenues(
+  def: AnyIndicatorDefinition,
+  inputs: InputValueMap,
+): OrderFlowVenues {
+  const v = def.orderFlowVenues;
+  const out = typeof v === 'function' ? v(inputs as InputValues<InputsSchema>) : v;
+  return out ?? 'all';
+}
+
 /** Days of listed expiries an instance with these (resolved) inputs needs (default 30). */
 export function optionsHorizonDays(def: AnyIndicatorDefinition, inputs: InputValueMap): number {
   const h = def.optionsHorizonDays;
@@ -243,6 +260,7 @@ export function resolveOutputs(
           offset: o.offset === undefined ? 0 : val(o.offset),
           showLastValue: o.showLastValue ?? true,
           connectGaps: o.connectGaps ?? false,
+          extendRight: o.extendRight ?? false,
         };
       case 'hline':
         return {
@@ -315,6 +333,18 @@ export function resolveOutputs(
           lineWidth: ov.lineWidth ?? o.lineWidth ?? 1,
           showMarkers: o.showMarkers === undefined ? true : val(o.showMarkers),
           showFill: o.showFill === undefined ? true : val(o.showFill),
+        };
+      case 'footprint':
+        return {
+          type: 'footprint',
+          id: o.id,
+          title: o.title,
+          visible,
+          display: val(o.display),
+          imbalance: val(o.imbalance),
+          colors: [o.buyColor, o.sellColor, o.pocColor, o.textColor].map(
+            (c, i) => ov.colors?.[i] ?? c,
+          ),
         };
     }
   });

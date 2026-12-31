@@ -8,7 +8,8 @@ existing volume profiles which show how much traded there.
 - **TPO only, footprint deferred.** A footprint needs bid and ask volume per price from ticks or
   1-second bars. No provider offers either (finest interval 1m, live messages carry a price
   without trades), and the roadmap rule is to ship it only where a provider does. Estimating it
-  from 1m bars would invent data.
+  from 1m bars would invent data. **Since superseded:** footprint was built later from trade
+  feeds, separately from this indicator (see [order-flow.md](order-flow.md)).
 - **An indicator, not a chart type.** `tpo-session` (category volume, overlay), next to
   `vp-session`, reusing the session periods, rows, value area and profile rendering.
 - **Chart bars only.** Brackets are built from the bars of the chart interval, like the volume

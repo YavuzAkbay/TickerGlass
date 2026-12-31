@@ -61,6 +61,8 @@ export interface StudyPlotMeta {
   showLastValue: boolean;
   /** Lines/steps/area skip NaN bars and join the neighbouring values (additive; default false = break). */
   connectGaps?: boolean;
+  /** Line/step: continue from the last value to the right edge of the pane (see `plotRay`). Not autoscaled. */
+  extendRight?: boolean;
 }
 
 export interface StudyHLineMeta {
@@ -167,6 +169,25 @@ export interface StudyConeMeta {
   showFill: boolean;
 }
 
+/**
+ * Buy and sell volume at each price inside every bar, drawn from the data of
+ * `chart.setFootprint` (never from `values`). Wide bar slots show numbers,
+ * narrower ones coloured cells, narrow ones a delta mark under the bar. Not
+ * part of autoscale, legends, magnet or hit testing; not drawn on brick charts.
+ */
+export interface StudyFootprintMeta {
+  type: 'footprint';
+  id: string;
+  title: string;
+  visible: boolean;
+  /** Sell x buy, buy minus sell, or buy plus sell per price row. */
+  display: 'bidAsk' | 'delta' | 'total';
+  /** Ratio that marks a diagonal imbalance; 0 hides the marks. */
+  imbalance: number;
+  /** Buy, sell, busiest price, text ('' = the theme's text colour). */
+  colors: string[];
+}
+
 /** Draw order = array order (later on top). */
 export type StudyOutputMeta =
   | StudyPlotMeta
@@ -175,7 +196,8 @@ export type StudyOutputMeta =
   | StudyBgColorMeta
   | StudyShapeMeta
   | StudyVolumeProfileMeta
-  | StudyConeMeta;
+  | StudyConeMeta
+  | StudyFootprintMeta;
 
 /** Where a study is drawn. */
 export type StudyTarget =

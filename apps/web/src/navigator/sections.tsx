@@ -1,6 +1,7 @@
 import {
   AlarmClock,
   ArrowUpDown,
+  BookOpen,
   Briefcase,
   CalendarDays,
   FlaskConical,
@@ -22,6 +23,7 @@ import { DigestPanel } from '../digest/DigestPanel';
 import { FundamentalsPanel } from '../fundamentals/FundamentalsPanel';
 import type { MessageKey } from '../i18n';
 import { OptionsPanel } from '../options/OptionsPanel';
+import { OrderFlowPanel } from '../orderflow/OrderFlowPanel';
 import { PortfolioPanel } from '../portfolio/PortfolioPanel';
 import { ReplayTrading } from '../replay/ReplayTrading';
 import { Alerts } from '../sidebar/panels/Alerts';
@@ -117,6 +119,15 @@ export const SECTIONS: SectionDef[] = [
     title: 'nav.options',
     icon: Sigma,
     render: () => <OptionsPanel />,
+  },
+  {
+    id: 'orderFlow',
+    group: 'symbol',
+    description: 'nav.desc.orderFlow',
+    defaultWidth: TOOL_WIDTH,
+    title: 'nav.orderFlow',
+    icon: BookOpen,
+    render: () => <OrderFlowPanel />,
   },
   {
     id: 'notes',

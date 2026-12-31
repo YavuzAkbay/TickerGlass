@@ -17,6 +17,7 @@ import {
   type ShapeSize,
   type SourceValue,
 } from '@tickerglass/indicators';
+import { DARK_THEME, LIGHT_THEME } from '@tickerglass/engine';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -42,6 +43,7 @@ import { ColorSwatch } from '../dialogs/ColorPicker';
 import { Check, Row } from '../dialogs/controls';
 import { SymbolField } from '../dialogs/SymbolField';
 import { useUiStore } from '../store/ui';
+import { useAppStore } from '../store/app';
 import '../indicators/indicators.css';
 import '../dialogs/dialogs.css';
 
@@ -545,6 +547,7 @@ function StyleTab({
   outputs: ResolvedOutput[];
   set: (outputId: string, patch: OutputStyleOverride) => void;
 }) {
+  const themeText = useAppStore((s) => (s.theme === 'dark' ? DARK_THEME : LIGHT_THEME).text);
   if (!outputs.length) return <div className="dlg-note">Nothing to style.</div>;
   const swatches = (o: { id: string; title: string; colors: string[] }) =>
     o.colors.map((c, i) => (
@@ -651,6 +654,21 @@ function StyleTab({
                 />
               ),
             );
+            break;
+          }
+          case 'footprint': {
+            // Buy, sell, busiest price, numbers ('' = the chart's text colour).
+            const labels = ['buy', 'sell', 'busiest price', 'number'];
+            colors = o.colors.map((c, i) => (
+              <ColorSwatch
+                key={i}
+                value={c || themeText}
+                label={`${o.title} ${labels[i] ?? `colour ${i + 1}`} colour`}
+                onChange={(color) =>
+                  set(o.id, { colors: o.colors.map((x, j) => (j === i ? color : x)) })
+                }
+              />
+            ));
             break;
           }
           case 'cone':

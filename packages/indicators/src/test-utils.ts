@@ -1,4 +1,4 @@
-import type { BarArrays, BarInput } from './types';
+import type { BarArrays, BarInput, OrderFlowColumns } from './types';
 
 /** Deterministic random-walk bars (mulberry32), for tests only. */
 export function randomBars(n: number, seed = 1, start = 1_700_000_000, step = 60): BarArrays {
@@ -53,5 +53,21 @@ export function slice(cols: BarArrays, from: number, to: number): BarArrays {
     low: pick(cols.low),
     close: pick(cols.close),
     volume: pick(cols.volume),
+  };
+}
+
+/**
+ * Deterministic order flow for `n` bars: one exchange (mask 1) before bar
+ * `multiFrom`, six (mask 63) from there on; every 37th bar has no data.
+ */
+export function randomFlow(n: number, seed = 1, multiFrom = 0): OrderFlowColumns {
+  const bars = randomBars(n, seed);
+  const gap = (i: number) => i % 37 === 36;
+  const col = (f: (i: number) => number) => Array.from({ length: n }, (_, i) => f(i));
+  const share = (i: number) => Math.min(1, Math.abs(bars.open[i]! - bars.close[i]!));
+  return {
+    buy: col((i) => (gap(i) ? NaN : bars.volume[i]! * share(i))),
+    sell: col((i) => (gap(i) ? NaN : bars.volume[i]! * (1 - share(i)))),
+    coverage: col((i) => (gap(i) ? 0 : i < multiFrom ? 1 : 63)),
   };
 }

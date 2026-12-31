@@ -1,5 +1,5 @@
 import type { Change, IndicatorRuntime } from '../src/runtime';
-import type { BarArrays, BarInput, IndicatorResult } from '../src/types';
+import type { BarArrays, BarInput, IndicatorResult, OrderFlowColumns } from '../src/types';
 
 export const DAY = 86_400;
 
@@ -72,7 +72,7 @@ export function ticks(b: BarInput): BarInput[] {
  * Feed `cols` to `rt` as history up to `from`, then bar by bar as live ticks
  * (append + updates). With `tf`, the timeframe series is fed the same way,
  * aggregated into UTC days. `external` holds chart-aligned bars of external
- * symbols, fed the same way.
+ * symbols, fed the same way; `flow` the order flow of the 'all' selection.
  */
 export function feedLive(
   rt: IndicatorRuntime,
@@ -80,10 +80,12 @@ export function feedLive(
   from: number,
   tf = '',
   external: Readonly<Record<string, BarArrays>> = {},
+  flow?: OrderFlowColumns,
 ): void {
   rt.setBars(sliceBars(cols, 0, from));
   for (const [symbol, ext] of Object.entries(external))
     rt.setExternal(symbol, sliceBars(ext, 0, from));
+  if (flow) rt.setOrderFlow('all', sliceFlow(flow, 0, from));
   if (tf) rt.setTimeframeBars(tf, toColumns(dailyBars(cols, from)));
   const n = cols.time.length;
   for (let i = from; i < n; i++) {
@@ -91,8 +93,10 @@ export function feedLive(
     // External bars first: the series may be ahead of the chart, never behind.
     for (const [symbol, ext] of Object.entries(external))
       rt.updateExternal(symbol, i, sliceBars(ext, i, i + 1));
-    for (const t of ticks(barAt(cols, i))) {
+    for (const [k, t] of ticks(barAt(cols, i)).entries()) {
       rt.updateBar(i, t);
+      // Order flow trails the chart: it arrives after the bar's first tick.
+      if (flow && k > 0) rt.updateOrderFlow('all', i, sliceFlow(flow, i, i + 1));
       if (tf) {
         partial.high[i] = t.high;
         partial.low[i] = t.low;
@@ -144,4 +148,9 @@ export function snapshot(r: IndicatorResult): Record<string, number[]> {
   for (const [k, c] of Object.entries(r.cones ?? {}))
     out[`${k}.cone`] = [c.spot, ...Array.from(c.t), ...Array.from(c.upper), ...Array.from(c.lower)];
   return out;
+}
+
+export function sliceFlow(flow: OrderFlowColumns, from: number, to: number): OrderFlowColumns {
+  const pick = (a: ArrayLike<number>) => Array.prototype.slice.call(a, from, to) as number[];
+  return { buy: pick(flow.buy), sell: pick(flow.sell), coverage: pick(flow.coverage) };
 }

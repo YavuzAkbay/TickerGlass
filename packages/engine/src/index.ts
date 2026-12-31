@@ -30,6 +30,8 @@ export type { PaneSeries, SeriesRenderContext } from './render/series';
 export type { PriceScaleMode } from './scale/price-scale';
 export type { ChartMarker, ChartMarkerPosition, ChartMarkerShape } from './render/markers';
 export type { ChartPriceLine, ChartPriceLineStyle } from './render/price-lines';
+export type { DepthData, DepthLevel } from './render/depth';
+export type { FootprintData, FootprintRow } from './studies/footprint';
 export { SeriesStore } from './model/series-store';
 export * from './feed';
 export type * from './studies/types';

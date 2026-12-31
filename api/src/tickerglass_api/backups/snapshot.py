@@ -153,9 +153,22 @@ def gzip_file(src: Path, dest: Path) -> None:
         shutil.copyfileobj(fin, fout, COPY_CHUNK)
 
 
+def strip_order_flow(db: Path) -> None:
+    """Saved order flow minutes are left out of every backup: large, and only market data."""
+    con = sqlite3.connect(db, isolation_level=None)
+    try:
+        found = con.execute("SELECT 1 FROM sqlite_master WHERE name = 'flow_minutes'").fetchone()
+        if found and con.execute("SELECT 1 FROM flow_minutes LIMIT 1").fetchone():
+            con.execute("DELETE FROM flow_minutes")
+            con.execute("VACUUM")
+    finally:
+        con.close()
+
+
 def _prepare_copy(copy: Path, *, include_cache: bool) -> None:
-    """Clear the cache on the copy (as `POST /server/cache/clear` does), leave WAL mode so the
-    copy is one self-contained file, VACUUM it."""
+    """Clear the cache on the copy (as `POST /server/cache/clear` does) and the order flow
+    minutes, leave WAL mode so the copy is one self-contained file, VACUUM it."""
+    strip_order_flow(copy)
     if not include_cache:
         engine = create_engine(f"sqlite:///{copy}")
         try:

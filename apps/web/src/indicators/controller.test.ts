@@ -5,6 +5,7 @@ import {
   type ChartEvents,
   type ChartType,
   type DataFeed,
+  type FootprintData,
   type GetBarsRequest,
   type StudyData,
   type StudyDataPatch,
@@ -43,6 +44,8 @@ import { useIndicatorRuntime, useIndicatorStore } from './store';
 import { WorkerCore } from './workerCore';
 import { MAX_SCRIPT_INSTANCES_PER_CHART, SCRIPT_INSTANCE_CAP_MESSAGE } from './sandbox/limits';
 import { useScriptsStore } from '../scripts/store';
+import type { FlowDeps } from '../orderflow/flowBars';
+import { fakeFlow, flowBars } from '../orderflow/test-stream';
 import type { EventsResponse } from '../events/api';
 import { NoListedOptionsError, OptionsUnavailableError, type LoadedOptionsTerm } from './options';
 
@@ -247,6 +250,14 @@ class FakeChart implements ChartHost {
   getLegendSlot() {
     return null;
   }
+  footprint: FootprintData | null = null;
+  setFootprint(data: FootprintData | null): void {
+    this.footprint = data;
+  }
+  getVisibleTimeRange() {
+    const n = this.store.length;
+    return n ? { from: this.store.time[0]!, to: this.store.time[n - 1]! } : null;
+  }
 }
 
 /** Worker running in-process; messages are delivered asynchronously like postMessage. */
@@ -325,6 +336,7 @@ function setup(
     loadFundamentals?: ControllerOptions['loadFundamentals'];
     loadOptions?: ControllerOptions['loadOptions'];
     replay?: () => boolean;
+    orderFlow?: FlowDeps;
   } = {},
 ) {
   const chart = new FakeChart();
@@ -347,13 +359,14 @@ function setup(
     ...(opts.loadFundamentals ? { loadFundamentals: opts.loadFundamentals } : {}),
     ...(opts.loadOptions ? { loadOptions: opts.loadOptions } : {}),
     ...(opts.replay ? { replay: opts.replay } : {}),
+    ...(opts.orderFlow ? { orderFlow: opts.orderFlow } : {}),
   });
   const frame = () => frames.splice(0).forEach((f) => f());
   return { chart, log, ctl, frame, onError };
 }
 
 beforeEach(() => {
-  useIndicatorRuntime.setState({ status: {}, panes: {}, tick: 0 });
+  useIndicatorRuntime.setState({ status: {}, panes: {}, notes: {}, tick: 0 });
   useIndicatorStore.setState({ instances: [] });
   useHistory.getState().clear();
 });
@@ -1948,5 +1961,178 @@ describe('resync after a live-connection outage', () => {
     expect(Array.from(sent.bars.time)).toEqual(Array.from(weekly1.time));
     expect(subs).toHaveLength(2);
     expect(subs[1]!.last!.time).toBe(weekly1.time[11]);
+  });
+});
+
+describe('order flow', () => {
+  const MIN = 60;
+  const T = 1_800_000_000;
+  const bars = (n: number) => makeBars(n, MIN, T);
+
+  /** Every bar: 3 bought, 1 sold, both exchanges. */
+  const history = () => {
+    const t = Array.from({ length: 4 }, (_, i) => T + i * MIN);
+    return flowBars({
+      t,
+      buy: t.map(() => 3),
+      sell: t.map(() => 1),
+      coverage: t.map(() => 3),
+      partial: t.map(() => 0),
+      levels: { step: 1, rows: t.map(() => [[100, 3, 1]]) },
+      levelsFrom: T + 2 * MIN,
+    });
+  };
+
+  function start(opts: Parameters<typeof setup>[0] = {}) {
+    const flow = fakeFlow(history);
+    flow.clock.now = T + 3 * MIN + 30;
+    const s = setup({ orderFlow: flow.deps, ...opts });
+    s.chart.symbol = 'BTC-USD';
+    s.chart.interval = '1m';
+    const status = (id: string) => useIndicatorRuntime.getState().status[id];
+    const all = async () => {
+      for (let i = 0; i < 4; i++) {
+        await settle();
+        s.frame();
+      }
+    };
+    return { ...s, flow, status, all };
+  }
+
+  it('shares one loader, fills the studies and follows the socket', async () => {
+    const s = start();
+    s.chart.load(bars(4));
+    const delta = inst('volume-delta');
+    const cvd = inst('cvd');
+    s.ctl.sync([delta, cvd]);
+    expect(s.status(delta.id)).toEqual({ state: 'waiting', data: 'orderFlow' });
+    await s.all();
+    expect(s.flow.live()).toHaveLength(1);
+    expect(s.flow.queries).toHaveLength(1);
+    expect(s.status(delta.id)).toEqual({ state: 'ok' });
+    const values = (id: string, key: string) => s.chart.studies.get(id)!.values[key];
+    expect(values(cvd.id, 'cvd')).toEqual([2, 4, 6, 8]);
+
+    const last = T + 3 * MIN;
+    s.flow.bars({ t: last, buy: { binance: 1 }, sell: {} });
+    s.flow.bars({ t: last, buy: { binance: 6 }, sell: {} });
+    await s.all();
+    expect(values(cvd.id, 'cvd')).toEqual([2, 4, 6, 13]);
+    s.ctl.sync([]);
+    expect(s.flow.live()).toHaveLength(0);
+  });
+
+  it('adds a bar that the socket knows before the history does', async () => {
+    const s = start();
+    s.chart.load(bars(4));
+    const cvd = inst('cvd');
+    s.ctl.sync([cvd]);
+    await s.all();
+    s.chart.tick({ time: T + 4 * MIN, open: 1, high: 2, low: 0, close: 1, volume: 1 });
+    s.frame();
+    s.flow.bars({ t: T + 4 * MIN, buy: { kraken: 5 }, sell: { kraken: 1 } });
+    await s.all();
+    expect(s.chart.studies.get(cvd.id)!.values['cvd']).toEqual([2, 4, 6, 8, 12]);
+  });
+
+  it('realigns after older bars arrive', async () => {
+    const s = start();
+    s.chart.load(makeBars(2, MIN, T + 2 * MIN));
+    const cvd = inst('cvd');
+    s.ctl.sync([cvd]);
+    await s.all();
+    s.chart.load(bars(4));
+    await s.all();
+    expect(s.chart.studies.get(cvd.id)!.values['cvd']).toEqual([2, 4, 6, 8]);
+  });
+
+  it('says in plain words why there is no data', async () => {
+    let replay = false;
+    let type: ChartType = 'candles';
+    const s = start({ replay: () => replay, chartType: () => type });
+    s.chart.load(bars(4));
+    const delta = inst('volume-delta');
+    s.ctl.sync([delta]);
+    await s.all();
+    const message = () => {
+      const status = s.status(delta.id);
+      return status?.state === 'error' ? status.message : status?.state;
+    };
+    replay = true;
+    s.chart.load(bars(4));
+    await s.all();
+    expect(message()).toBe('Order flow data is not available in replay.');
+    expect(s.chart.studies.get(delta.id)!.values['delta']?.every(Number.isNaN)).toBe(true);
+    expect(s.flow.live()).toHaveLength(0);
+    replay = false;
+    type = 'renko';
+    s.chart.load(bars(4));
+    await s.all();
+    expect(message()).toBe('Order flow data is not available on this chart type.');
+    type = 'candles';
+    s.chart.symbol = 'LOCAL:MINE';
+    s.chart.load(bars(4));
+    await s.all();
+    expect(message()).toContain('LOCAL:');
+    s.chart.symbol = 'AAPL';
+    s.chart.load(bars(4));
+    await s.all();
+    s.flow.status({ kind: 'stock', reason: 'not_shared' });
+    await s.all();
+    expect(message()).toContain('not shared');
+  });
+
+  it('feeds the footprint, says where its levels begin and lets go of it', async () => {
+    vi.useFakeTimers();
+    try {
+      const flow = fakeFlow(history);
+      flow.clock.now = T + 3 * MIN + 30;
+      const s = setup({ orderFlow: flow.deps });
+      s.chart.symbol = 'BTC-USD';
+      s.chart.interval = '1m';
+      s.chart.load(bars(4));
+      const fp = inst('footprint');
+      s.ctl.sync([fp]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(flow.queries[0]).toMatchObject({ levels: 1 });
+      expect(s.chart.footprint?.bars.get(T)).toEqual([[100, 3, 1]]);
+      expect(useIndicatorRuntime.getState().status[fp.id]).toEqual({ state: 'ok' });
+      expect(useIndicatorRuntime.getState().notes?.[fp.id]).toMatch(/^Price levels from /);
+      s.ctl.sync([{ ...fp, visible: false }]);
+      expect(s.chart.footprint).toBeNull();
+      expect(flow.live()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never shows results aligned to the bars before older ones arrived', async () => {
+    // Answers only what is asked for, so the older bars are not known in advance.
+    const flow = fakeFlow((q) => {
+      const t = [0, 1, 2, 3].map((i) => T + i * MIN).filter((x) => x >= q.from!);
+      const fill = (v: number) => t.map(() => v);
+      return flowBars({
+        t,
+        buy: fill(3),
+        sell: fill(1),
+        coverage: fill(3),
+        partial: fill(0) as 0[],
+      });
+    });
+    const s = start({ orderFlow: flow.deps });
+    s.chart.load(makeBars(2, MIN, T + 2 * MIN));
+    const delta = inst('volume-delta');
+    s.ctl.sync([delta]);
+    await s.all();
+    const seen: number[][] = [];
+    const set = s.chart.setStudyData.bind(s.chart);
+    s.chart.setStudyData = (id, data) => {
+      set(id, data);
+      seen.push(Array.from(data.values['delta']!.subarray(0, data.length)));
+    };
+    // The history answer of the two older bars has not arrived yet.
+    s.chart.load(bars(4));
+    await settle();
+    expect(seen[0]).toEqual([NaN, NaN, 2, 2]);
   });
 });

@@ -57,6 +57,7 @@ export function IndicatorLegends({ session }: { session: ChartSession }) {
   const instances = useEffectiveInstancesOf(session.indicators, session.preview);
   const symbol = useStore(session.view, (s) => s.symbol);
   const status = useStore(session.indicatorRuntime, (s) => s.status);
+  const notes = useStore(session.indicatorRuntime, (s) => s.notes);
   const panes = useStore(session.indicatorRuntime, (s) => s.panes);
   // Re-read last-bar values when results arrive.
   useStore(session.indicatorRuntime, (s) => s.tick);
@@ -87,6 +88,7 @@ export function IndicatorLegends({ session }: { session: ChartSession }) {
                   all={instances}
                   index={index}
                   status={status[inst.id]}
+                  note={notes?.[inst.id]}
                   statusLine={statusLine}
                   noExtendedVolume={noExtendedVolume && isVwap(inst.type)}
                 />
@@ -107,6 +109,7 @@ function LegendRow({
   all,
   index,
   status,
+  note,
   statusLine,
   noExtendedVolume,
 }: {
@@ -115,6 +118,7 @@ function LegendRow({
   all: IndicatorState[];
   index: number;
   status: InstanceStatus | undefined;
+  note: string | undefined;
   statusLine: StatusLineSettings;
   /** The data has no pre/post-market volume, so a VWAP is blank or flat there. */
   noExtendedVolume: boolean;
@@ -146,9 +150,7 @@ function LegendRow({
   } else if (status?.state === 'waiting') {
     const what =
       'data' in status
-        ? status.data === 'options'
-          ? 'options'
-          : 'financials'
+        ? { options: 'options', fundamentals: 'financials', orderFlow: 'order flow' }[status.data]
         : `${status.symbol ?? status.timeframe ?? ''}`;
     tail = <span className="ind-legend-muted">Loading {what}…</span>;
   } else if (!statusLine.indicatorValues) {
@@ -241,6 +243,9 @@ function LegendRow({
         </button>
       </span>
       {inst.visible ? tail : null}
+      {inst.visible && note && status?.state === 'ok' ? (
+        <span className="ind-legend-muted">{note}</span>
+      ) : null}
       {inst.visible && noExtendedVolume && status?.state === 'ok' ? (
         <span
           className="ind-legend-muted"

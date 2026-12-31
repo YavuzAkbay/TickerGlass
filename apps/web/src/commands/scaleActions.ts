@@ -1,16 +1,24 @@
 import type { Chart, PriceScaleMode } from '@tickerglass/engine';
 import { useHistory } from './history';
 
-type ScaleState = { mode: PriceScaleMode; autoScale: boolean; invert: boolean };
+type ScaleState = { mode: PriceScaleMode; autoScale: boolean; invert: boolean; priceOnly: boolean };
 
 function read(chart: Chart, paneId: string): ScaleState | null {
   const ps = chart.getState().panes.find((p) => p.id === paneId)?.priceScale;
-  return ps ? { mode: ps.mode, autoScale: ps.autoScale, invert: ps.invert } : null;
+  return ps
+    ? {
+        mode: ps.mode,
+        autoScale: ps.autoScale,
+        invert: ps.invert,
+        priceOnly: ps.priceOnly ?? false,
+      }
+    : null;
 }
 
 function write(chart: Chart, paneId: string, s: ScaleState): void {
   chart.setPriceScaleMode(paneId, s.mode);
   chart.setInvertScale(paneId, s.invert);
+  chart.setPriceOnly(paneId, s.priceOnly);
   chart.setAutoScale(paneId, s.autoScale);
 }
 
@@ -30,6 +38,18 @@ export function changeScale(
     undo: () => write(chart, paneId, before),
     redo: () => write(chart, paneId, after),
   });
+}
+
+/** Fit the main pane to price only, or to its indicators too. Turning it on needs auto scale. */
+export function togglePriceOnly(chart: Chart) {
+  const cur = read(chart, 'main');
+  if (!cur) return;
+  changeScale(
+    chart,
+    'main',
+    cur.priceOnly ? { priceOnly: false } : { priceOnly: true, autoScale: true },
+    'Scale price chart only',
+  );
 }
 
 export function toggleScaleMode(chart: Chart, paneId: string, mode: PriceScaleMode) {

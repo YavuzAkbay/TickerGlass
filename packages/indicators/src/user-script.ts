@@ -28,8 +28,8 @@ export const USER_SCRIPT_PREFIX = 'user:';
 /** Version of the script contract (injected names, `defineIndicator` shape). */
 export const USER_SCRIPT_API_VERSION = 1;
 
-/** Output kinds a user script may declare (cones are drawn from host options data, not scripts). */
-export type UserOutputDef = Exclude<OutputDef, { type: 'cone' }>;
+/** Output kinds a user script may declare (cones and footprints are drawn from host data, not scripts). */
+export type UserOutputDef = Exclude<OutputDef, { type: 'cone' | 'footprint' }>;
 
 /** Input kinds a user script may declare (no timeframe/symbol inputs in v1). */
 export type UserInputDef = Exclude<InputDef, TimeframeInputDef | SymbolInputDef>;
@@ -348,6 +348,7 @@ const OUTPUT_READERS: Record<UserOutputDef['type'], Record<string, Reader>> = {
     offset: int,
     showLastValue: bool,
     connectGaps: bool,
+    extendRight: bool,
   },
   hline: { value: num, color, lineWidth: num, lineStyle: oneOf(LINE_STYLES) },
   fill: {

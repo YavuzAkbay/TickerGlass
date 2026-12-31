@@ -154,6 +154,10 @@ an hour; for older series, when it was cached).
 A series used within the last 24 hours is never deleted, nor one a request is syncing at that moment. Pruning never
 touches the [history archive](#6-history-archive).
 
+Order flow does not use the bars table or these caches: its saved minutes have their own table and
+limit ([order-flow.md](order-flow.md#saved-trades-and-disk-space)), and clearing the market-data cache
+does not delete them.
+
 ### 1.5 Maintenance
 
 `CacheMaintenance` runs 60 s after start-up and then every `CACHE_MAINTENANCE_INTERVAL_S` (21600 = 6 h), in a worker

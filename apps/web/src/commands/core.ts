@@ -21,7 +21,7 @@ import { useQuoteStore } from '../quotes/store';
 import { isCloneArgs, openAlertDialog, sanitizeCreateArgs } from '../alerts/dialog/open';
 import { errorMessage } from '../api/client';
 import { getCapabilities } from '../api/provider';
-import { changeScale, toggleScaleMode } from './scaleActions';
+import { changeScale, togglePriceOnly, toggleScaleMode } from './scaleActions';
 import { useDrawingRuntime } from '../drawings/store';
 import { activeChartId, syncBus } from '../layout/sync';
 import {
@@ -44,6 +44,7 @@ import { useUiStore, type NavSection } from '../store/ui';
 import { toast } from '../ui/Toast';
 import { useHistory } from './history';
 import { commands, type Command } from './registry';
+import { useDepthPrefs } from '../orderflow/depthPrefs';
 
 /** Longest main-chart symbol: drawings and notes store it in a String(32) column. */
 export const MAX_CHART_SYMBOL = 32;
@@ -125,6 +126,11 @@ export async function exportChartData(format: 'csv' | 'xlsx'): Promise<void> {
   }
 }
 
+function toggleDepth(): void {
+  useDepthPrefs.getState().toggle();
+  toast(useDepthPrefs.getState().onChart ? 'Depth on chart is on' : 'Depth on chart is off');
+}
+
 const PANELS: [NavSection | 'details', string][] = [
   ['watchlist', 'Watchlist'],
   ['alerts', 'Alerts'],
@@ -133,6 +139,7 @@ const PANELS: [NavSection | 'details', string][] = [
   ['calendar', 'Calendar'],
   ['fundamentals', 'Fundamentals'],
   ['options', 'Options'],
+  ['orderFlow', 'Order book'],
   ['objectTree', 'Layers'],
   ['dataWindow', 'Values'],
   ['details', 'Symbol details'],
@@ -182,6 +189,12 @@ export function registerCoreCommands(): () => void {
       category: 'Chart',
       shortcut: '/',
       run: () => open('indicators'),
+    },
+    {
+      id: 'chart.depth',
+      title: 'Depth on chart',
+      category: 'Chart',
+      run: () => toggleDepth(),
     },
     {
       id: 'chart.compare',
@@ -257,6 +270,13 @@ export function registerCoreCommands(): () => void {
         const auto = c.getState().panes[0]!.priceScale.autoScale;
         changeScale(c, 'main', { autoScale: !auto }, 'Auto scale');
       },
+    },
+    {
+      id: 'chart.scale.priceOnly',
+      title: 'Scale price chart only',
+      category: 'Scale',
+      enabled: hasChart,
+      run: () => togglePriceOnly(getChart()!),
     },
     {
       id: 'chart.screenshot',

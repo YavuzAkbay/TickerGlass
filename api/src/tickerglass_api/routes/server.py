@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import __version__, restart
 from .. import models as m
-from ..backups.snapshot import sqlite_copy
+from ..backups.snapshot import sqlite_copy, strip_order_flow
 from ..deps import AdminDep, SettingsDep, UserDep
 from ..intervals import ALIASES
 from ..mcp.switch import save_enabled as save_mcp_enabled
@@ -269,6 +269,7 @@ def backup(_: AdminDep, request: Request) -> Response:
     os.close(fd)
     try:
         sqlite_copy(path, Path(tmp))  # consistent snapshot, including the WAL
+        strip_order_flow(Path(tmp))
     except Exception:
         os.unlink(tmp)
         raise

@@ -80,6 +80,7 @@ TickerGlass gives you those features as free, open-source software that you run 
 - Candles, hollow candles, bars, line, area, baseline, columns, Heikin Ashi, Renko, Kagi, Line Break, Point & Figure and more
 - 85+ built-in indicators: moving averages, Bollinger, Ichimoku, Supertrend, VWAP and anchored VWAP, volume and market (TPO) profiles, chart-pattern detection
 - 70+ drawing tools: trend lines, 10 Fibonacci tools, Gann boxes, fans and squares, chart patterns, measuring and text tools
+- [Order flow](docs/order-flow.md): order book, recent trades, depth on chart, volume delta, CVD and footprint. Free for crypto, totalled across six exchanges; stocks through a paid data account you connect
 - [Compare symbols and chart formulas](docs/compare.md) like `AAPL/MSFT` or `(A+B)/2`
 - Earnings, dividend and split markers on the chart
 - [Multi-chart layouts](docs/multi-chart.md) with up to 16 charts, and synced symbol, interval, crosshair and time
@@ -511,6 +512,7 @@ The example file documents the database, auth and alert settings. Don't share `.
 | [Market overview](docs/overview.md)        | [Market breadth](docs/breadth.md)                          |
 | [Daily digest](docs/digest.md)             | [Position sizing and trade plans](docs/position-sizing.md) |
 | [On a phone](docs/phone.md)                | [Economic data](docs/statistics.md)                        |
+| [Order flow (Level 2)](docs/order-flow.md) |                                                            |
 
 ## Development
 

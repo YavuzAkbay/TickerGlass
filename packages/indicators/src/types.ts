@@ -251,6 +251,12 @@ export interface PlotDef<
    * written sparsely. Default false.
    */
   connectGaps?: boolean;
+  /**
+   * Line/step kinds: continue from the last value to the right edge of the
+   * chart. Lines go on through the last two values (on adjacent bars, or any
+   * two with `connectGaps`), steps go on level. Not autoscaled. Default false.
+   */
+  extendRight?: boolean;
 }
 
 export interface HLineDef<
@@ -381,6 +387,30 @@ export interface ConeDef<
   showFill?: FromInputs<S, boolean>;
 }
 
+/** How a footprint shows a price row: sell x buy, buy minus sell, or buy plus sell. */
+export type FootprintDisplay = 'bidAsk' | 'delta' | 'total';
+
+/**
+ * Footprint drawn by the engine from price-level data the host feeds it
+ * (`chart.setFootprint`): it has no per-bar values and no legend value, and is
+ * not available to user scripts.
+ */
+export interface FootprintDef<
+  O extends string = string,
+  S extends InputsSchema = InputsSchema,
+> extends OutputBase<O> {
+  type: 'footprint';
+  display: FromInputs<S, FootprintDisplay>;
+  /** Ratio that marks a diagonal imbalance; 0 hides the marks. */
+  imbalance: FromInputs<S, number>;
+  buyColor: string;
+  sellColor: string;
+  /** Outline of the busiest price of a bar. */
+  pocColor: string;
+  /** Numbers; '' = the chart theme's text colour. */
+  textColor: string;
+}
+
 export type OutputDef<O extends string = string, S extends InputsSchema = InputsSchema> =
   | PlotDef<O, S>
   | HLineDef<O, S>
@@ -388,7 +418,8 @@ export type OutputDef<O extends string = string, S extends InputsSchema = Inputs
   | BgColorDef<O, S>
   | ShapeDef<O, S>
   | VolumeProfileDef<O, S>
-  | ConeDef<O, S>;
+  | ConeDef<O, S>
+  | FootprintDef<O, S>;
 
 export type OutputType = OutputDef['type'];
 
@@ -409,6 +440,7 @@ export interface ResolvedPlot {
   offset: number;
   showLastValue: boolean;
   connectGaps: boolean;
+  extendRight: boolean;
 }
 
 export interface ResolvedHLine {
@@ -494,6 +526,17 @@ export interface ResolvedCone {
   showFill: boolean;
 }
 
+export interface ResolvedFootprint {
+  type: 'footprint';
+  id: string;
+  title: string;
+  visible: boolean;
+  display: FootprintDisplay;
+  imbalance: number;
+  /** Buy, sell, busiest price, text. */
+  colors: string[];
+}
+
 export type ResolvedOutput =
   | ResolvedPlot
   | ResolvedHLine
@@ -501,7 +544,8 @@ export type ResolvedOutput =
   | ResolvedBgColor
   | ResolvedShape
   | ResolvedVolumeProfile
-  | ResolvedCone;
+  | ResolvedCone
+  | ResolvedFootprint;
 
 /** User style override for one output (Style tab, "Save as default"). Fields
  * that do not apply to the output type are ignored. */
@@ -509,7 +553,7 @@ export interface OutputStyleOverride {
   visible?: boolean;
   /** Plots only: users may switch e.g. line -> histogram. */
   kind?: PlotKind;
-  /** Plots, fills, bgcolor, shapes: full palette. Volume profiles: VOLUME_PROFILE_COLOR_KEYS order. Cones: upper, lower. */
+  /** Plots, fills, bgcolor, shapes: full palette. Volume profiles: VOLUME_PROFILE_COLOR_KEYS order. Cones: upper, lower. Footprints: buy, sell, busiest price, text. */
   colors?: string[];
   /** HLines only. */
   color?: string;
@@ -600,6 +644,15 @@ export interface IndicatorDefinition<
    * default 30.
    */
   optionsHorizonDays?: FromInputs<S, number>;
+  /**
+   * The values read `ctx.flow` (the chart symbol's buy and sell volume per
+   * bar, see `IndicatorRuntime.setOrderFlow`). Only such instances receive it,
+   * and only they recompute when it changes; until the host provides it the
+   * instance is 'waiting'. Omit for false.
+   */
+  usesOrderFlow?: FromInputs<S, boolean>;
+  /** Which exchanges' totals the instance reads. Only with `usesOrderFlow`; default 'all'. */
+  orderFlowVenues?: FromInputs<S, OrderFlowVenues>;
   /**
    * Legend inputs as "(a, b, c)" (comma separated in parentheses) instead of
    * space separated. Omit for the plain form.
@@ -743,6 +796,36 @@ export interface SetupContext<S extends InputsSchema> {
   readonly env: Readonly<BarsEnv>;
 }
 
+/** Exchange selection of an order flow total: every enabled exchange, or Binance alone. */
+export type OrderFlowVenues = 'all' | 'binance';
+
+/** `coverage` bit of a finished bar that holds only part of the trades. */
+export const FLOW_PARTIAL = 1 << 30;
+
+/**
+ * Order flow columns aligned to the chart bars, as the host supplies them.
+ * `buy` / `sell`: volume whose aggressor bought / sold (base asset), NaN
+ * without data. `coverage`: bit mask of the exchanges in the bar, 0 without
+ * data, plus `FLOW_PARTIAL` on a finished bar that holds only part of the trades.
+ */
+export interface OrderFlowColumns {
+  readonly buy: ArrayLike<number>;
+  readonly sell: ArrayLike<number>;
+  readonly coverage: ArrayLike<number>;
+}
+
+/** `StepContext.flow`. Empty for instances that do not declare `usesOrderFlow`. */
+export interface FlowContext {
+  readonly buy: Float64Array;
+  readonly sell: Float64Array;
+  readonly coverage: Uint32Array;
+  /**
+   * Coverage of the newest bar with data (0: none), for "compared with now"
+   * styling. When it changes, the instance is recomputed from the first bar.
+   */
+  readonly newest: number;
+}
+
 /** Per-bar function (method-signature form: bivariant, see FromInputs). */
 export type StepFn<S extends InputsSchema = InputsSchema, O extends string = string> = {
   step(ctx: StepContext<S, O>): void;
@@ -768,6 +851,8 @@ export interface StepContext<S extends InputsSchema = InputsSchema, O extends st
   readonly ext: { readonly [K in SymbolKeys<S>]: ExternalColumns };
   readonly inputs: InputValues<S>;
   readonly env: Readonly<BarsEnv>;
+  /** Buy and sell volume per bar (see `IndicatorDefinition.usesOrderFlow`). */
+  readonly flow: FlowContext;
   /**
    * Value of a plot/shape/bgcolor at bar i (NaN = none). `color` is a palette
    * index (default 0; `NO_COLOR` hides the bar). Unset outputs are NaN for this bar.
@@ -929,8 +1014,8 @@ export type InstanceStatus =
   | { state: 'ok' }
   /** Waiting for timeframe bars (MTF) or an external symbol's aligned bars (`symbol`) from the host. */
   | { state: 'waiting'; timeframe: string; symbol?: string }
-  /** Waiting for the chart symbol's financial statements or options data from the host. */
-  | { state: 'waiting'; data: 'fundamentals' | 'options' }
+  /** Waiting for the chart symbol's financial statements, options or order flow data from the host. */
+  | { state: 'waiting'; data: 'fundamentals' | 'options' | 'orderFlow' }
   | { state: 'error'; message: string };
 
 /**

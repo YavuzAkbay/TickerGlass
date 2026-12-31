@@ -341,6 +341,7 @@ def test_startup_applies_the_restore_then_migrates(
     shutil.copyfile(template_db, older)
     con = sqlite3.connect(older)
     # Before the digests: no `digests` table, and `alert_deliveries` as it was (log_id required).
+    con.execute("DROP TABLE flow_minutes")
     con.execute("DROP TABLE alert_deliveries")
     con.execute(
         "CREATE TABLE alert_deliveries (id INTEGER NOT NULL, log_id INTEGER NOT NULL, "

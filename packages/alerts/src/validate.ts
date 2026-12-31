@@ -15,6 +15,7 @@ import {
   usesEvents,
   usesFundamentals,
   usesOptions,
+  usesOrderFlow,
   type IndicatorRegistry,
   type InputValueMap,
 } from '@tickerglass/indicators';
@@ -541,7 +542,7 @@ function checkRef(c: Checker, ref: unknown, path: string): void {
 
 /**
  * TS-only checks: definitions exist and are usable in alerts (no repainting,
- * no other-symbol inputs, scripts are leaves), inputs resolve, outputs are
+ * no other-symbol inputs, no host data such as order flow, scripts are leaves), inputs resolve, outputs are
  * plots, no cycle.
  */
 function checkRegistry(
@@ -601,6 +602,15 @@ function checkRegistry(
           `${inst.path}.inputs`,
           'unsupported_indicator',
           `${def.name} needs options data, which alerts do not have`,
+        );
+        defsOk = false;
+      }
+      // A footprint computes nothing but is drawn from order flow all the same.
+      if (usesOrderFlow(def, resolved) || def.outputs.some((o) => o.type === 'footprint')) {
+        c.err(
+          `${inst.path}.inputs`,
+          'unsupported_indicator',
+          `${def.name} needs order flow data, which alerts do not have`,
         );
         defsOk = false;
       }

@@ -235,6 +235,8 @@ export interface IndicatorRuntimeState {
   status: Record<string, InstanceStatus>;
   /** Engine pane of each study. */
   panes: Record<string, string>;
+  /** A short remark about what an instance shows ("Price levels from ..."). */
+  notes?: Record<string, string>;
   /** Bumped when results arrive, so legends re-read last-bar values. */
   tick: number;
 }

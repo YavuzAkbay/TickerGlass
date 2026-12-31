@@ -1,0 +1,500 @@
+/* Order book section. Row heights are fixed: OrderFlowPanel counts the rows that fit. */
+.of-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+}
+.of-bar-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px var(--gutter);
+}
+.of-title {
+  color: var(--muted);
+}
+/* Four controls share the docked width: a little tighter than elsewhere. */
+.of-bar-row {
+  gap: 4px;
+}
+.of-bar-row .fm-btn {
+  gap: 4px;
+  padding: 0 6px;
+}
+.of-bar-row .sx-seg button {
+  padding-inline: 7px;
+}
+/* The spacer gives way before any label is cut. */
+.of-bar-row .sx-spacer {
+  min-width: 0;
+  margin-right: -4px;
+}
+/* The same box as the filter buttons beside it. */
+.of-bar-row .of-depth {
+  flex: none;
+  width: 28px;
+  height: var(--control-h);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.of-bar-row .of-depth.active {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.of-venue-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* Room for three lines is kept, so an exchange dropping out never moves the ladder. */
+.of-notes {
+  flex: none;
+  box-sizing: border-box;
+  min-height: 63px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.of-notes .of-note {
+  padding-bottom: 2px;
+}
+.of-note {
+  margin: 0;
+  padding: 0 var(--gutter) 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.of-warn {
+  color: var(--text);
+}
+
+.of-views {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+.of-book,
+.of-trades {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.of-split .of-trades {
+  border-left: 1px solid var(--border);
+}
+.of-book > .of-note,
+.of-trades > /* Room for three lines is kept, so an exchange dropping out never moves the ladder. */
+.of-notes {
+  flex: none;
+  box-sizing: border-box;
+  min-height: 63px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.of-notes .of-note {
+  padding-bottom: 2px;
+}
+.of-note {
+  padding-top: 8px;
+}
+
+/* Headline: fixed lines, so a new frame never moves the ladder. */
+.of-headline {
+  flex: none;
+  padding: 8px var(--gutter);
+  border-bottom: 1px solid var(--border);
+}
+.of-bests {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  gap: 8px;
+}
+.of-best {
+  min-width: 0;
+}
+.of-best.of-ask {
+  text-align: right;
+}
+.of-best dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+.of-best dd {
+  overflow: hidden;
+  margin: 0;
+  font-family: var(--font-num);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.of-best.of-bid dd {
+  color: var(--up);
+}
+.of-best.of-ask dd {
+  color: var(--down);
+}
+.of-best dd.of-sub {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+.of-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  height: 18px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.of-stats span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.of-balance {
+  height: 3px;
+  margin-top: 2px;
+  border-radius: 1px;
+  background: var(--down);
+}
+.of-balance i {
+  display: block;
+  height: 100%;
+  border-right: 2px solid var(--surface);
+  background: var(--up);
+}
+
+/* Ladder. */
+.of-fill {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.of-ladder,
+.of-tape {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.of-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 var(--gutter);
+  isolation: isolate;
+  white-space: nowrap;
+}
+.of-row span:not(:first-of-type) {
+  text-align: right;
+}
+.of-head {
+  height: 24px;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.of-bar {
+  position: absolute;
+  z-index: -1;
+  top: 1px;
+  right: 0;
+  bottom: 1px;
+}
+.of-ask .of-bar {
+  background: var(--down-soft);
+}
+.of-bid .of-bar {
+  background: var(--up-soft);
+}
+.of-ask .of-price,
+.of-sell .of-price,
+.of-sell .of-dir {
+  color: var(--down);
+}
+.of-bid .of-price,
+.of-buy .of-price,
+.of-buy .of-dir {
+  color: var(--up);
+}
+.of-partial span {
+  opacity: 0.55;
+}
+.of-mid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 var(--gutter);
+  border-block: 1px solid var(--border);
+  box-sizing: border-box;
+  color: var(--muted);
+  font-size: 11px;
+}
+.of-mid span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.of-mid span:last-child {
+  justify-content: flex-end;
+}
+.of-mid b {
+  color: var(--text);
+  font-size: 13px;
+}
+.of-said {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .of-bar,
+  .of-balance i {
+    transition: width var(--dur-2) var(--ease-out);
+  }
+}
+
+/* Tape. */
+.of-tape {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.of-trade {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1.2fr) minmax(0, 1fr) 46px;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 var(--gutter);
+  white-space: nowrap;
+}
+.of-trade span:nth-child(2),
+.of-trade span:nth-child(3),
+.of-trade span:nth-child(4) {
+  text-align: right;
+}
+.of-trade > span:first-child {
+  color: var(--muted);
+}
+.of-trade.of-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 24px;
+  background: var(--surface);
+}
+.of-trade .of-dir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+/* Exchange list. */
+.of-venue-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 280px;
+  max-width: 100%;
+  max-height: min(480px, 70vh);
+  padding: 8px;
+  overflow-y: auto;
+}
+.of-venues {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.of-venues li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 4px;
+}
+.of-venues svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.of-venues li[data-state='live'] svg {
+  color: var(--up);
+}
+.of-venue-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.of-venues em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+.of-venues b {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Settings → Data source → Level 2. */
+.of-settings .srv-group {
+  margin-top: 18px;
+}
+.of-settings .srv-group:first-child {
+  margin-top: 0;
+}
+.of-set-item {
+  gap: 12px;
+  padding-right: 14px;
+}
+.of-set-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.of-set-state[data-state='live'] svg {
+  color: var(--up);
+}
+.of-source {
+  border-top: 1px solid var(--border);
+}
+.of-source-head {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.of-source-head:hover {
+  background: var(--hover);
+}
+.of-source-head:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.of-source-head svg {
+  flex: none;
+  color: var(--muted);
+}
+.of-source-head[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.of-source-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 14px 14px;
+}
+.of-source-body h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.of-source-body ol {
+  margin: 0;
+  padding-left: 18px;
+}
+/* The show button sits inside its field, so every field is the same width. */
+.of-source-body .ds-key-input {
+  position: relative;
+}
+.of-source-body .ds-key-input .io-input {
+  width: 100%;
+  min-width: 0;
+}
+.of-source-body .ds-key-input .io-input:not(:only-child) {
+  padding-right: 36px;
+}
+.of-source-body .ds-key-input .io-icon-btn {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  translate: 0 -50%;
+}
+.of-check {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.of-check .srv-hint {
+  padding-left: 24px;
+}
+.of-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.of-settings .of-actions .io-btn,
+.of-settings .of-actions .io-input {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  height: var(--control-h);
+}
+.of-settings a.io-btn {
+  text-decoration: none;
+}
+.of-num {
+  width: 110px;
+}
+.of-coin {
+  width: 160px;
+  text-transform: uppercase;
+}
+.of-share {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.of-share .srv-lead-text {
+  flex: 1;
+}
+.of-record {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.of-record-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.of-record-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.of-used {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}

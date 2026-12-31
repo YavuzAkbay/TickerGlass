@@ -159,6 +159,12 @@ interface PlotDef<O extends string = string> extends OutputBase<O> {
   showLastValue?: boolean;
   /** Draw lines straight across NaN bars instead of breaking them. Default false. */
   connectGaps?: boolean;
+  /**
+   * `line` and `step`: continue from the last value to the right edge of the chart.
+   * Lines go on through the last two values, which must be on adjacent bars unless
+   * `connectGaps` is set; steps go on level. Does not affect auto-scale. Default false.
+   */
+  extendRight?: boolean;
 }
 
 interface HLineDef<O extends string = string> extends OutputBase<O> {

@@ -69,7 +69,7 @@ export function Navigator() {
   const sheet = mobile && open;
   const canWiden = !mobile && !!def && WIDE_SECTIONS.includes(def.id);
   const wide = canWiden && open && navWide;
-  const perSymbol = def?.id === 'fundamentals' || def?.id === 'options' || def?.id === 'strategy';
+  const perSymbol = ['fundamentals', 'options', 'orderFlow', 'strategy'].includes(def?.id ?? '');
   // The watchlist's list switcher takes the title's place, so there is one row, not two.
   const ownTitle = def?.id === 'watchlist';
   // The sheet's state, not `sheet`: it keeps its place in the Back order across widths.

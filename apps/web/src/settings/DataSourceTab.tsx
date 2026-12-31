@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { Section } from '../dialogs/controls';
 import { useT } from '../i18n';
 import { LocalDataSection } from '../localdata/LocalDataSection';
+import { SourcesSection } from '../orderflow/SourcesSection';
 import { DataSourcePicker } from '../setup/ProviderPicker';
 import { EconomicSection } from '../statistics/EconomicSection';
 import { SectionTabs } from './SectionTabs';
 
-const SECTIONS = ['prices', 'economic', 'files'] as const;
+const SECTIONS = ['prices', 'level2', 'economic', 'files'] as const;
 type DataSection = (typeof SECTIONS)[number];
 
-/** Settings → Data source: the price provider, official statistics and imported files. */
+/** Settings → Data source: the price provider, Level 2 data, official statistics and imported
+ * files. */
 export function DataSourceTab({
   section: wanted,
   onClose,
@@ -30,6 +32,7 @@ export function DataSourceTab({
         <DataSourcePicker beforeSwitch={onClose} />
       </Section>
     ),
+    level2: <SourcesSection />,
     economic: <EconomicSection onClose={onClose} />,
     files: <LocalDataSection beforeOpen={onClose} />,
   };

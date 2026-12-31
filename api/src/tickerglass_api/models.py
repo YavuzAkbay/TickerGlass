@@ -152,6 +152,38 @@ class ArchiveBar(Base):
     volume: Mapped[float] = mapped_column(Float)
 
 
+class FlowMinute(Base):
+    """One minute of one exchange's trades (docs/design/order-flow.md): buy and sell volume, and
+    both by price. Instance-wide; left out of backups."""
+
+    __tablename__ = "flow_minutes"
+    __table_args__ = (
+        Index("ix_flow_minutes_minute", "minute"),
+        {"sqlite_with_rowid": False},
+    )
+
+    #: "crypto", or a stock source id.
+    source: Mapped[str] = mapped_column(String(16), primary_key=True)
+    #: The venue's pair (`BTC-USDT`), or the ticker.
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    venue: Mapped[str] = mapped_column(String(16), primary_key=True)
+    #: Unix seconds of the minute's start.
+    minute: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    buy: Mapped[float] = mapped_column(Float)
+    sell: Mapped[float] = mapped_column(Float)
+    trades: Mapped[int] = mapped_column(Integer)
+    #: Price step of `levels`.
+    step: Mapped[float] = mapped_column(Float)
+    #: zlib of (group index, buy, sell) records.
+    levels: Mapped[bytes] = mapped_column(LargeBinary)
+    #: USD value of the venue's quote at the time.
+    rate: Mapped[float | None] = mapped_column(Float)
+    #: The feed ran for the whole minute.
+    complete: Mapped[bool] = mapped_column(Boolean)
+    #: Bytes this row counts against the storage limit.
+    size: Mapped[int] = mapped_column(Integer)
+
+
 class AppMeta(Base):
     """Internal bookkeeping (e.g. which provider filled the market data cache). Not user
     data: it is never exported."""

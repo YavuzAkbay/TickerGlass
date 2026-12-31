@@ -1044,3 +1044,465 @@ export async function mockBars(page: Page, opts: BarsMockOptions = {}): Promise<
   );
   return mock;
 }
+
+// ---------------------------------------------------------------------------
+// Order flow: `/ws/flow` and `/api/orderflow/*` (docs/design/order-flow.md)
+
+export const FLOW_VENUES = ['binance', 'coinbase', 'kraken', 'okx', 'bybit', 'bitstamp'];
+const FLOW_NAMES: Record<string, string> = {
+  binance: 'Binance',
+  coinbase: 'Coinbase',
+  kraken: 'Kraken',
+  okx: 'OKX',
+  bybit: 'Bybit',
+  bitstamp: 'Bitstamp',
+};
+
+export interface FlowMock {
+  /** Every frame the app sent. */
+  frames: Json[];
+  /** Every REST call, as `METHOD /path body`. */
+  calls: string[];
+  readonly sockets: number;
+  push(frame: Json): void;
+  /** Send `status` with these exchanges not live. */
+  drop(...ids: string[]): void;
+  close(): void;
+  reopen(): void;
+}
+
+export interface FlowMockOptions {
+  /** Answer subscriptions with `status` `kind: 'none'` and this reason. */
+  none?: 'no_source' | 'not_shared' | 'unsupported';
+  /** Build the book around the chart's last close, with a few large resting orders. */
+  atChart?: boolean;
+  /** A source test answers that the market is closed. */
+  marketClosed?: boolean;
+}
+
+/** The page's chart bars, so that mocked order flow lines up with what is drawn. */
+async function chartBars(page: Page) {
+  return page.evaluate(() => {
+    const { store } = (
+      window as unknown as {
+        chart: {
+          store: {
+            length: number;
+            time: Float64Array;
+            high: Float64Array;
+            low: Float64Array;
+            open: Float64Array;
+            close: Float64Array;
+          };
+        };
+      }
+    ).chart;
+    return Array.from({ length: store.length }, (_, i) => ({
+      t: store.time[i]!,
+      open: store.open[i]!,
+      high: store.high[i]!,
+      low: store.low[i]!,
+      close: store.close[i]!,
+    }));
+  });
+}
+
+/** 1, 2 or 5 times a power of ten, at least `x`. */
+function niceStep(x: number): number {
+  const p = 10 ** Math.floor(Math.log10(x));
+  return Number(([1, 2, 5, 10].find((m) => m * p >= x)! * p).toPrecision(1));
+}
+
+/** `GET /api/orderflow/bars` for the chart's bars: the same numbers on every call. */
+async function flowHistory(page: Page, query: URLSearchParams): Promise<Json> {
+  const all = await chartBars(page);
+  const from = Number(query.get('from') ?? 0);
+  const to = Number(query.get('to') ?? Infinity);
+  const wave = (i: number, k: number) => 0.5 + 0.5 * Math.sin(i * k + k * 7);
+  const picked = all.map((b, i) => ({ ...b, i })).filter((b) => b.t >= from && b.t <= to);
+  const buy = picked.map(
+    (b) => +(40 + 90 * wave(b.i, 0.9) + (b.close >= b.open ? 50 : 0)).toFixed(3),
+  );
+  const sell = picked.map(
+    (b) => +(40 + 90 * wave(b.i, 1.7) + (b.close < b.open ? 50 : 0)).toFixed(3),
+  );
+  const recent = all.slice(-200);
+  const spread = recent.reduce((a, b) => a + b.high - b.low, 0) / (recent.length || 1);
+  const step = Math.max(Number(query.get('step') ?? 0), niceStep(spread / 9 || 1));
+  return {
+    symbol: query.get('symbol'),
+    interval: query.get('interval'),
+    t: picked.map((b) => b.t),
+    buy,
+    sell,
+    // The older third of the history has Binance only.
+    coverage: picked.map((b) => (b.i < all.length / 3 ? 1 : 63)),
+    partial: picked.map((b) => (b.i < all.length / 3 ? 1 : 0)),
+    venues: FLOW_VENUES,
+    capabilities: { depth: true, trades: true },
+    levelsFrom: all[Math.max(0, all.length - 400)]?.t ?? null,
+    ...(query.get('levels') === '1'
+      ? {
+          levels: {
+            step,
+            rows: picked.map((b) => {
+              if (b.i < all.length - 400) return [];
+              const lo = Math.floor(b.low / step);
+              const n = Math.min(60, Math.floor(b.high / step) - lo + 1);
+              const mid = (b.open + b.close) / 2 / step;
+              return Array.from({ length: n }, (_, k) => {
+                const near = 1 / (1 + Math.abs(lo + k - mid) / 3);
+                const size = (s: number) => +(1 + 30 * near * wave(b.i + k * 3, s)).toFixed(3);
+                return [+((lo + k) * step).toFixed(6), size(1.3), size(2.1)];
+              });
+            }),
+          },
+        }
+      : {}),
+  };
+}
+
+export async function mockOrderFlow(page: Page, opts: FlowMockOptions = {}): Promise<FlowMock> {
+  const sockets = new Set<WebSocketRoute>();
+  let refuse = false;
+  let symbol = 'BTC-USD';
+  const status = (out: string[] = []): Json => ({
+    type: 'status',
+    symbol,
+    kind: opts.none ? 'none' : 'crypto',
+    source: null,
+    capabilities: { depth: !opts.none, trades: !opts.none },
+    venues: opts.none
+      ? []
+      : FLOW_VENUES.map((id) => ({
+          id,
+          name: FLOW_NAMES[id],
+          state: out.includes(id) ? 'stale' : 'live',
+          pair: id === 'binance' || id === 'okx' ? 'BTC/USDT' : 'BTC/USD',
+          converted: id === 'binance' || id === 'okx',
+        })),
+    ...(opts.none ? { reason: opts.none } : {}),
+  });
+  const book = (step: number, levels: number, at = 64_000): Json => {
+    // Large resting orders, a few rows away from the price on each side.
+    const wall = (i: number, dir: 1 | -1) =>
+      !opts.atChart ? 0 : i === (dir === 1 ? 17 : 24) ? 14 : i === (dir === 1 ? 55 : 48) ? 9 : 0;
+    const side = (dir: 1 | -1) =>
+      Array.from({ length: levels }, (_, i) => [
+        +(at + dir * (i + (dir === 1 ? 1 : 0)) * step).toFixed(6),
+        0.2 + ((i * 7) % 11) / 4 + wall(i, dir),
+        63,
+        i < (opts.atChart ? 140 : 14) ? 1 : 0,
+      ]);
+    return {
+      type: 'book',
+      symbol,
+      t: Date.now(),
+      step,
+      steps: [1, 10, 50, 100],
+      venues: FLOW_VENUES,
+      bids: side(-1),
+      asks: side(1),
+      best: {
+        bid: { price: 63_999.99, size: 0.4213, venue: 'binance' },
+        ask: { price: 64_000.1, size: 1.2045, venue: 'coinbase' },
+      },
+      spread: { value: 0.01, venue: 'binance' },
+      mid: 64_000.05,
+      imbalance: 0.18,
+      share: {
+        binance: 0.41,
+        coinbase: 0.23,
+        kraken: 0.14,
+        okx: 0.11,
+        bybit: 0.07,
+        bitstamp: 0.04,
+      },
+    };
+  };
+  const m: FlowMock = {
+    frames: [],
+    calls: [],
+    get sockets() {
+      return sockets.size;
+    },
+    push: (frame) => {
+      for (const ws of sockets) ws.send(JSON.stringify(frame));
+    },
+    drop: (...ids) => m.push(status(ids)),
+    close: () => {
+      refuse = true;
+      for (const ws of [...sockets]) void ws.close();
+      sockets.clear();
+    },
+    reopen: () => {
+      refuse = false;
+    },
+  };
+
+  await page.routeWebSocket('**/ws/flow', (ws) => {
+    if (refuse) {
+      void ws.close();
+      return;
+    }
+    sockets.add(ws);
+    ws.onClose(() => sockets.delete(ws));
+    ws.onMessage((raw) => {
+      const msg = JSON.parse(String(raw)) as Json & {
+        op: string;
+        symbol?: string;
+        step?: number | null;
+        levels?: number;
+      };
+      m.frames.push(msg);
+      if (msg.op === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
+      if (msg.op !== 'subscribe') return;
+      symbol = msg.symbol!;
+      ws.send(JSON.stringify(status()));
+      if (opts.none) return;
+      if (opts.atChart)
+        void chartBars(page).then((bars) => {
+          const last = bars.at(-1)!.close;
+          const step = niceStep(last * 0.0006);
+          const at = Math.floor(last / step) * step;
+          ws.send(JSON.stringify(book(step, msg.levels ?? 25, at)));
+        });
+      else ws.send(JSON.stringify(book(msg.step ?? 10, msg.levels ?? 25)));
+      const now = Date.now();
+      ws.send(
+        JSON.stringify({
+          type: 'trades',
+          symbol,
+          snapshot: true,
+          trades: Array.from({ length: 60 }, (_, i) => [
+            now - (60 - i) * 700,
+            64_000 + ((i * 13) % 9) - 4,
+            i % 10 === 0 ? 2.5 : 0.004 + ((i * 3) % 17) / 100,
+            i % 3 === 0 ? -1 : 1,
+            FLOW_VENUES[i % 6],
+          ]),
+        }),
+      );
+    });
+  });
+
+  const MB = 1024 * 1024;
+  const settings = {
+    venues: FLOW_VENUES.map((id) => ({
+      id,
+      name: FLOW_NAMES[id]!,
+      enabled: true,
+      state: 'live' as string | null,
+    })),
+    storage: {
+      maxBytes: 500 * MB,
+      keepDays: 30 as number | null,
+      record: ['BTC-USD'],
+      usedBytes: 64 * MB,
+      oldest: 1_798_000_000,
+      newest: 1_798_600_000,
+      symbols: [
+        {
+          symbol: 'BTC-USD',
+          bytes: 48 * MB,
+          from: 1_798_000_000,
+          to: 1_798_600_000,
+          bytesPerDay: 7 * MB,
+        },
+        {
+          symbol: 'ETH-USD',
+          bytes: 16 * MB,
+          from: 1_798_400_000,
+          to: 1_798_600_000,
+          bytesPerDay: null,
+        },
+      ],
+    },
+  };
+  // The payloads of `routes/orderflow_sources.py` and each source's settings.
+  const field = (name: string, label: string, value: string | boolean, secret = false) => ({
+    name,
+    env: '',
+    label,
+    secret,
+    required: secret,
+    set: false,
+    value: secret ? null : value,
+    source: null as 'app' | null,
+  });
+  const key = (name: string, label: string) => field(name, label, '', true);
+  const source = (
+    id: string,
+    name: string,
+    description: string,
+    trades: boolean,
+    login: boolean,
+    terms: string,
+    fields: ReturnType<typeof field>[],
+  ) => ({
+    id,
+    name,
+    description,
+    capabilities: { depth: true, trades },
+    fields,
+    login: login
+      ? { state: 'needed', url: null as string | null, expiresAt: null as number | null }
+      : null,
+    configured: false,
+    active: false,
+    shared: false,
+    tested: false,
+    terms,
+  });
+  const sources = {
+    active: null as string | null,
+    sources: [
+      source(
+        'databento',
+        'Databento',
+        'Pay-as-you-go market data. Live depth needs a plan and licence that include it.',
+        true,
+        false,
+        'Databento licences live data per dataset and user. Databento lists live Nasdaq depth as commercial use only.',
+        [key('api_key', 'API key'), field('dataset', 'Dataset', 'XNAS.ITCH')],
+      ),
+      source(
+        'ibkr',
+        'Interactive Brokers',
+        'Depth through your own Client Portal Gateway. One order book at a time.',
+        false,
+        false,
+        'Interactive Brokers market data is licensed to the account holder only.',
+        [
+          field('gateway', 'Gateway address', 'https://localhost:5000'),
+          field('account', 'Account (empty: the selected one)', ''),
+          field('trust_self_signed', "Trust the gateway's self-signed certificate", false),
+          field(
+            'take_over',
+            'Take over the session (logs out your other Interactive Brokers sessions)',
+            false,
+          ),
+        ],
+      ),
+      source(
+        'schwab',
+        'Schwab',
+        'Depth from your Schwab brokerage account, through your own developer app.',
+        false,
+        true,
+        'Schwab market data is for your own use under your developer agreement.',
+        [
+          key('app_key', 'App key'),
+          key('app_secret', 'App secret'),
+          field('callback', 'Callback address', 'https://127.0.0.1'),
+        ],
+      ),
+      source(
+        'tradestation',
+        'TradeStation',
+        'Depth from your TradeStation account.',
+        false,
+        true,
+        'TradeStation market data is for your own use under your account agreement.',
+        [
+          key('api_key', 'API key'),
+          key('api_secret', 'API secret'),
+          field('callback', 'Callback address', 'http://localhost:3000'),
+        ],
+      ),
+    ],
+  };
+  await page.route(
+    (url) => url.pathname.startsWith('/api/orderflow/'),
+    async (route: Route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname.slice('/api/orderflow'.length);
+      const method = req.method();
+      const body = req.postData() ? (JSON.parse(req.postData()!) as Json) : null;
+      m.calls.push(`${method} ${path}${body ? ` ${JSON.stringify(body)}` : ''}`);
+      if (path === '/bars') {
+        if (opts.none === 'no_source')
+          return route.fulfill({
+            status: 404,
+            json: { detail: 'no order flow source', code: 'no_source' },
+          });
+        // The chart is read from the page, which may be gone when a late request arrives.
+        const json = await flowHistory(page, new URL(req.url()).searchParams).catch(() => null);
+        return json ? route.fulfill({ json }) : route.abort().catch(() => {});
+      }
+      if (path === '/settings') {
+        if (method === 'PUT') {
+          const { venues, ...storage } = body as { venues?: Record<string, boolean> };
+          for (const v of settings.venues) v.enabled = venues?.[v.id] ?? v.enabled;
+          Object.assign(settings.storage, storage);
+        }
+        return route.fulfill({ json: settings });
+      }
+      if (path === '/history' && method === 'DELETE') {
+        Object.assign(settings.storage, { usedBytes: 0, symbols: [] });
+        return route.fulfill({ status: 204 });
+      }
+      const view = () => route.fulfill({ json: sources });
+      const refuse = (detail: string, code = 'invalid') =>
+        route.fulfill({ status: 400, json: { detail, code } });
+      if (path === '/sources') return view();
+      if (path === '/sources/active' && method === 'PUT') {
+        const id = body!.id as string | null;
+        if (id !== null && !sources.sources.some((x) => x.id === id && x.configured))
+          return refuse('Connect this source first', 'not_configured');
+        sources.active = id;
+        for (const x of sources.sources) x.active = x.id === id;
+        return view();
+      }
+      const action = /^\/sources\/([a-z]+)\/(config|login|test)$/.exec(path);
+      const found = sources.sources.find((x) => x.id === action?.[1]);
+      if (action && found) {
+        if (action[2] === 'test') {
+          if (!found.configured) return refuse('Connect this source first', 'not_configured');
+          return route.fulfill({
+            json: {
+              ok: true,
+              symbol: 'AAPL',
+              ...(opts.marketClosed
+                ? {
+                    code: 'market_closed',
+                    error: 'Connected. The market is closed, so no order book arrived.',
+                  }
+                : {}),
+            },
+          });
+        }
+        if (action[2] === 'login') {
+          if (!found.login || !found.configured)
+            return refuse('Save your keys first', 'not_configured');
+          found.login.state = 'ok';
+          found.login.expiresAt = Math.floor(Date.now() / 1000) + 7 * 86_400;
+          return view();
+        }
+        if (method === 'DELETE') {
+          Object.assign(found, { configured: false, active: false, shared: false });
+          if (sources.active === found.id) sources.active = null;
+          for (const f of found.fields) Object.assign(f, { set: false, source: null });
+          if (found.login) Object.assign(found.login, { url: null, state: 'needed' });
+          return view();
+        }
+        const values = (body!.values ?? {}) as Record<string, string | null>;
+        if (!Object.keys(values).length && !found.configured)
+          return refuse('Connect this source first', 'not_configured');
+        for (const f of found.fields) {
+          const v = values[f.name];
+          if (v === undefined) continue;
+          f.set = v !== null;
+          f.source = v === null ? null : 'app';
+          if (!f.secret && v !== null) f.value = typeof f.value === 'boolean' ? v === 'true' : v;
+        }
+        found.configured = true;
+        found.shared = (body!.shared as boolean | null | undefined) ?? found.shared;
+        if (found.login) found.login.url = 'https://login.example.com/authorize';
+        return view();
+      }
+      return route.fulfill({ status: 404, json: { detail: 'not mocked' } });
+    },
+  );
+  return m;
+}

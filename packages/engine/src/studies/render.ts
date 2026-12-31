@@ -3,6 +3,7 @@ import type { ChartTheme } from '../options';
 import type { PriceScale } from '../scale/price-scale';
 import type { TimeScale } from '../scale/time-scale';
 import { drawCone } from './cone';
+import { drawFootprint, type FootprintData } from './footprint';
 import { formatStudyValue } from './format';
 import { paletteColor, plotBase, type Study } from './study';
 import { drawTpoProfile } from './tpo-profile';
@@ -38,6 +39,8 @@ export interface StudyGeometry {
   pTo: number;
   /** Logical slot of a time (cone outputs); NaN where the chart cannot place times. Additive: cones draw nothing without it. */
   logicalOfTime?: (t: number) => number;
+  /** Price levels of footprint outputs; null or absent (and on brick charts): none drawn. */
+  footprint?: FootprintData | null;
 }
 
 /** Everything a study draw needs. `ctx` uses device pixels (identity transform). */
@@ -116,6 +119,9 @@ export function drawStudy(dc: StudyDrawContext, study: Study): void {
       case 'cone':
         drawCone(dc, study, o);
         break;
+      case 'footprint':
+        drawFootprint(dc, o);
+        break;
     }
   }
   ctx.restore();
@@ -131,6 +137,7 @@ function drawPlot(dc: StudyDrawContext, study: Study, o: StudyPlotMeta): void {
     case 'line':
     case 'step':
       strokeLine(dc, vals, idx, o, o.kind === 'step');
+      strokeRay(dc, study, o);
       break;
     case 'area': {
       const baseY = o.base === null ? dc.height : dc.priceScale.priceToY(o.base);
@@ -155,6 +162,72 @@ function drawPlot(dc: StudyDrawContext, study: Study, o: StudyPlotMeta): void {
       drawMarks(dc, vals, idx, o);
       break;
   }
+}
+
+/** Slack (px) around the pane when clipping rays, so their ends stay hidden. */
+const RAY_MARGIN = 10;
+
+/**
+ * The `extendRight` part of a line/step plot, clipped to the pane (CSS px), or null
+ * when there is none in view. It starts at the last value: steps go on level, lines
+ * go on through the last two values (adjacent bars unless `connectGaps`), straight
+ * on screen on any scale. "No colour" at the last value hides it.
+ */
+export function plotRay(
+  dc: StudyGeometry,
+  study: Study,
+  o: StudyPlotMeta,
+): { x0: number; y0: number; x1: number; y1: number; color: string } | null {
+  if (!o.extendRight || (o.kind !== 'line' && o.kind !== 'step')) return null;
+  const vals = study.values[o.id];
+  if (!vals) return null;
+  let j = dc.limit - 1;
+  while (j >= 0 && Number.isNaN(vals[j]!)) j--;
+  if (j < 0) return null;
+  const color = paletteColor(o.colors, study.colors[o.id], j);
+  if (color === '') return null;
+  let x0 = dc.timeScale.indexToX(j + o.offset);
+  const y0 = dc.priceScale.priceToY(vals[j]!);
+  let slope = 0;
+  if (o.kind === 'line') {
+    let k = j - 1;
+    if (o.connectGaps) while (k >= 0 && Number.isNaN(vals[k]!)) k--;
+    if (k < 0 || Number.isNaN(vals[k]!)) return null;
+    slope = (y0 - dc.priceScale.priceToY(vals[k]!)) / (x0 - dc.timeScale.indexToX(k + o.offset));
+  }
+  if (!Number.isFinite(y0) || !Number.isFinite(slope)) return null;
+  let x1 = dc.width + RAY_MARGIN;
+  if (x0 >= x1) return null;
+  const x = x0;
+  const y = y0;
+  x0 = Math.max(x0, -RAY_MARGIN);
+  // Keep the part between the top and bottom edges (long off-screen dashes are slow).
+  const top = -RAY_MARGIN;
+  const bottom = dc.height + RAY_MARGIN;
+  if (slope !== 0) {
+    const xa = x + (top - y) / slope;
+    const xb = x + (bottom - y) / slope;
+    x0 = Math.max(x0, Math.min(xa, xb));
+    x1 = Math.min(x1, Math.max(xa, xb));
+  } else if (y < top || y > bottom) return null;
+  if (x0 >= x1) return null;
+  return { x0, y0: y + slope * (x0 - x), x1, y1: y + slope * (x1 - x), color };
+}
+
+function strokeRay(dc: StudyDrawContext, study: Study, o: StudyPlotMeta): void {
+  const r = plotRay(dc, study, o);
+  if (!r) return;
+  const { ctx, dpr } = dc;
+  const w = Math.max(1, o.lineWidth) * dpr;
+  ctx.lineWidth = w;
+  ctx.lineCap = 'butt';
+  ctx.setLineDash(lineDash(o.lineStyle, w));
+  ctx.strokeStyle = r.color;
+  ctx.beginPath();
+  ctx.moveTo(r.x0 * dpr, r.y0 * dpr);
+  ctx.lineTo(r.x1 * dpr, r.y1 * dpr);
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 /** Polyline (or steps) with NaN gaps (joined over with connectGaps); per-bar colours colour the segment ending at that bar. */

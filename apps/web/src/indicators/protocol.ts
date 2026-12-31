@@ -5,6 +5,8 @@ import type {
   InputValueMap,
   InstanceSpec,
   InstanceStatus,
+  OrderFlowColumns,
+  OrderFlowVenues,
   RuntimeContext,
 } from '@tickerglass/indicators';
 
@@ -24,7 +26,14 @@ export type ToWorker =
    * transferred). `context`: the new symbol/interval's context, applied
    * together with the bars so the worker computes once (not on the old bars first).
    */
-  | { type: 'bars'; revision: number; bars: BarColumns; context?: RuntimeContext }
+  | {
+      type: 'bars';
+      revision: number;
+      bars: BarColumns;
+      context?: RuntimeContext;
+      /** Order flow aligned to these bars, applied before the results go out. */
+      flows?: { venues: OrderFlowVenues; columns: OrderFlowColumns }[];
+    }
   /** SeriesChange 'update' / 'append'. */
   | { type: 'bar'; revision: number; index: number; bar: Bar }
   | { type: 'tfBars'; tf: string; bars: BarColumns }
@@ -36,6 +45,16 @@ export type ToWorker =
   | { type: 'extBars'; revision: number; symbol: string; bars: BarColumns }
   /** Aligned rows [from, from + bars length) of an external symbol (live). */
   | { type: 'extUpdate'; revision: number; symbol: string; from: number; bars: BarColumns }
+  /** Buy and sell volume of `venues`, aligned to the displayed bars of series `revision`. */
+  | { type: 'flow'; revision: number; venues: OrderFlowVenues; columns: OrderFlowColumns }
+  /** The aligned rows of `venues` from bar `from` on (live). */
+  | {
+      type: 'flowUpdate';
+      revision: number;
+      venues: OrderFlowVenues;
+      from: number;
+      columns: OrderFlowColumns;
+    }
   /** Symbol change: drop all bar data, keep instances. */
   | { type: 'clear' }
   /**

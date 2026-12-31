@@ -10,6 +10,7 @@ const RAIL_ORDER = [
   'timeline',
   'fundamentals',
   'options',
+  'orderFlow',
   'notes',
   'objectTree',
   'dataWindow',

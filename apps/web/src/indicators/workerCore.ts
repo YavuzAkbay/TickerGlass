@@ -7,6 +7,13 @@ import type { FromWorker, ResultChange, ToWorker } from './protocol';
 
 export type Post = (msg: FromWorker, transfer: Transferable[]) => void;
 
+/** One change per instance, from the earliest bar either of them names. */
+function mergeChanges(a: Change[], b: Change[]): Change[] {
+  const from = new Map<string, number>();
+  for (const c of [...a, ...b]) from.set(c.id, Math.min(c.from, from.get(c.id) ?? c.from));
+  return [...from].map(([id, at]) => ({ id, from: at }));
+}
+
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
@@ -91,7 +98,12 @@ export class WorkerCore {
           });
           this.runtime.setContext(msg.context);
         }
-        this.emit(this.runtime.setBars(msg.bars));
+        {
+          let changes = this.runtime.setBars(msg.bars);
+          for (const { venues, columns } of msg.flows ?? [])
+            changes = mergeChanges(changes, this.runtime.setOrderFlow(venues, columns));
+          this.emit(changes);
+        }
         return;
       case 'bar': {
         // A bar of an older series would land on wrong indices.
@@ -123,6 +135,23 @@ export class WorkerCore {
         if (msg.revision !== this.revision) return;
         this.emit(this.runtime.updateExternal(msg.symbol, msg.from, msg.bars));
         return;
+      case 'flow':
+        if (msg.revision !== this.revision) return;
+        this.emit(this.runtime.setOrderFlow(msg.venues, msg.columns));
+        return;
+      case 'flowUpdate': {
+        if (msg.revision !== this.revision) return;
+        let changes: Change[];
+        try {
+          changes = this.runtime.updateOrderFlow(msg.venues, msg.from, msg.columns);
+        } catch (err) {
+          if (!(err instanceof RangeError)) throw err;
+          this.post({ type: 'resync', revision: this.revision, bars: this.barsSeen }, []);
+          return;
+        }
+        this.emit(changes);
+        return;
+      }
       case 'clear':
         this.emit(this.runtime.clearData());
         return;

@@ -204,3 +204,63 @@ test('symbol card on the chart; a legend chip click opens its settings in the In
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Inputs' })).toBeVisible();
 });
+
+test('"Scale price chart only" ignores a far-away indicator and survives a reload', async ({
+  page,
+  server,
+}) => {
+  await open(page);
+  const span = () =>
+    page.evaluate(() => {
+      const ps = window.chart.panes[0]!.priceScale;
+      return ps.max - ps.min;
+    });
+  const plain = await span();
+  // A line at 0 on the price pane, as a script with a fixed level draws it.
+  await page.evaluate(() => {
+    const c = window.chart;
+    c.addStudy({
+      id: 'zero',
+      title: 'Zero',
+      target: { paneId: 'main' },
+      outputs: [
+        {
+          type: 'hline',
+          id: 'z',
+          title: 'Zero',
+          visible: true,
+          value: 0,
+          color: '#f00',
+          lineWidth: 1,
+          lineStyle: 'solid',
+        },
+      ],
+      format: 'inherit',
+      precision: null,
+      scaleRange: null,
+      priceScale: 'pane',
+      visible: true,
+    });
+    c.setStudyData('zero', {
+      revision: c.seriesRevision,
+      length: c.store.length,
+      values: {},
+      colors: {},
+    });
+  });
+  await expect.poll(span).toBeGreaterThan(plain * 1.5);
+
+  const axis = (await page.locator('.io-price-axis').first().boundingBox())!;
+  await page.mouse.click(axis.x + axis.width / 2, axis.y + 200, { button: 'right' });
+  await page.getByText('Scale price chart only', { exact: true }).click();
+  await expect.poll(span).toBeLessThan(plain * 1.1);
+
+  await expect
+    .poll(() => JSON.stringify(server.current()?.state ?? null))
+    .toContain('"priceOnly":true');
+  await page.reload();
+  await page.waitForFunction(() => window.chart?.store.length > 0);
+  await expect
+    .poll(() => page.evaluate(() => window.chart.getState().panes[0]!.priceScale.priceOnly))
+    .toBe(true);
+});

@@ -18,6 +18,7 @@ import {
   usesEvents,
   usesFundamentals,
   usesOptions,
+  usesOrderFlow,
   type BarArrays,
   type BarsEnv,
   type InputValueMap,
@@ -41,6 +42,8 @@ function selfContained(type: string, inputs: InputValueMap) {
     usesEvents(def, full) ||
     usesFundamentals(def, full) ||
     usesOptions(def, full) ||
+    usesOrderFlow(def, full) ||
+    def.outputs.some((o) => o.type === 'footprint') ||
     sourceRefs(def, full).length > 0 ||
     externalSymbols(def, full).length > 0;
   return needsMore ? null : { def, inputs: full };

@@ -128,7 +128,10 @@ export const getDigestSend = (o?: Opts) =>
   requestJson<DigestManualSend | null>('GET', '/digest/send-now', undefined, o);
 /** The stored digest, or (AI summary on) the background send to follow with `getDigestSend`. */
 export const sendDigestNow = (edition: DigestEdition, o?: Opts) =>
-  requestJson<DigestEntry | DigestManualSend>('POST', '/digest/send-now', undefined, { ...o, query: { edition } });
+  requestJson<DigestEntry | DigestManualSend>('POST', '/digest/send-now', undefined, {
+    ...o,
+    query: { edition },
+  });
 
 /** When each edition is sent next, whether or not it is switched on. */
 export interface DigestSchedule {

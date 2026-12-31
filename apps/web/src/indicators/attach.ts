@@ -1,5 +1,7 @@
 import type { DataFeed } from '@tickerglass/engine';
 import { replayFeed } from '../chart/feed';
+import { fetchFlowBars } from '../orderflow/api';
+import { getFlowStream } from '../orderflow/stream';
 import { fetchEvents } from '../events/api';
 import { syncScriptDefinitions } from '../scripts/definitions';
 import { useScriptsStore } from '../scripts/store';
@@ -27,7 +29,7 @@ const indicatorsHidden = (s: UiSnapshot) =>
 /** What a controller of this session draws on and reports to. */
 type ControllerTarget = Pick<
   ControllerOptions,
-  'chart' | 'runtime' | 'onError' | 'onStudiesLost' | 'profile' | 'onComputeTime'
+  'chart' | 'runtime' | 'onError' | 'onStudiesLost' | 'profile' | 'onComputeTime' | 'orderFlow'
 >;
 
 /** An indicator worker for the session's symbol, with everything indicators can ask for. */
@@ -58,6 +60,7 @@ export function attachIndicators(session: ChartSession, feed: DataFeed): () => v
   const { controller: ctl, port } = controllerFor(session, feed, {
     chart: session.chart,
     runtime: session.indicatorRuntime,
+    orderFlow: { fetchBars: fetchFlowBars, stream: getFlowStream() },
     onError: (message) => toast(message, 'error'),
     onStudiesLost: (ids) => runInSession(session.id, () => removeIndicators(ids)),
     profile: perfEnabled(),

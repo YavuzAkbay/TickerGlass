@@ -3,6 +3,7 @@ import { watchlistsMessages } from './sections/watchlists';
 import { screenerMessages } from './sections/screener';
 import { fundamentalsMessages } from './sections/fundamentals';
 import { optionsMessages } from './sections/options';
+import { orderFlowMessages } from './sections/orderFlow';
 import { calendarMessages } from './sections/calendar';
 import { strategyMessages } from './sections/strategy';
 import { portfolioMessages } from './sections/portfolio';
@@ -404,6 +405,7 @@ export const en = {
   'settings.dataSource.section.prices': 'Prices',
   'settings.dataSource.section.economic': 'Economic data',
   'settings.dataSource.section.files': 'Your files',
+  'settings.dataSource.section.level2': 'Level 2',
   'settings.dataSource.title': 'Market data provider',
   'settings.dataSource.note':
     'Applies immediately, not with Ok or Cancel: the page reloads on the new provider and cached market data is cleared. Other changes in this dialog that are not applied with Ok are discarded.',
@@ -2270,6 +2272,7 @@ export const en = {
   ...screenerMessages,
   ...fundamentalsMessages,
   ...optionsMessages,
+  ...orderFlowMessages,
   ...calendarMessages,
   ...strategyMessages,
   ...portfolioMessages,

@@ -65,7 +65,8 @@ export const SMA = defineIndicator({
   `NO_COLOR` (255, = engine `STUDY_COLOR_NONE`) means "no colour" for that bar (missing-value colour: the line
   segment ending there, the bar, mark, fill segment or background is not drawn); any other out-of-range index
   uses entry 0.
-- Additive output options (Phase 12): plot `connectGaps` (line/step drawn straight across NaN bars, line vs broken-line style; default false); shape `textFromValue` (label text = the bar's value formatted
+- Additive output options (Phase 12): plot `connectGaps` (line/step drawn straight across NaN bars, line vs broken-line style; default false); plot `extendRight` (line/step
+  continued from the last value to the right pane edge, `plotRay` in the engine; not autoscaled; default false); shape `textFromValue` (label text = the bar's value formatted
   with the indicator's format; with aboveBar/belowBar the value marks presence and gives the text); new output
   type `volumeProfile` (`mode: 'visible' | 'session' | 'tpo'`, `rowsLayout: 'count' | 'size'`, `rows`, `rowSize`,
   `valueArea` %, `widthPercent`, `placement: 'left' | 'right'` — each may be a function of inputs — and
@@ -443,7 +444,8 @@ Rules: values align to `chart.store` indices; data with a stale revision is not 
 past the last bar (Ichimoku); `scaleRange` fixes the pane scale (also while the study has no current data);
 `priceScale: 'none'` draws on an own scale in the bottom 20% of the pane. Auto-scale uses visible plots and hlines, plus hidden
 plots/hlines that bound a visible fill (e.g. Bollinger bands hidden, background kept), so fills are not
-clipped. A history prepend on plain/Heikin Ashi charts emits
+clipped. With "Scale price chart only" (`priceScale.priceOnly` in the pane state, main pane only) studies
+other than compare overlays are left out. A history prepend on plain/Heikin Ashi charts emits
 `SeriesChange` `{ kind: 'prepend', revision, length, added }` (new revision, consumers resend all bars like
 `reset`); the engine shifts each study's current data right by `added` and re-stamps it with the new
 revision, so studies keep drawing (and patches apply) until the recomputed `setStudyData` arrives. Brick
@@ -622,3 +624,30 @@ imply, as a cone right of the last bar. Legend:
   Instances show an error instead of waiting forever for: a provider without the `options` capability (also its 501) "Options data is not available from <provider>", a 404 "No listed options", imported `LOCAL:` symbols,
   expressions and replay ("not available in replay"), or any other failure ("Could not load options data: ...").
   The next chart reset or indicator change retries a failure; a failed refresh keeps the data on screen.
+
+## 12. Order flow (`volume-delta`, `cvd`, `footprint`)
+
+Buy and sell volume of the chart symbol from [order flow](order-flow.md), not from the chart bars.
+Contract: [design/order-flow.md](design/order-flow.md).
+
+- **Declaring it**: `usesOrderFlow` (a bool or function of the inputs, like `usesOptions`) and
+  `orderFlowVenues` (`'all'` default, or `'binance'`, from the inputs). The instance is
+  `{ state: 'waiting', data: 'orderFlow' }` until the host has supplied data for every bar.
+- **Reading it**: `c.flow.buy[i]` and `c.flow.sell[i]` (volume in the base asset by aggressor side,
+  NaN without data), `c.flow.coverage[i]` (bit mask of the exchanges in the bar, 0 without data, plus
+  `FLOW_PARTIAL` on a finished bar that holds only part of the trades) and `c.flow.newest` (coverage of the newest
+  bar with data; a change recomputes the instance).
+- **Host data**: `runtime.setOrderFlow(venues, cols)` and `runtime.updateOrderFlow(venues, from, cols)`,
+  one set of columns per exchange selection, aligned to the chart bars.
+- **`volume-delta`**: columns of `buy - sell`, dimmed for a one-exchange bar while the newest has
+  several, or a finished bar with only part of the trades.
+- **`cvd`**: running sum with `Reset` `day` (default), `week` or `never`; a reset no longer than the bar
+  is ignored. Bars without data are gaps. A `coverage` shape marks a change of exchanges, and the first
+  complete bar after incomplete ones.
+- **`footprint`**: computes nothing. It declares a `footprint` output (`display`: `bidAsk`, `delta` or
+  `total`; `imbalance` ratio, 0 = off; buy, sell, busiest-price and text colours), and the web app feeds
+  the price levels to `chart.setFootprint` for the bars in view, at the `rowSize` input (0 = automatic).
+  The levels are not part of autoscale or `getState()`.
+- **Not available** to user scripts (the manifest reader has no `footprint` output), alerts and the
+  strategy tester (both reject order flow definitions), another timeframe, brick charts, replay,
+  `LOCAL:`, `BREADTH:`, `STATS:` and expression symbols.
