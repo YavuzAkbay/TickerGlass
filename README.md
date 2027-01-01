@@ -20,7 +20,7 @@ No subscription, no ads, no telemetry. Your watchlists, drawings, alerts and tra
 
 <br>
 
-<img src="docs/images/chart.webp" alt="TickerGlass chart with Bollinger Bands, RSI and a sectioned watchlist" width="100%">
+<img src="docs/images/chart.webp" alt="Daily AAPL chart with two moving averages, support and resistance levels, volume and RSI, beside a watchlist grouped by sector" width="100%">
 
 </div>
 
@@ -132,28 +132,66 @@ TickerGlass gives you those features as free, open-source software that you run 
 
 ## A closer look
 
+<sub>Click any picture to open it at full resolution. The portfolio shown is sample data.</sub>
+
+### The whole market on one screen
+
+Indexes, a sector heatmap, movers, breadth and relative rotation, for the S&P 500, the Nasdaq 100 or all stocks.
+
+<img src="docs/images/market.webp" alt="Market overview with index tiles, a year-to-date heatmap by sector, sector ranking, movers, breadth and a rotation graph" width="100%">
+
+### Portfolio reporting against a benchmark
+
+Holdings, cash, realized and unrealized gains, and sector weights. The dashed line is the same money put into SPY.
+
+<img src="docs/images/portfolio.webp" alt="Portfolio with total value, gains, value over time against SPY, holdings and sector weights" width="100%">
+
 <table>
 <tr>
-<td width="50%"><img src="docs/images/screener.webp" alt="Market screener table with detail pane"><br><sub><b>Screener</b>: rank roughly 800 stocks, ETFs, commodities and crypto from a nightly snapshot, with fundamentals, performance and RSI columns.</sub></td>
-<td width="50%"><img src="docs/images/heatmap.webp" alt="Market heatmap grouped by sector"><br><sub><b>Heatmap</b>: size tiles by market cap, color them by change, group them by sector, and click a tile to open its chart.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/ai-chart.webp" alt="Ask AI panel explaining support and resistance levels it drew on an AAPL chart"><br><sub><b>Ask AI</b>: a local or cloud model reads the chart, marks support and resistance on it, and explains why.</sub></td>
-<td width="50%"><img src="docs/images/ai-fundamentals.webp" alt="Ask AI panel summarizing Apple's growth, margins and valuation"><br><sub><b>AI fundamentals</b>: ask about growth, margins and valuation, and get an answer based on the company's reported financials.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/multi-chart.webp" alt="Four synced charts in a 2x2 layout"><br><sub><b>Multi-chart layouts</b>: up to 16 charts in one layout, with synced interval, crosshair and time.</sub></td>
-<td width="50%"><img src="docs/images/strategy-tester.webp" alt="Strategy tester report with equity curve and trade markers"><br><sub><b>Strategy tester</b>: build rules without code and get net profit, drawdown, Sharpe and Sortino ratios, and a list of trades.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/portfolio.webp" alt="Portfolio holdings panel"><br><sub><b>Portfolio</b>: track holdings, cash, and realized and unrealized P&amp;L, and import trades from your broker's CSV.</sub></td>
-<td width="50%"><img src="docs/images/portfolio-performance.webp" alt="Portfolio performance versus SPY benchmark"><br><sub><b>Performance</b>: time-weighted return compared with a benchmark of your choice.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/light-theme.webp" alt="Light theme with EMA and MACD"><br><sub><b>Light and dark themes</b>, both designed for long sessions.</sub></td>
-<td width="50%" align="center"><img src="docs/images/mobile.webp" alt="TickerGlass on a phone" width="46%"><br><sub><b>Installable PWA</b> for phones, tablets and desktops.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/portfolio-performance.webp" alt="Portfolio return against SPY with risk figures"><br><sub><b>Performance and risk</b>: time-weighted return, drawdown, volatility, beta, Sharpe and Sortino ratios.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/strategy-tester.webp" alt="Strategy tester showing the equity curve of a momentum rule against holding SPY"><br><sub><b>Strategy tester</b>: test a rule without code, and see plainly whether it did better than simply holding.</sub></td>
 </tr>
 </table>
+
+### Company research
+
+Where the money goes, yearly and quarterly statements, and valuation against the company's own past and its closest peers.
+
+<img src="docs/images/fundamentals.webp" alt="Microsoft fundamentals with an income flow diagram, financial statements, valuation history and peer comparison" width="100%">
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/screener.webp" alt="Screener with filters set on histograms and a results table"><br><sub><b>Screener</b>: filter roughly 800 stocks, ETFs, commodities and crypto, save the screen and get notified about new matches.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/options.webp" alt="SPY option chain beside an iron condor payoff diagram"><br><sub><b>Options</b>: the full chain, and a strategy builder with payoff, breakevens, chance of profit and Greeks.</sub></td>
+</tr>
+</table>
+
+### Live order flow
+
+Order book, depth on the chart, volume delta and CVD. Free for crypto, totalled across six exchanges.
+
+<img src="docs/images/order-flow.webp" alt="Five-minute Bitcoin chart with depth, volume delta and CVD beside a live order book from six exchanges" width="100%">
+
+### An AI analyst that can stay on your hardware
+
+Ask about the chart. The model marks the levels it found and explains why. This answer came from a local model running in Ollama.
+
+<img src="docs/images/ai-chart.webp" alt="Ask AI panel explaining the support and resistance levels it drew on a Microsoft chart" width="100%">
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/multi-chart.webp" alt="Four charts in a 2x2 layout, each with its own indicators"><br><sub><b>Multi-chart layouts</b>: up to 16 charts in one layout, with synced symbol, interval, crosshair and time.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/light-theme.webp" alt="Light theme with Bollinger Bands and MACD"><br><sub><b>Light and dark themes</b>: both designed for long sessions.</sub></td>
+</tr>
+</table>
+
+<div align="center">
+
+<img src="docs/images/mobile.webp" alt="TickerGlass on a phone" width="30%">
+
+<sub><b>Installable PWA</b> for phones, tablets and desktops.</sub>
+
+</div>
 
 ## Quick start
 
